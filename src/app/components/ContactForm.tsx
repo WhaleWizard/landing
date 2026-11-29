@@ -200,9 +200,12 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
   }, []);
 
   const handleSetPhoneCountry = useCallback((code: string) => {
-    if (submittingRef.current) return;
+    const normalized = String(code || '').trim().toUpperCase();
+    // Radix Select с динамическим списком опций может сбросить value в "" при смене
+    // единственного <SelectItem> от /api/geo; пустой код игнорируем, чтобы не сбить флаг и код.
+    if (submittingRef.current || !getCountryPhoneOption(normalized)) return;
     phoneCountryTouchedRef.current = true;
-    setPhoneCountryCode(code);
+    setPhoneCountryCode(normalized);
   }, []);
 
   const trackFirstFormInteraction = useCallback((fieldName: string) => {
@@ -647,7 +650,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                             className="h-10 gap-1.5 rounded-lg border-border/40 bg-background/70 px-2 text-xs font-medium backdrop-blur-sm hover:border-primary/40 focus-visible:ring-primary/25 sm:gap-2 sm:px-3 sm:text-sm"
                           >
                             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                              <CountryFlag countryCode={phoneCountryCode} alt="" eager className="block h-[13px] w-[18px] min-w-[18px] shrink-0 rounded-[2px] object-cover shadow-sm" />
+                              <CountryFlag countryCode={selectedPhoneOption?.code ?? DEFAULT_COUNTRY_PHONE_CODE} alt="" eager className="block h-[13px] w-[18px] min-w-[18px] shrink-0 rounded-[2px] object-cover shadow-sm" />
                               <span className="shrink-0 sm:hidden">{phoneCode}</span>
                               <span className="hidden min-w-0 flex-1 truncate sm:block">{selectedPhoneName}</span>
                               <span className="hidden shrink-0 sm:block">({phoneCode})</span>
