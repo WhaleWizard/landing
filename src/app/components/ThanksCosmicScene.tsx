@@ -6,6 +6,7 @@ import {
   createSceneFrameClock,
   isScrollActivityActive,
 } from '../utils/motionPerformance';
+import { drawBatchedParticles } from '../utils/canvasParticleField';
 // Стили рядом с компонентом — по образцу остальных сцен проекта: сцену могут
 // смонтировать вне своей страницы, и без этого она приедет без раскладки.
 import '../../styles/thanks-scene.css';
@@ -159,12 +160,13 @@ function ThanksCosmicScene() {
             m.x = Math.random() * canvas.width;
           }
         }
-        const a = reduced ? 0.32 : 0.12 + 0.4 * (0.5 + 0.5 * Math.sin(t * 0.001 + m.ph));
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 206, 150, ${a.toFixed(3)})`;
-        ctx.fill();
       }
+      drawBatchedParticles(
+        ctx,
+        motes,
+        () => '255, 206, 150',
+        (m) => (reduced ? 0.32 : 0.12 + 0.4 * (0.5 + 0.5 * Math.sin(t * 0.001 + m.ph))),
+      );
     };
 
     // Сцена платит за кадры только пока она на экране и вкладка активна.
@@ -293,7 +295,7 @@ function ThanksCosmicScene() {
           CSS animation override the pointer transform in the compositor. */}
       <div className="ths-plane ths-sky-plane" data-plane="sky">
         <div className="ths-sky" />
-        <div className="ths-aurora" />
+        <div className="ths-aurora ww-ambient-motion" />
       </div>
 
       <div className="ths-plane" data-plane="deep">
@@ -305,7 +307,7 @@ function ThanksCosmicScene() {
       </div>
 
       <div className="ths-plane ths-whale-plane" data-plane="whale">
-        <div className="ths-whale-wrap">
+        <div className="ths-whale-wrap ww-ambient-motion">
           <div className="ths-whale-enter">
           <img
             className="ths-whale"
@@ -320,7 +322,7 @@ function ThanksCosmicScene() {
               света. Отдельной картинки для этого не нужно: полоса маски едет
               вдоль тела и подсвечивает созвездие на лету. */}
           <img
-            className="ths-whale-wave"
+            className="ths-whale-wave ww-ambient-motion"
             src="/images/cosmic/whale.webp"
             alt=""
             width={1195}
@@ -336,7 +338,7 @@ function ThanksCosmicScene() {
           {/* Подъём и парение живут на разных элементах намеренно. Пока обе
               анимации сидели на одном, вторая перехватывала transform в момент
               окончания первой — и капсула в этот кадр дёргалась. */}
-          <span className="ths-capsule">
+          <span className="ths-capsule ww-ambient-motion">
             <span className="ths-capsule-in">
               {/* След лежит здесь, а не на сцене: так он едет ровно с капсулой
                   и не опаздывает за ней, а порядок в разметке кладёт его под

@@ -305,7 +305,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                 transition={{ duration: 0.5, delay: index * 0.1 }}
                 className="group relative"
               >
-                <div className="relative p-6 md:p-8 rounded-3xl bg-card/50 backdrop-blur-sm border border-border hover:border-primary/50 transition-all duration-300 h-full flex flex-col overflow-hidden">
+                <div className="relative p-6 md:p-8 rounded-3xl border ww-service-glass transition-all duration-300 h-full flex flex-col overflow-hidden">
                   <div className={`absolute inset-0 rounded-3xl bg-gradient-to-br ${service.gradient} opacity-0 group-hover:opacity-5 transition-opacity duration-300`} />
                   <div className={`absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl ${service.gradient} opacity-0 group-hover:opacity-20 blur-2xl transition-opacity duration-500`} />
                   <div
@@ -328,19 +328,15 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
 
                     <div className="space-y-3">
                       {service.features.map((feature, idx) => (
-                        <m.div 
-                          key={idx} 
+                        <div
+                          key={idx}
                           className="flex min-w-0 items-center gap-3"
-                          initial={{ opacity: 0, x: -10 }}
-                          whileInView={{ opacity: 1, x: 0 }}
-                          viewport={{ once: true }}
-                          transition={{ delay: index * 0.1 + idx * 0.05 }}
                         >
                           <div className="flex-shrink-0 w-6 h-6 rounded-lg bg-gradient-to-br from-primary/20 to-accent/20 border border-primary/30 flex items-center justify-center">
                             <Sparkles className="w-3 h-3 text-primary" />
                           </div>
                           <span className="min-w-0 break-words text-pretty text-sm leading-snug text-foreground/80">{feature}</span>
-                        </m.div>
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -348,6 +344,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                   {/* Кнопка "Подробнее о работе" */}
                   <div className="relative z-10 mt-8 pt-4 border-t border-border/50">
                     <button
+                      type="button"
                       onClick={openModal}
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3.5 py-2 text-sm font-semibold text-primary hover:bg-primary/[0.1] hover:border-primary/40 transition-all duration-200 group/btn"
                     >
@@ -358,7 +355,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                   </div>
 
                   <div className="absolute bottom-4 right-4 w-12 h-12 rounded-lg bg-gradient-to-br from-primary/10 to-accent/10 backdrop-blur-sm border border-primary/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Zap className="w-5 h-5 text-primary animate-pulse" />
+                    <Zap className="w-5 h-5 text-primary animate-pulse ww-ambient-motion" />
                   </div>
                 </div>
               </m.div>
@@ -395,7 +392,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                       transition={{ duration: 0.5 }}
                       className="relative"
                     >
-                      <div className="relative min-h-[490px] h-full p-[1.125rem] rounded-2xl bg-card/70 backdrop-blur-md border border-primary/25 shadow-xl shadow-primary/10 overflow-hidden flex flex-col justify-between">
+                      <div className="relative min-h-[490px] h-full p-[1.125rem] rounded-2xl border ww-service-glass overflow-hidden flex flex-col justify-between">
                         <div className={`absolute inset-0 bg-gradient-to-br ${service.gradient} opacity-5`} />
                         <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${service.gradient}`} />
                         <div className={`absolute top-0 right-0 w-24 h-24 bg-gradient-to-bl ${service.gradient} opacity-10 blur-2xl`} />
@@ -417,7 +414,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
 
                           <div className="grid grid-cols-1 min-[440px]:grid-cols-2 gap-2">
                             {service.features.map((feature, idx) => (
-                              <div key={idx} className="flex min-w-0 items-center gap-2 p-2.5 min-[440px]:p-2 rounded-lg bg-card/35 border border-primary/15">
+                              <div key={idx} className="flex min-w-0 items-center gap-2 p-2.5 min-[440px]:p-2 rounded-lg border ww-service-glass-feat">
                                 <div className="flex-shrink-0 w-5 h-5 rounded bg-gradient-to-br from-primary/30 to-accent/30 flex items-center justify-center">
                                   <Sparkles className="w-2.5 h-2.5 text-primary" />
                                 </div>
@@ -429,6 +426,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                           {/* Кнопка "Подробнее о работе" в мобильной версии */}
                           <div className="mt-auto pt-4 border-t border-border/50">
                             <button
+                              type="button"
                               onClick={openModal}
                               tabIndex={isMobile && index !== currentIndex ? -1 : 0}
                               className="inline-flex min-h-11 w-full justify-center items-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3.5 py-2 text-sm font-semibold text-primary hover:bg-primary/[0.1] hover:border-primary/40 transition-all duration-200"
@@ -457,16 +455,18 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                   aria-label={`Показать услугу ${index + 1}: ${serviceCards[index].title}`}
                   aria-current={currentIndex === index ? 'true' : undefined}
                 >
-                  <div aria-hidden="true" className={`w-2 h-2 rounded-full transition-all duration-300 ${
+                  <span aria-hidden="true" className={`block w-2 h-2 rounded-full transition-all duration-300 ${
                     currentIndex === index ? 'bg-primary w-8' : 'bg-primary/30'
                   }`} />
                   {currentIndex === index && (
-                    <div
+                    <span
                       aria-hidden="true"
-                      className={`absolute left-1/2 top-1/2 h-2 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/50 blur-sm${
+                      className={`pointer-events-none absolute left-1/2 top-1/2 h-2 w-8 -translate-x-1/2 -translate-y-1/2${
                         isMobile ? '' : ' ww-ambient-motion ww-dot-pulse'
                       }`}
-                    />
+                    >
+                      <span className="block h-full w-full rounded-full bg-primary/50 blur-sm" />
+                    </span>
                   )}
                 </button>
               ))}
@@ -533,12 +533,13 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
         {/* Кнопка внизу попапа (адаптивная) */}
         {contact && <div className="mt-8 pt-6 border-t border-border/50 flex justify-center">
           <button
+            type="button"
             onClick={scrollToContact}
             className="group relative inline-flex items-center justify-center gap-2 sm:gap-3 px-4 py-2 sm:px-8 sm:py-3 rounded-xl font-semibold text-white 
                        bg-gradient-to-r from-primary to-accent shadow-lg shadow-primary/30 
                        overflow-hidden transition-all hover:scale-105 active:scale-95 w-full sm:w-auto text-sm sm:text-base"
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-1000" />
+            <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-120%] group-hover:translate-x-[120%] transition-transform duration-1000" />
             <span className="relative text-center leading-tight">{modalContent.button}</span>
             <span className="relative group-hover:translate-x-1 transition-transform">→</span>
           </button>

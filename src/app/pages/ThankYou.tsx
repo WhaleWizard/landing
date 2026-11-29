@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { m } from 'motion/react';
 import {
   ArrowRight,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { trackContact, trackThankYouConversion } from '../consent/consent';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import SEO from '../components/SEO';
 import ThanksCosmicScene from '../components/ThanksCosmicScene';
@@ -19,8 +20,6 @@ import { useScrollTo } from '../components/hooks/useScrollTo';
 import { readLeadContext, type LeadContactChannel, type LeadServiceSlug } from '../utils/leadContext';
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { withReturnTo } from '../utils/siteNavigation';
-
-const Footer = lazy(() => import('../components/Footer'));
 
 const TELEGRAM_LINK = 'https://t.me/white_rsh';
 
@@ -170,7 +169,7 @@ export default function ThankYou() {
               className="ths-card w-full max-w-xl rounded-3xl p-6 sm:p-8"
             >
               <div className="ths-chip">
-                <span className="ths-chip-dot" />
+                <span className="ths-chip-dot ww-ambient-motion" />
                 {acceptedAt ? `Принято сегодня в ${acceptedAt}` : 'Заявка принята'}
               </div>
 
@@ -369,9 +368,7 @@ export default function ThankYou() {
         </div>
       </main>
 
-      <Suspense fallback={null}>
-        <Footer />
-      </Suspense>
+      <DeferredFooter />
     </>
   );
 }

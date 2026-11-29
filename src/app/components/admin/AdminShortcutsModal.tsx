@@ -27,7 +27,7 @@ export const ADMIN_SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Редактор публикаций',
     items: [
       { keys: ['Alt', 'Shift', '↑ / ↓'], description: 'Переместить выбранный блок выше или ниже' },
-      { keys: ['Ctrl', 'Enter'], description: 'Быстрая вставка нового блока в конец статьи' },
+      { keys: ['Ctrl', 'Enter'], description: 'Быстрая вставка нового блока после выбранного' },
       { keys: ['Ctrl', 'Z'], description: 'Отменить последнее изменение' },
       { keys: ['Ctrl', 'Y'], description: 'Повторить отменённое действие' },
     ],
@@ -98,7 +98,7 @@ export default function AdminShortcutsModal({ open, onOpenChange }: AdminShortcu
           <div className="admin-shortcuts-modal__body">
             {ADMIN_SHORTCUT_GROUPS.map((group) => (
               <div key={group.title} className="admin-shortcuts-group">
-                <h4 className="admin-shortcuts-group__title">{group.title}</h4>
+                <h3 className="admin-shortcuts-group__title">{group.title}</h3>
                 <div className="admin-shortcuts-group__list">
                   {group.items.map((item, idx) => (
                     <div key={idx} className="admin-shortcuts-row">

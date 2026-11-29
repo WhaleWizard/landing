@@ -97,11 +97,18 @@ export default function LegalDoc({ intro, sections, idPrefix }: LegalDocProps) {
     if (focus) el.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
   };
 
+  const openSectionRef = useRef(openSection);
+  openSectionRef.current = openSection;
+  const idPrefixRef = useRef(idPrefix);
+  idPrefixRef.current = idPrefix;
+  const sectionCountRef = useRef(sections.length);
+  sectionCountRef.current = sections.length;
+
   useEffect(() => {
-    const match = new RegExp(`^#${idPrefix}-sec-(\\d+)$`).exec(window.location.hash);
+    const match = new RegExp(`^#${idPrefixRef.current}-sec-(\\d+)$`).exec(window.location.hash);
     if (!match) return;
     const index = Number(match[1]) - 1;
-    if (index >= 0 && index < sections.length) openSection(index, { focus: false });
+    if (index >= 0 && index < sectionCountRef.current) openSectionRef.current(index, { focus: false });
     // Только при открытии документа: дальше раздел открывают ссылки оглавления.
   }, []);
 

@@ -263,6 +263,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   const [draft, setDraft] = useState<Client | null>(null);
   const [savedDraft, setSavedDraft] = useState<Client | null>(null);
   const [months, setMonths] = useState<ClientMonth[]>([]);
+  const [workspaceMonths, setWorkspaceMonths] = useState<ClientMonth[]>([]);
   const [access, setAccess] = useState<AccessItem[]>([]);
   const [notes, setNotes] = useState<ClientNote[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -384,7 +385,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       cache: 'no-store',
     });
     const payload = await response.json().catch(() => null) as {
-      success?: boolean; error?: string; client?: Client; months?: ClientMonth[]; access?: AccessItem[]; notes?: ClientNote[];
+      success?: boolean; error?: string; client?: Client; months?: ClientMonth[]; workspaceMonths?: ClientMonth[]; access?: AccessItem[]; notes?: ClientNote[];
     } | null;
     if (!response.ok || !payload?.success || !payload.client) throw new Error(payload?.error || `HTTP ${response.status}`);
     return payload;
@@ -415,6 +416,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       setDraft(payload.client as Client);
       setSavedDraft(payload.client as Client);
       setMonths(payload.months || []);
+      setWorkspaceMonths(payload.workspaceMonths || payload.months || []);
       setAccess(payload.access || []);
       setNotes(payload.notes || []);
     } catch (openError) {
@@ -452,6 +454,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       const payload = await fetchDetails(id);
       if (!isCurrent()) return;
       setMonths(payload.months || []);
+      setWorkspaceMonths(payload.workspaceMonths || payload.months || []);
       setAccess(payload.access || []);
       setNotes(payload.notes || []);
       const fresh = payload.client as Client;
@@ -646,7 +649,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
 
   // ---------- Карточка клиента ----------
   if (selectedId && draft && connectedWorkspace && workspaceOverview) {
-    return <div className="admin-stack admin-stack--lg"><div><button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => { setSelectedId(null); setDraft(null); })}><ArrowLeft />К списку клиентов</button></div><WorkspaceClient key={selectedId} password={password} clientId={selectedId} initialInvoiceId={targetClientId === selectedId ? target?.invoiceId : undefined} onNavigate={onNavigate} onEdit={() => setWorkspaceOverview(false)} onCreateCase={onCreateCase ? () => { setWorkspaceOverview(false); setCaseBuilderPending(true); } : undefined} onRegisterLeaveGuard={onRegisterLeaveGuard} /></div>;
+    return <div className="admin-stack admin-stack--lg"><div><button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => { setSelectedId(null); setDraft(null); })}><ArrowLeft />К списку клиентов</button></div><WorkspaceClient key={selectedId} password={password} clientId={selectedId} initialInvoiceId={targetClientId === selectedId ? target?.invoiceId : undefined} onNavigate={onNavigate} onEdit={() => setWorkspaceOverview(false)} onCreateCase={onCreateCase ? () => { setWorkspaceOverview(false); setCaseBuilderPending(true); void refreshDetails(selectedId); } : undefined} onRegisterLeaveGuard={onRegisterLeaveGuard} /></div>;
   }
   if (selectedId !== null && draft) {
     const localTime = clientLocalTime(draft.timezone_offset);
@@ -685,7 +688,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
         {caseBuilderOpen && onCreateCase && (
           <CaseBuilderDialog
             clientNiche=""
-            months={months}
+            months={connectedWorkspace ? workspaceMonths : months}
             onClose={() => setCaseBuilderOpen(false)}
             onCreate={async (payload) => {
               const opened = await onCreateCase(payload);
@@ -804,7 +807,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                   />
                 </label>
                 {draft.contract_file_url && /^https?:\/\//i.test(draft.contract_file_url) && (
-                  <a className="admin-button admin-button--quiet" href={draft.contract_file_url} target="_blank" rel="noreferrer">
+                  <a className="admin-button admin-button--quiet" href={draft.contract_file_url} target="_blank" rel="noopener noreferrer">
                     <ExternalLink aria-hidden="true" /> Открыть
                   </a>
                 )}
@@ -908,7 +911,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                             <td>
                               {month.report_sent_at
                                 ? (month.report_url && /^https?:\/\//i.test(month.report_url)
-                                  ? <a href={month.report_url} target="_blank" rel="noreferrer">отправлен <ExternalLink className="inline h-3 w-3" aria-hidden="true" /></a>
+                                  ? <a href={month.report_url} target="_blank" rel="noopener noreferrer">отправлен <ExternalLink className="inline h-3 w-3" aria-hidden="true" /></a>
                                   : 'отправлен')
                                 : <span className="is-bad">не отправлен</span>}
                             </td>

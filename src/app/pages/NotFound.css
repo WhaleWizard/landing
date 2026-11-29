@@ -98,13 +98,20 @@
   opacity: 0.68;
 }
 
+.not-found-page .nf-rings-halo-motion {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transform: scale(1.015);
+  transform-origin: center;
+  animation: not-found-halo-breathe 9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
 .not-found-page .nf-rings--halo {
   z-index: 1;
   filter: blur(28px) saturate(0.94);
   opacity: 0.3;
-  transform: scale(1.015);
-  transform-origin: center;
-  animation: not-found-halo-breathe 9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   -webkit-mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 0.58) 0%,
@@ -239,10 +246,18 @@
 }
 
 /* мягкий холодный ореол — кит перестаёт «прилипать» к чёрному фону */
-.not-found-page .nf-whale-glow {
+.not-found-page .nf-whale-glow-motion {
   position: absolute;
   z-index: 0;
   inset: 20% 10% 12% 12%;
+  pointer-events: none;
+  animation: not-found-whale-glow-breathe 6.4s ease-in-out infinite;
+}
+
+.not-found-page .nf-whale-glow {
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
   background: radial-gradient(
     ellipse at 52% 54%,
@@ -251,8 +266,6 @@
     transparent 68%
   );
   filter: blur(2.2cqw);
-  pointer-events: none;
-  animation: not-found-whale-glow-breathe 6.4s ease-in-out infinite;
 }
 
 .not-found-page .nf-wand-glow {
@@ -639,8 +652,8 @@
 }
 
 @keyframes not-found-halo-breathe {
-  0%, 100% { opacity: 0.25; transform: scale(1.015); }
-  50% { opacity: 0.33; transform: scale(1.018); }
+  0%, 100% { opacity: 0.83; transform: scale(1.015); }
+  50% { opacity: 1; transform: scale(1.018); }
 }
 
 @keyframes not-found-whale-enter {
@@ -665,8 +678,8 @@
 }
 
 @keyframes not-found-dot-pulse {
-  0%, 100% { opacity: 0.55; box-shadow: 0 0 0 0.2cqw rgba(167, 139, 250, 0.14); }
-  50% { opacity: 1; box-shadow: 0 0 0 0.42cqw rgba(167, 139, 250, 0.22); }
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
 }
 
 @keyframes not-found-code-shift {
@@ -945,9 +958,11 @@
   .not-found-page .nf-intro,
   .not-found-page .nf-preview,
   .not-found-page .nf-aura,
+  .not-found-page .nf-rings-halo-motion,
   .not-found-page .nf-rings--halo,
   .not-found-page .nf-whale,
   .not-found-page .nf-whale-drift,
+  .not-found-page .nf-whale-glow-motion,
   .not-found-page .nf-whale-glow,
   .not-found-page .nf-wand-glow,
   .not-found-page .nf-badge b,
@@ -978,6 +993,7 @@
     transform: none;
   }
 
+  .not-found-page .nf-whale-glow-motion,
   .not-found-page .nf-whale-glow {
     opacity: 0.8;
     transform: none;

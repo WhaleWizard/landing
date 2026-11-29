@@ -907,7 +907,7 @@ function DeferredSection({
       if (hashTargetsSection(anchorId)) mount();
     };
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const rootMargin = isMobile ? '120px 0px' : '800px 0px';
+    const rootMargin = isMobile ? '450px 0px' : '800px 0px';
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;
@@ -1161,7 +1161,7 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
   }, [theme]);
 
   const page = (
-    <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-hidden" style={cssVars}>
+    <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-clip" style={cssVars}>
       <SEO {...config.seo} />
       <Navbar variant="service" />
       <Suspense fallback={<div className="min-h-screen bg-background" aria-hidden="true" />}>
@@ -1178,6 +1178,7 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
           />
         )}
       </Suspense>
+      <span id="ww-hero-end" hidden aria-hidden="true" />
 
       {/* Высоты повторяют адаптивную геометрию секций до их монтирования:
           подвал — 1070/430, кейсы — 1050/1730 на mobile/desktop. */}
@@ -1220,7 +1221,7 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
         </DeferredSection>],
       ], config)}
       <ServicePracticeLinks service={service} theme={theme} />
-      <DeferredSection heights={{ mobile: 1070, tablet: 515, desktop: 430 }}>
+      <DeferredSection heights={{ mobile: 1058, tablet: 515, desktop: 483 }}>
         <Footer />
       </DeferredSection>
     </main>

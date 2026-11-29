@@ -727,3 +727,32 @@ test('CL-40: выставленный счёт на 0 не сохраняетс�
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM invoices WHERE status!='draft'").get().n, 0);
   sqlite.close();
 });
+
+test('G-04: getClient returns workspaceMonths merging client_work_months over legacy client_months', async () => {
+  const { sqlite, db } = create();
+  try {
+    const cid = client(sqlite, 'Освобождённый клиент');
+    sqlite.prepare("INSERT INTO client_months(client_id, month, spend, leads, sales, revenue) VALUES(?,?,?,?,?,?)")
+      .run(cid, '2026-09', 500, 20, 2, 1000);
+    sqlite.prepare("INSERT INTO client_work(id, client_id, kind, title, status, billing, amount, currency) VALUES(1, ?, 'service', 'Таргет', 'active', 'monthly', 1200, 'USD')")
+      .run(cid);
+    sqlite.prepare("INSERT INTO client_work_months(work_id, month, spend, currency, leads, sales, revenue) VALUES(1, '2026-09', 800, 'USD', 35, 5, 3200)")
+      .run();
+    const clientsApi = await load('functions/api/admin/clients.ts');
+    const res = await clientsApi.onRequestGet({
+      request: new Request(`https://www.whalewzrd.com/api/admin/clients?id=${cid}`, {
+        headers: { 'X-Admin-Password': 'fixture-only' },
+      }),
+      env: { DB: db, ADMIN_PASSWORD: 'fixture-only' },
+    });
+    assert.equal(res.status, 200);
+    const payload = await res.json();
+    assert.equal(payload.success, true);
+    assert.ok(Array.isArray(payload.workspaceMonths));
+    assert.equal(payload.workspaceMonths[0].spend, 800);
+    assert.equal(payload.workspaceMonths[0].leads, 35);
+    assert.equal(payload.workspaceMonths[0].revenue, 3200);
+  } finally {
+    sqlite.close();
+  }
+});

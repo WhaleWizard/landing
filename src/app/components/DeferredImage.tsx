@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
 
 type DeferredImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   src: string;
+  /** Запасной локальный файл при ошибке загрузки внешнего URL (как в ImageWithFallback). */
+  fallback?: string;
   /** Начинать загрузку немного до появления изображения, чтобы оно успело декодироваться. */
   rootMargin?: string;
 };
@@ -17,15 +19,25 @@ type DeferredImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
  */
 export default function DeferredImage({
   src,
+  fallback = '/og-image-v2.jpg',
   srcSet,
+  sizes,
   rootMargin = '320px 0px',
   loading = 'lazy',
   fetchPriority,
+  onError,
   ...props
 }: DeferredImageProps) {
   const imageRef = useRef<HTMLImageElement>(null);
   const eager = loading === 'eager' || fetchPriority === 'high';
   const [shouldLoad, setShouldLoad] = useState(eager);
+  const [activeSrc, setActiveSrc] = useState(src);
+  const [fallbackFailed, setFallbackFailed] = useState(false);
+
+  useEffect(() => {
+    setActiveSrc(src);
+    setFallbackFailed(false);
+  }, [fallback, src]);
 
   useEffect(() => {
     if (eager || typeof IntersectionObserver === 'undefined') {
@@ -47,15 +59,28 @@ export default function DeferredImage({
     return () => observer.disconnect();
   }, [eager, rootMargin, src]);
 
+  if (fallbackFailed) return null;
+
+  const usingFallback = activeSrc === fallback && src !== fallback;
+
   return (
     <img
       {...props}
       ref={imageRef}
-      src={shouldLoad ? src : undefined}
-      srcSet={shouldLoad ? srcSet : undefined}
+      src={shouldLoad ? activeSrc : undefined}
+      srcSet={shouldLoad && !usingFallback ? srcSet : undefined}
+      sizes={usingFallback ? undefined : sizes}
       data-deferred-src={shouldLoad ? undefined : src}
       loading={loading}
       fetchpriority={fetchPriority}
+      onError={(event) => {
+        onError?.(event);
+        if (activeSrc !== fallback) {
+          setActiveSrc(fallback);
+          return;
+        }
+        setFallbackFailed(true);
+      }}
     />
   );
 }

@@ -579,10 +579,14 @@ const MetaAppsHeroVisual = memo(({ motionAllowed, settled = false }: MetaAppsHer
     }
 
     let frame = 0;
+    let lastClamped = -1;
     const update = () => {
       frame = 0;
-      const sy = window.scrollY;
-      if (sy <= 950) parallaxScrollY.set(sy);
+      const clamped = Math.min(Math.max(window.scrollY, 0), 950);
+      if (clamped !== lastClamped) {
+        lastClamped = clamped;
+        parallaxScrollY.set(clamped);
+      }
     };
     const schedule = () => {
       if (!frame) frame = window.requestAnimationFrame(update);
@@ -674,7 +678,8 @@ const MetaAppsHeroVisual = memo(({ motionAllowed, settled = false }: MetaAppsHer
           alt=""
           width={1536}
           height={1024}
-          loading="lazy"
+          loading="eager"
+          fetchpriority="high"
           decoding="async"
           draggable={false}
           initial={entranceOff ? false : {

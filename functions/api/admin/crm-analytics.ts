@@ -102,10 +102,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         SELECT
           SUM(CASE WHEN t.status = 'open' THEN 1 ELSE 0 END) AS open,
           SUM(CASE WHEN t.status = 'open' AND t.due_at IS NOT NULL AND datetime(t.due_at) < datetime('now') THEN 1 ELSE 0 END) AS overdue,
-          SUM(CASE WHEN t.status = 'completed' AND date(t.completed_at) >= date('now', '-30 day') THEN 1 ELSE 0 END) AS completed_30d
+          SUM(CASE WHEN t.status = 'completed' AND date(t.completed_at, ?) >= date('now', ?, '-30 day') THEN 1 ELSE 0 END) AS completed_30d
         FROM crm_tasks t INNER JOIN leads l ON l.id = t.lead_id
         WHERE ${activeCond.replace(/deleted_at/g, 'l.deleted_at')}
-      `).first<{ open: number; overdue: number; completed_30d: number }>(),
+      `).bind(localTimeModifier, localTimeModifier).first<{ open: number; overdue: number; completed_30d: number }>(),
 
       hasClosedAt
         ? db.prepare(`

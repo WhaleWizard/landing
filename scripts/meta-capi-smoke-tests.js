@@ -547,7 +547,7 @@ mustContain('Deferred tracking keeps browser queues ready', files.consent, [
   'function prepareMetaQueue',
   'function prepareTiktokQueue',
   'queuedYm.a.push(args)',
-  '(fbq as any).queue.push(args)',
+  'fbq.queue.push(args)',
 ]);
 
 const applyConsentSource = files.cookieConsentManager.slice(

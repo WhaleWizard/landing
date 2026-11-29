@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Search, ShieldCheck, Megaphone } from 'lucide-react';
 import { DATALAYER_EVENTS, type DataLayerEventDoc } from '../../data/dataLayerEvents';
 import { AdminBlank, notify } from './AdminFeedback';
@@ -28,12 +28,24 @@ const CONSENT_HINT: Record<DataLayerEventDoc['consent'], string> = {
 
 function EventCard({ event }: { event: DataLayerEventDoc }) {
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+    }
+  }, []);
 
   const copyName = async () => {
     try {
       await navigator.clipboard.writeText(event.event);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimer.current = null;
+      }, 1600);
     } catch {
       notify.error('Не удалось скопировать', 'Браузер не дал доступ к буферу обмена');
     }

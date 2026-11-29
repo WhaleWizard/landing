@@ -325,19 +325,29 @@ function prepareDirectAnalyticsQueues(gaId: string, ymId: number | null): void {
   }
 }
 
+type FbqQueueFn = ((...args: unknown[]) => void) & {
+  callMethod?: (...args: unknown[]) => void;
+  loaded?: boolean;
+  version?: string;
+  queue: unknown[][];
+};
+
 function prepareMetaQueue(metaId: string): void {
   if (!metaId || metaQueuePrepared) return;
 
   const win = window as Window & { fbq?: (...args: unknown[]) => void; _fbq?: (...args: unknown[]) => void };
   if (!win.fbq) {
-    const fbq = (...args: unknown[]) => {
-      (fbq as any).callMethod
-        ? (fbq as any).callMethod.apply(fbq, args)
-        : (fbq as any).queue.push(args);
-    };
-    (fbq as any).loaded = true;
-    (fbq as any).version = '2.0';
-    (fbq as any).queue = [];
+    const fbq: FbqQueueFn = Object.assign(
+      (...args: unknown[]) => {
+        if (fbq.callMethod) fbq.callMethod(...args);
+        else fbq.queue.push(args);
+      },
+      {
+        loaded: true,
+        version: '2.0',
+        queue: [] as unknown[][],
+      },
+    );
     win.fbq = fbq;
     win._fbq = fbq;
   }

@@ -3,8 +3,6 @@
 // import '../../styles/cases-finder.css'; // Consolidated in index.css for single-stream CRP
 import { typographText } from '../utils/typography';
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -64,10 +62,8 @@ import { plural } from '../utils/plural';
 import { withReturnTo } from '../utils/siteNavigation';
 import { hasGeneratedFirstScreen, isInitialEntry } from '../utils/firstScreen';
 import { useIsHydrating } from '../hooks/useIsHydrating';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import AccentTitle from '../components/AccentTitle';
-
-const Footer = lazy(() => import('../components/Footer'));
 
 const INTRO_TITLE_LINES = { titleMaxLinesDesktop: 2, titleMaxLinesMobile: 2 };
 
@@ -919,11 +915,7 @@ export default function CasesPage() {
         {/* Подвал ленивый и в серверной разметке его нет: до первого эффекта
             он не рисуется ни на сборке, ни в браузере, иначе React.lazy отдал бы
             на сборке «дорисовать с клиента», и гидратация перестраивала бы подвал. */}
-        <ClientOnly>
-          <Suspense fallback={null}>
-            <Footer />
-          </Suspense>
-        </ClientOnly>
+        <DeferredFooter />
       </main>
     </>
   );

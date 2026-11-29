@@ -55,7 +55,9 @@ export default function NotFound() {
                 а на 404 попадают по битым ссылкам, в том числе из рекламы. */}
             <img className="nf-depth" src="/images/404/portal-depth.webp" alt="" width="896" height="896" />
             <img className="nf-aura" src="/images/404/portal-aura.webp" alt="" width="896" height="896" />
-            <img className="nf-rings nf-rings--halo" src="/images/404/portal-rings-cutout.webp" alt="" width="896" height="896" />
+            <span className="nf-rings-halo-motion">
+              <img className="nf-rings nf-rings--halo" src="/images/404/portal-rings-cutout.webp" alt="" width="896" height="896" />
+            </span>
             <img className="nf-rings" src="/images/404/portal-rings-cutout.webp" alt="" width="896" height="896" />
             {/* Акцент один: вариант выбирает <picture>, поэтому телефон больше не
                 качает десктопный кадр «про запас» (и наоборот). Условие то же,
@@ -80,7 +82,9 @@ export default function NotFound() {
             <div className="nf-whale">
               <div className="nf-whale-drift">
                 <div className="nf-whale-art">
-                  <span className="nf-whale-glow" />
+                  <span className="nf-whale-glow-motion">
+                    <span className="nf-whale-glow" />
+                  </span>
                   <img
                     className="nf-whale-image"
                     src="/images/brand/whale-wizard.png"

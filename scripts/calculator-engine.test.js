@@ -201,3 +201,49 @@ test('quote adds only the selected scope', () => {
     'Дополнительные креативные единицы: 4',
   ]);
 });
+
+test('G-75: calculateQuote handles NaN/extreme creativeUnits and financials/forecast return null on overflow', () => {
+  const nanQuote = calculateQuote({
+    platformCount: Number.NaN,
+    monthlyAdBudget: 1_000,
+    goal: 'leads',
+    marketCount: 1,
+    tracking: 'basic',
+    creativeUnits: 1e9,
+    firstMonth: false,
+  });
+  assert.equal(Number.isFinite(nanQuote.monthlyFee), true);
+  assert.ok(nanQuote.monthlyFee > 0 && nanQuote.monthlyFee < 10_000);
+
+  const overflowFin = calculateFinancials({
+    mediaSpend: 1e308,
+    management: 1e308,
+    creative: 0,
+    tools: 0,
+    feesAndTax: 0,
+    other: 0,
+    revenue: 1000,
+    contributionMarginPct: 50,
+  });
+  assert.equal(overflowFin.marketingInvestment, null);
+  assert.equal(overflowFin.netContributionAfterMarketing, null);
+
+  const overflowForecast = calculateForecast({
+    businessModel: 'leadgen',
+    mediaSpend: 1e308,
+    management: 0,
+    creative: 0,
+    tools: 0,
+    feesAndTax: 0,
+    other: 0,
+    acquisitionCost: 1,
+    qualifiedLeadRatePct: 50,
+    closeRatePct: 20,
+    averageOrderValue: 400,
+    contributionMarginPct: 50,
+  });
+  for (const row of overflowForecast) {
+    assert.equal(row.revenue, null);
+    assert.equal(row.netContributionAfterMarketing, null);
+  }
+});

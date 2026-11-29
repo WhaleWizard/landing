@@ -258,7 +258,7 @@ function Cases({
                   <a
                     href={source.href}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-primary underline decoration-primary/35 underline-offset-2 transition-colors hover:text-accent"
                   >
                     {source.label}

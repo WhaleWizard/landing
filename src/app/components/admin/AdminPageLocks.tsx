@@ -149,12 +149,16 @@ export default function AdminPageLocks({ password }: { password: string }) {
   const [markingPath, setMarkingPath] = useState('');
   const markPending = useRef(false);
   const loadSequence = useRef(0);
+  const loadController = useRef(null as AbortController | null);
   const [preview, setPreview] = useState<{ path: string; draft: Draft; html: string } | null>(null);
   const [previewFailedDraft, setPreviewFailedDraft] = useState<Draft | null>(null);
   const [previewLink, setPreviewLink] = useState('');
   const [showJournal, setShowJournal] = useState(false);
 
   const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
     const requestId = ++loadSequence.current;
     setLoading(true);
     setError('');
@@ -163,9 +167,10 @@ export default function AdminPageLocks({ password }: { password: string }) {
         headers: { 'X-Admin-Password': password },
         credentials: 'same-origin',
         cache: 'no-store',
+        signal: controller.signal,
       });
       const payload = await response.json().catch(() => null) as LocksResponse | null;
-      if (requestId !== loadSequence.current) return;
+      if (requestId !== loadSequence.current || controller.signal.aborted) return;
       if (!response.ok || !payload?.success) {
         setMigration(payload?.migration || '');
         throw new Error(payload?.error || `HTTP ${response.status}`);
@@ -173,13 +178,21 @@ export default function AdminPageLocks({ password }: { password: string }) {
       setMigration('');
       setData(payload);
     } catch (loadError) {
+      if (controller.signal.aborted) return;
       if (requestId === loadSequence.current) setError(loadError instanceof Error ? loadError.message : 'Не удалось загрузить список страниц');
     } finally {
+      if (loadController.current === controller) loadController.current = null;
       if (requestId === loadSequence.current) setLoading(false);
     }
   }, [password]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => {
+      loadController.current?.abort();
+      loadController.current = null;
+    };
+  }, [load]);
 
   const routes = useMemo(() => data?.routes || [], [data?.routes]);
   const locked = useMemo(() => routes.filter((route) => route.locked), [routes]);
@@ -437,7 +450,7 @@ export default function AdminPageLocks({ password }: { password: string }) {
       </div>}
 
       {previewLink && <div className="admin-notice" role="status">
-        <a className="admin-button admin-button--secondary" href={previewLink} target="_blank" rel="noreferrer">Открыть предпросмотр</a>
+        <a className="admin-button admin-button--secondary" href={previewLink} target="_blank" rel="noopener noreferrer">Открыть предпросмотр</a>
       </div>}
 
       <div className={`plock-summary${locked.length ? ' is-active' : ''}`}>
@@ -575,13 +588,16 @@ export default function AdminPageLocks({ password }: { password: string }) {
                             options={ctaOptions}
                             hint={slot === 0 ? 'Пусто — подберём по теме страницы' : undefined}
                             onValueChange={(value) => {
-                              const next = [...draft.ctaPaths];
-                              if (value === CTA_AUTO) next.splice(slot, 1);
-                              else next[slot] = value;
-                              setDraft({
-                                ...draft,
-                                ctaPaths: next.filter((item, index) => item && next.indexOf(item) === index),
-                              });
+                              const next = CTA_SLOTS.map((index) => draft.ctaPaths[index] || '');
+                              if (value === CTA_AUTO) {
+                                next[slot] = '';
+                              } else {
+                                for (let index = 0; index < next.length; index++) {
+                                  if (index !== slot && next[index] === value) next[index] = '';
+                                }
+                                next[slot] = value;
+                              }
+                              setDraft({ ...draft, ctaPaths: next });
                             }}
                           />
                         ))}

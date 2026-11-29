@@ -1,7 +1,6 @@
-import { lazy, Suspense } from 'react';
 import { ArrowRight, ChartNoAxesColumnIncreasing, SlidersHorizontal, Target } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import SEO from '../components/SEO';
@@ -11,7 +10,6 @@ import { withReturnTo } from '../utils/siteNavigation';
 import AccentTitle from '../components/AccentTitle';
 import './about-page.css';
 
-const Footer = lazy(() => import('../components/Footer'));
 const WORK_ICONS = [Target, SlidersHorizontal, ChartNoAxesColumnIncreasing];
 
 function AboutText({ text, linkState }: { text: string; linkState: ReturnType<typeof withReturnTo> }) {
@@ -142,7 +140,7 @@ export default function AboutPage() {
       }} />
       <Navbar variant="content" />
       <AboutBody content={content} />
-      <ClientOnly><Suspense fallback={null}><Footer /></Suspense></ClientOnly>
+      <DeferredFooter />
     </>
   );
 }

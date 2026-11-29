@@ -598,6 +598,13 @@
   }
 }
 
+@media (max-width: 767px) {
+  .meta-editorial-hero__title > span {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+}
+
 @media (max-width: 640px) {
   .meta-editorial-hero__inner {
     gap: 29px;

@@ -20,11 +20,11 @@ export type FinancialInput = MarketingCosts & {
 };
 
 export type FinancialResult = {
-  mediaSpend: number;
-  marketingInvestment: number;
-  revenue: number;
-  contributionBeforeMarketing: number;
-  netContributionAfterMarketing: number;
+  mediaSpend: number | null;
+  marketingInvestment: number | null;
+  revenue: number | null;
+  contributionBeforeMarketing: number | null;
+  netContributionAfterMarketing: number | null;
   roas: number | null;
   romi: number | null;
   breakEvenRevenue: number | null;
@@ -46,7 +46,7 @@ export type ForecastResult = FinancialResult & {
   id: ScenarioId;
   acquisitionCost: number;
   leads: number | null;
-  customers: number;
+  customers: number | null;
 };
 
 export type QuoteInput = {
@@ -106,6 +106,14 @@ const joinDigits = (text: string, decimalSeparator: ',' | '.' | null): string =>
  */
 export function parseNumberInput(value: string, kind: NumberInputKind = 'amount'): number | null {
   const raw = String(value ?? '');
+  const compact = raw.replace(/[\s\u00A0$€₽]/g, '');
+  const sciMatch = /^([-+\u2212\u2013]?\d+(?:[.,]\d+)?)[eE]([+-]?\d+)$/.exec(compact);
+  if (sciMatch) {
+    const normalizedSci = `${sciMatch[1].replace(/[\u2212\u2013]/g, '-').replace(',', '.')}e${sciMatch[2]}`;
+    const parsedSci = Number(normalizedSci);
+    return Number.isFinite(parsedSci) ? parsedSci : null;
+  }
+
   const cleaned = raw.replace(/[^\d.,-]/g, '');
   if (!/\d/.test(cleaned)) return null;
   // Знак числа определяется до того, как разбор выбросит лишние символы
@@ -151,34 +159,53 @@ const nonNegative = (value: number) => (
   Number.isFinite(value) && value > 0 ? value : 0
 );
 
+const nonNegativeOrOverflow = (value: number): number | null => {
+  if (value === Infinity) return null;
+  return Number.isFinite(value) && value > 0 ? value : 0;
+};
+
+const finiteOrNull = (value: number): number | null => (
+  Number.isFinite(value) ? value : null
+);
+
 const clampRate = (value: number) => Math.min(100, Math.max(0, nonNegative(value)));
 
 export function calculateFinancials(input: FinancialInput): FinancialResult {
-  const mediaSpend = nonNegative(input.mediaSpend);
-  const marketingInvestment = [
+  const mediaSpend = nonNegativeOrOverflow(input.mediaSpend);
+  const costParts = [
     mediaSpend,
-    input.management,
-    input.creative,
-    input.tools,
-    input.feesAndTax,
-    input.other,
-  ].reduce((sum, value) => sum + nonNegative(value), 0);
-  const revenue = nonNegative(input.revenue);
+    nonNegativeOrOverflow(input.management),
+    nonNegativeOrOverflow(input.creative),
+    nonNegativeOrOverflow(input.tools),
+    nonNegativeOrOverflow(input.feesAndTax),
+    nonNegativeOrOverflow(input.other),
+  ];
+  const rawInvestment = costParts.some((part) => part === null)
+    ? Infinity
+    : costParts.reduce<number>((sum, value) => sum + (value as number), 0);
+  const marketingInvestment = finiteOrNull(rawInvestment);
+  const revenue = nonNegativeOrOverflow(input.revenue);
   const marginRate = clampRate(input.contributionMarginPct) / 100;
-  const contributionBeforeMarketing = revenue * marginRate;
-  const netContributionAfterMarketing = contributionBeforeMarketing - marketingInvestment;
-  const roas = safeDivide(revenue, mediaSpend);
-  const romi = safeDivide(netContributionAfterMarketing, marketingInvestment);
-  const breakEvenRevenue = marginRate > 0 ? marketingInvestment / marginRate : null;
+  const contributionBeforeMarketing = revenue !== null ? finiteOrNull(revenue * marginRate) : null;
+  const netContributionAfterMarketing = contributionBeforeMarketing !== null && marketingInvestment !== null
+    ? finiteOrNull(contributionBeforeMarketing - marketingInvestment)
+    : null;
+  const roas = revenue !== null && mediaSpend !== null ? safeDivide(revenue, mediaSpend) : null;
+  const romi = netContributionAfterMarketing !== null && marketingInvestment !== null
+    ? safeDivide(netContributionAfterMarketing, marketingInvestment)
+    : null;
+  const breakEvenRevenue = marketingInvestment !== null && marginRate > 0
+    ? finiteOrNull(marketingInvestment / marginRate)
+    : null;
   const averageOrderValue = nonNegative(input.averageOrderValue ?? 0);
   const breakEvenUnits = breakEvenRevenue !== null && averageOrderValue > 0
-    ? breakEvenRevenue / averageOrderValue
+    ? finiteOrNull(breakEvenRevenue / averageOrderValue)
     : null;
   const breakEvenTotalCac = averageOrderValue > 0 && marginRate > 0
-    ? averageOrderValue * marginRate
+    ? finiteOrNull(averageOrderValue * marginRate)
     : null;
-  const breakEvenMediaRoas = mediaSpend > 0 && marginRate > 0
-    ? marketingInvestment / (mediaSpend * marginRate)
+  const breakEvenMediaRoas = mediaSpend !== null && mediaSpend > 0 && marketingInvestment !== null && marginRate > 0
+    ? safeDivide(marketingInvestment, mediaSpend * marginRate)
     : null;
 
   return {
@@ -208,24 +235,30 @@ const scenarioRules: Array<{
 
 export function calculateForecast(input: ForecastInput): ForecastResult[] {
   const acquisitionCost = nonNegative(input.acquisitionCost);
-  const mediaSpend = nonNegative(input.mediaSpend);
-  const averageOrderValue = nonNegative(input.averageOrderValue);
+  const mediaSpend = nonNegativeOrOverflow(input.mediaSpend);
+  const averageOrderValue = nonNegativeOrOverflow(input.averageOrderValue);
 
   return scenarioRules.map(({ id, costFactor, rateFactor }) => {
-    const scenarioAcquisitionCost = acquisitionCost * costFactor;
-    const acquired = scenarioAcquisitionCost > 0 ? mediaSpend / scenarioAcquisitionCost : 0;
+    const scenarioAcquisitionCost = finiteOrNull(acquisitionCost * costFactor) ?? 0;
+    const rawAcquired = scenarioAcquisitionCost > 0
+      ? (mediaSpend !== null ? mediaSpend / scenarioAcquisitionCost : Infinity)
+      : 0;
+    const acquired = finiteOrNull(rawAcquired);
     const qualifiedRate = clampRate(input.qualifiedLeadRatePct * rateFactor) / 100;
     const closeRate = clampRate(input.closeRatePct * rateFactor) / 100;
     const leads = input.businessModel === 'leadgen' ? acquired : null;
-    const customers = input.businessModel === 'leadgen'
-      ? acquired * qualifiedRate * closeRate
-      : acquired;
-    const revenue = customers * averageOrderValue;
+    const rawCustomers = input.businessModel === 'leadgen'
+      ? (acquired !== null ? acquired * qualifiedRate * closeRate : Infinity)
+      : (acquired ?? Infinity);
+    const customers = finiteOrNull(rawCustomers);
+    const rawRevenue = customers !== null && averageOrderValue !== null
+      ? customers * averageOrderValue
+      : Infinity;
     const financials = calculateFinancials({
       ...input,
-      revenue,
-      units: customers,
-      averageOrderValue,
+      revenue: Number.isFinite(rawRevenue) ? rawRevenue : Infinity,
+      units: customers ?? undefined,
+      averageOrderValue: averageOrderValue ?? undefined,
     });
 
     return {
@@ -239,10 +272,13 @@ export function calculateForecast(input: ForecastInput): ForecastResult[] {
 }
 
 const roundToTen = (value: number) => Math.round(value / 10) * 10;
+const MAX_QUOTE_CREATIVE_UNITS = 200;
+const MAX_QUOTE_BUDGET = 1_000_000_000;
 
 export function calculateQuote(input: QuoteInput): QuoteResult {
   const lineItems: QuoteLine[] = [];
-  const platformCount = Math.max(1, Math.min(2, Math.round(input.platformCount)));
+  const rawPlatform = Number.isFinite(input.platformCount) ? Math.round(input.platformCount) : 1;
+  const platformCount = Math.max(1, Math.min(2, rawPlatform));
   const basePlatformFee = 600 + (platformCount - 1) * 300;
   lineItems.push({
     label: platformCount === 1 ? 'Одна рекламная система' : 'Две рекламные системы',
@@ -253,7 +289,7 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
     lineItems.push({ label: 'Оптимизация по заявкам или продажам', value: 200 });
   }
 
-  const budget = nonNegative(input.monthlyAdBudget);
+  const budget = Math.min(MAX_QUOTE_BUDGET, nonNegative(input.monthlyAdBudget));
   const middleBand = Math.max(0, Math.min(budget, 10_000) - 5_000);
   const upperBand = Math.max(0, budget - 10_000);
   const spendSurcharge = roundToTen(middleBand * 0.04 + upperBand * 0.03);
@@ -274,7 +310,9 @@ export function calculateQuote(input: QuoteInput): QuoteResult {
   }
 
   const includedCreativeUnits = 4;
-  const additionalCreativeUnits = Math.max(0, Math.round(input.creativeUnits) - includedCreativeUnits);
+  const rawCreatives = Number.isFinite(input.creativeUnits) ? Math.round(input.creativeUnits) : includedCreativeUnits;
+  const boundedCreatives = Math.min(MAX_QUOTE_CREATIVE_UNITS, Math.max(0, rawCreatives));
+  const additionalCreativeUnits = Math.max(0, boundedCreatives - includedCreativeUnits);
   const creativeSurcharge = roundToTen(additionalCreativeUnits * 25);
   if (creativeSurcharge > 0) {
     lineItems.push({

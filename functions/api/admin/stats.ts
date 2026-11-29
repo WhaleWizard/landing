@@ -2,7 +2,7 @@ import { json } from '../../_lib/http';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { getLeadsColumns, hasLeadSoftDelete } from '../../_lib/leads';
-import { isoSince } from '../../_lib/local-day';
+import { isoSince, sqliteLocalModifier, timezoneOffsetFromRequest } from '../../_lib/local-day';
 import {
   MIGRATION_BY_TABLE,
   isMissingSchemaError,
@@ -83,6 +83,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const gaps = createSchemaGaps();
     // Заявки в корзине (миграция 0020) не учитываются в сводке дашборда.
     const activeCond = (await hasLeadSoftDelete(db)) ? 'deleted_at IS NULL' : '1=1';
+    const localModifier = sqliteLocalModifier(timezoneOffsetFromRequest(request));
     // Заявка считается по последнему обращению контакта, как в «Воронке» и
     // отчёте (DA-107): повторная заявка от давнего контакта иначе не попадала
     // в «Заявки за 7 дней», хотя в отчёте месяца она есть.
@@ -110,13 +111,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
            SUM(CASE WHEN day < date('now', '-6 day') THEN views ELSE 0 END) AS previous
          FROM page_stats_daily WHERE day >= date('now', '-13 day')`
       ).first()),
-      // заявки по статусам + за 7 дней
+      // заявки по статусам + за 7 дней (сутки считаются по календарю владельца)
       safeFirst<{ total: number; fresh: number; week: number }>(gaps, db.prepare(
         `SELECT COUNT(*) AS total,
                 SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS fresh,
-                SUM(CASE WHEN ${leadTime} >= datetime('now', '-7 day') THEN 1 ELSE 0 END) AS week
+                SUM(CASE WHEN date(${leadTime}, ?) >= date('now', ?, '-6 day') THEN 1 ELSE 0 END) AS week
          FROM leads WHERE ${activeCond}`
-      ).first()),
+      ).bind(localModifier, localModifier).first()),
       // последние заявки для дашборда
       safeAll<{ id: number; name: string; service: string; budget: string; status: string; created_at: string }>(gaps, db.prepare(
         `SELECT id, name, service, budget, status, created_at FROM leads WHERE ${activeCond} ORDER BY id DESC LIMIT 5`
@@ -152,10 +153,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     // `'2026-09-11 00:30:00' > '2026-09-11'`, и индекс idx_leads_created
     // остаётся в деле — `date(created_at) >= …` его бы отключил.
     const leadsDaily = await safeAll<{ day: string; leads: number }>(gaps, db.prepare(
-      `SELECT date(${leadTime}) AS day, COUNT(*) AS leads FROM leads
-       WHERE ${leadTime} >= date('now', '-13 day') AND ${activeCond}
+      `SELECT date(${leadTime}, ?) AS day, COUNT(*) AS leads FROM leads
+       WHERE date(${leadTime}, ?) >= date('now', ?, '-13 day') AND ${activeCond}
        GROUP BY day ORDER BY day ASC`
-    ).all());
+    ).bind(localModifier, localModifier, localModifier).all());
 
     const uniquesTotals = await safeFirst<{ current: number; previous: number }>(gaps, db.prepare(
       `SELECT

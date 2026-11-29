@@ -6,6 +6,7 @@ import {
   createSceneFrameClock,
   isScrollActivityActive,
 } from '../utils/motionPerformance';
+import { drawBatchedParticles } from '../utils/canvasParticleField';
 
 type Piece = {
   file: string;
@@ -83,36 +84,38 @@ function Layer({ items, kind, compact }: { items: Piece[]; kind: 'moon' | 'shard
   return (
     <>
       {items.map((p) => (
-        <picture key={p.file}>
-          {/* The static first screen has no viewport information. Let the
-              browser skip desktop-only assets before React takes over. */}
-          {WIDE_ONLY_PIECES.includes(p) && (
-            <source
-              media={`(max-width: ${compactImages.maxViewportWidth}px)`}
-              srcSet="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        <span key={p.file} className={`cosmic-wrap ${p.cls}`}>
+          <picture>
+            {/* The static first screen has no viewport information. Let the
+                browser skip desktop-only assets before React takes over. */}
+            {WIDE_ONLY_PIECES.includes(p) && (
+              <source
+                media={`(max-width: ${compactImages.maxViewportWidth}px)`}
+                srcSet="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+              />
+            )}
+            {COMPACT_IMAGE_FILES.has(p.file) && (
+              <source
+                media={`(max-width: ${compactImages.maxViewportWidth}px)`}
+                srcSet={`/images/cosmic/${p.file}-compact.webp`}
+              />
+            )}
+            <img
+              className={`cosmic-obj cosmic-${kind} ${p.cls}`}
+              // WebKit can request src while React creates the detached img,
+              // before its picture/source parent exists. Use the known client
+              // viewport here as well to avoid downloading both variants.
+              src={`/images/cosmic/${p.file}${compact && COMPACT_IMAGE_FILES.has(p.file) ? '-compact' : ''}.webp`}
+              alt=""
+              width={p.w}
+              height={p.h}
+              loading="eager"
+              fetchpriority="low"
+              decoding="async"
+              aria-hidden="true"
             />
-          )}
-          {COMPACT_IMAGE_FILES.has(p.file) && (
-            <source
-              media={`(max-width: ${compactImages.maxViewportWidth}px)`}
-              srcSet={`/images/cosmic/${p.file}-compact.webp`}
-            />
-          )}
-          <img
-            className={`cosmic-obj cosmic-${kind} ${p.cls}`}
-            // WebKit can request src while React creates the detached img,
-            // before its picture/source parent exists. Use the known client
-            // viewport here as well to avoid downloading both variants.
-            src={`/images/cosmic/${p.file}${compact && COMPACT_IMAGE_FILES.has(p.file) ? '-compact' : ''}.webp`}
-            alt=""
-            width={p.w}
-            height={p.h}
-            loading="eager"
-            fetchpriority="low"
-            decoding="async"
-            aria-hidden="true"
-          />
-        </picture>
+          </picture>
+        </span>
       ))}
     </>
   );
@@ -267,12 +270,13 @@ function CosmicHeroScene({ active = true, hydrating = false }: {
             d.x = (0.22 + Math.random() * 0.8) * canvas.width;
           }
         }
-        const a = reduced ? 0.42 : 0.26 + 0.44 * (0.5 + 0.5 * Math.sin(t * 0.0012 + d.ph));
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${d.hue},${a.toFixed(3)})`;
-        ctx.fill();
       }
+      drawBatchedParticles(
+        ctx,
+        dots,
+        (d) => d.hue,
+        (d) => (reduced ? 0.42 : 0.26 + 0.44 * (0.5 + 0.5 * Math.sin(t * 0.0012 + d.ph))),
+      );
     };
 
     // Кадры выдаём только когда сцена действительно на экране и вкладка

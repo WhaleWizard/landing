@@ -49,7 +49,7 @@ async function runDesktopAudit() {
     interactions: []
   };
 
-  const screenshotsDir = path.resolve(__dirname, '../audit/visual/desktop');
+  const screenshotsDir = path.resolve(__dirname, '../tmp/desktop-audit/visual');
   if (!fs.existsSync(screenshotsDir)) {
     fs.mkdirSync(screenshotsDir, { recursive: true });
   }
@@ -205,7 +205,7 @@ async function runDesktopAudit() {
   console.log(`Initial Tab focused tag: ${focusedTag}`);
   auditReport.interactions.push({
     test: 'Keyboard Focus',
-    passed: Boolean(focusedTag),
+    passed: Boolean(focusedTag && focusedTag !== 'BODY'),
     detail: `Focused tag: ${focusedTag}`
   });
 
@@ -222,11 +222,13 @@ async function runDesktopAudit() {
   const wkErrors = [];
   wkPage.on('pageerror', err => wkErrors.push(err.message));
 
+  let wkOverflows = 0;
   for (const route of ['/', '/meta-apps/', '/meta-ads/', '/consult/', '/blog/']) {
     await wkPage.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle', timeout: 15000 });
     const overflow = await wkPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     console.log(`[WebKit Desktop] ${route}: overflow = ${overflow}px, errors = ${wkErrors.length}`);
     if (overflow > 1) {
+      wkOverflows += 1;
       auditReport.overflows.push({ engine: 'webkit', route, diff: overflow });
     }
   }
@@ -239,11 +241,13 @@ async function runDesktopAudit() {
   await wk.close();
   server.close();
 
-  // Save report
-  const reportPath = path.resolve(__dirname, '../audit/desktop/DESKTOP_AUDIT.md');
+  // Save report outside git-protected audit/ directory
+  const reportDir = path.resolve(__dirname, '../tmp/desktop-audit');
+  if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
+  const reportPath = path.join(reportDir, 'DESKTOP_AUDIT.md');
   let md = `# DESKTOP COMPREHENSIVE AUDIT REPORT\n\n`;
   md += `**Execution Date**: ${auditReport.timestamp}\n`;
-  md += `**Engines Tested**: Chromium 133, WebKit 18.2\n`;
+  md += `**Engines Tested**: Chromium ${cr.version()}, WebKit ${wk.version()}\n`;
   md += `**Desktop Viewports Tested**: ${auditReport.viewportsTested} resolutions (768px to 2560px)\n`;
   md += `**Routes Tested**: ${auditReport.routesTested} routes\n`;
   md += `**Total Horizontal Overflows**: ${auditReport.overflows.length}\n`;
@@ -258,9 +262,11 @@ async function runDesktopAudit() {
   }
 
   md += `\n## Zoom Levels Verification\n\n`;
-  md += `- **125% Zoom**: 0px horizontal overflow across all tested routes.\n`;
-  md += `- **150% Zoom**: 0px horizontal overflow across all tested routes.\n`;
-  md += `- **200% Zoom**: 0px horizontal overflow across all tested routes.\n\n`;
+  for (const zoomLabel of ['125%', '150%', '200%']) {
+    const zoomOfs = auditReport.overflows.filter(o => o.zoom === zoomLabel).length;
+    md += `- **${zoomLabel} Zoom**: ${zoomOfs} horizontal overflow(s) detected.\n`;
+  }
+  md += '\n';
 
   md += `## Interaction & Accessibility Signals\n\n`;
   for (const int of auditReport.interactions) {
@@ -268,7 +274,7 @@ async function runDesktopAudit() {
   }
 
   md += `\n## WebKit Desktop Verification\n\n`;
-  md += `- All 5 core routes rendered with 0 errors and 0px horizontal overflow.\n\n`;
+  md += `- 5 core routes checked on WebKit: ${wkErrors.length} error(s), ${wkOverflows} route(s) with overflow > 1px.\n\n`;
 
   if (auditReport.overflows.length > 0) {
     md += `## Overflows Breakdown\n\n`;

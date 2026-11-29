@@ -47,7 +47,7 @@ const CONFIG = {
     'viewBox', 'preserveAspectRatio', 'd', 'fill', 'stroke', 'stroke-width',
     'stroke-linecap', 'x1', 'x2', 'y1', 'y2', 'offset', 'stop-color',
   ],
-  ALLOWED_URI_REGEXP: /^(?:(?:https?):\/\/|data:image\/(?:png|jpe?g|webp|gif|avif);base64,|\/|#)/i,
+  ALLOWED_URI_REGEXP: /^(?:(?:https?):\/\/|data:image\/(?:png|jpe?g|webp|gif|avif);base64,|\/(?![/\\])|#)/i,
   /**
    * Все остальные разрешённые атрибуты — не ссылки, и проверять их адресной
    * регуляркой нельзя. Список выводится из ALLOWED_ATTR, а не пишется руками:
@@ -76,19 +76,74 @@ function isSafeIframeSrc(src: string): boolean {
   }
 }
 
+const CLOBBERED_DOM_IDS = new Set([
+  'window', 'self', 'top', 'parent', 'frames', 'opener', 'document',
+  'location', 'navigator', 'history', 'screen', 'localstorage', 'sessionstorage',
+  'indexeddb', 'crypto', 'fetch', 'eval', 'cookie', 'domain', 'referrer', 'url',
+  'body', 'head', 'title', 'forms', 'images', 'links', 'scripts', 'stylesheets',
+  'anchors', 'all', 'getelementbyid', 'queryselector', 'queryselectorall',
+  'attributes', 'children', 'childnodes', 'parentnode', 'innerhtml', 'outerhtml',
+  'style', 'dataset', 'name', 'constructor', '__proto__', 'prototype', 'tostring', 'valueof',
+]);
+
+const SAFE_CSS_PROPERTIES = new Set([
+  'align-items', 'aspect-ratio', 'backdrop-filter', '-webkit-backdrop-filter',
+  'background', 'background-color', 'border', 'border-bottom', 'border-collapse',
+  'border-color', 'border-left', 'border-radius', 'border-right', 'border-spacing',
+  'border-style', 'border-top', 'border-width', 'bottom', 'box-shadow', 'box-sizing',
+  'color', 'display', 'flex', 'flex-direction', 'flex-wrap', 'font-size',
+  'font-style', 'font-weight', 'gap', 'grid-template-columns', 'height', 'inset',
+  'justify-content', 'left', 'letter-spacing', 'line-height', 'list-style',
+  'list-style-type', 'margin', 'margin-bottom', 'margin-left', 'margin-right',
+  'margin-top', 'max-height', 'max-width', 'min-height', 'min-width',
+  'object-fit', 'object-position', 'opacity', 'overflow', 'overflow-x',
+  'overflow-y', 'padding', 'padding-bottom', 'padding-left', 'padding-right',
+  'padding-top', 'position', 'right', 'text-align', 'text-decoration',
+  'text-transform', 'top', 'transform', 'transition', 'vertical-align',
+  'white-space', 'width', 'word-break',
+]);
+
+const UNSAFE_CSS_VALUE = /\/\*|\*\/|\\|[<>{}]|@(?:import|charset|font-face|keyframes|media|supports)|url\s*\(|image-set\s*\(|expression\s*\(|javascript:|vbscript:|progid:|behavior\s*:|-moz-binding/i;
+
+function isSafeElementId(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 80) return false;
+  if (!/^[a-zA-Z0-9\u0400-\u04FF][a-zA-Z0-9\u0400-\u04FF_:-]*$/.test(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
+  if (CLOBBERED_DOM_IDS.has(lower)) return false;
+  if (lower === 'root' || lower.startsWith('ww-') || lower.startsWith('ld-')) return false;
+  return true;
+}
+
+function sanitizeInlineStyle(value: string): string {
+  const safeDeclarations: string[] = [];
+  for (const part of value.split(';')) {
+    const colon = part.indexOf(':');
+    if (colon <= 0) continue;
+    const prop = part.slice(0, colon).trim().toLowerCase();
+    const rawVal = part.slice(colon + 1).trim();
+    if (!SAFE_CSS_PROPERTIES.has(prop) || !rawVal || UNSAFE_CSS_VALUE.test(rawVal)) continue;
+    if (prop === 'position' && !/^(?:static|relative|absolute)$/i.test(rawVal)) continue;
+    safeDeclarations.push(`${prop}:${rawVal}`);
+  }
+  return safeDeclarations.join(';');
+}
+
 function isAllowedUri(value: string): boolean {
   // DOMPurify нормализует адрес тем же способом: управляющие символы внутри
   // `java\tscript:` не должны обходить проверку.
   const normalized = value.replace(/[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g, '').trim();
-  return CONFIG.ALLOWED_URI_REGEXP.test(normalized);
+  if (!normalized) return false;
+  if (/^data:/i.test(normalized)) {
+    return /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(normalized);
+  }
+  return /^(?:(?:https?):\/\/|\/(?![/\\])|#)/i.test(normalized);
 }
 
 function isAllowedSrcSet(value: string): boolean {
-  return value
-    .split(',')
-    .map((candidate) => candidate.trim().split(/\s+/)[0] || '')
-    .filter(Boolean)
-    .every(isAllowedUri);
+  const candidates = value.split(',').map((part) => part.trim()).filter(Boolean);
+  if (candidates.length === 0) return false;
+  return candidates.every((candidate) => isAllowedUri(candidate.split(/\s+/)[0] || ''));
 }
 
 function sanitizeAttributes(element: Element): void {
@@ -103,6 +158,16 @@ function sanitizeAttributes(element: Element): void {
     if (URL_BEARING_ATTR.has(name)) {
       const valid = name === 'srcset' ? isAllowedSrcSet(value) : isAllowedUri(value);
       if (!valid) element.removeAttribute(attribute.name);
+      continue;
+    }
+    if (name === 'id' || name === 'name') {
+      if (!isSafeElementId(value)) element.removeAttribute(attribute.name);
+      continue;
+    }
+    if (name === 'style') {
+      const cleanStyle = sanitizeInlineStyle(value);
+      if (!cleanStyle) element.removeAttribute(attribute.name);
+      else element.setAttribute(attribute.name, cleanStyle);
     }
   }
 

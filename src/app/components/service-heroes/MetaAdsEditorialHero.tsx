@@ -12,6 +12,7 @@ import {
   managedTitleClasses,
   managedTitleStyle,
   useManagedTitleFit,
+  withMobileTitleLines,
 } from '../../utils/contentTypography';
 // Стили живут рядом с компонентом, а не на странице: точный предпросмотр
 // редактора монтирует хиро напрямую и без этого рисовал голую вёрстку.
@@ -64,7 +65,7 @@ function MetaAdsEditorialHero({ content, settledEntrance: _settledEntrance = fal
   const displayLines = heroTitleLinesForDisplay(content.titleLines);
   const titleLines = displayLines?.filter((line) => line.tone !== 'supporting');
   const supportingLines = displayLines?.filter((line) => line.tone === 'supporting') || [];
-  const titleRef = useManagedTitleFit<HTMLHeadingElement>(content.typography, { minFontSize: 13 });
+  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 12 });
   const titleAnimation = content.titleAnimation || {};
 
   const scrollTo = (elementId: 'contact' | 'cases') => {
@@ -101,6 +102,8 @@ function MetaAdsEditorialHero({ content, settledEntrance: _settledEntrance = fal
                 <h1
                   ref={titleRef}
                   id="meta-editorial-title"
+                  data-ww-title-fit="2/0"
+                  data-ww-title-fit-min="12"
                   className={`meta-editorial-hero__title ${managedTitleClasses(content.typography, 'hero')}`}
                   style={managedTitleStyle(content.typography)}
                 >

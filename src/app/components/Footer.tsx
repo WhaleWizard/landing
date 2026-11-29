@@ -144,7 +144,7 @@ function Footer() {
           >
             <h3 className={footerHeadingClass}>
               Услуги
-              <div className="h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
+              <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
             </h3>
 
             <ul className={footerListClass}>
@@ -183,12 +183,13 @@ function Footer() {
           <div className={`footer-reveal min-w-0 footer-reveal-delay-2 ${hasEntered ? 'is-visible' : ''}`}>
             <h3 className={footerHeadingClass}>
               Разделы
-              <div className="h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
+              <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
             </h3>
 
             <ul className={footerListClass}>
               {visible.about && <li>
                 <button
+                  type="button"
                   onClick={() => scrollToSection('about')}
                   className={footerLinkClass}
                 >
@@ -199,6 +200,7 @@ function Footer() {
               {visible.cases && !isHiddenInNav('/cases') && (
                 <li>
                   <button
+                    type="button"
                     onClick={() => scrollToSection('cases')}
                     className={footerLinkClass}
                   >
@@ -248,6 +250,7 @@ function Footer() {
 
               {visible.contact && <li>
                 <button
+                  type="button"
                   onClick={() => scrollToSection('contact')}
                   className={footerLinkClass}
                 >
@@ -268,7 +271,7 @@ function Footer() {
           <div className={`footer-reveal min-w-0 footer-reveal-delay-3 ${hasEntered ? 'is-visible' : ''}`}>
             <h3 className={footerHeadingClass}>
               Контакты
-              <div className="h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
+              <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
             </h3>
 
             <ul className="space-y-3">
@@ -278,9 +281,9 @@ function Footer() {
                   onClick={() => trackContact('email', 'footer')}
                   className={`${footerContactLinkClass} min-w-0`}
                 >
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+                  <span aria-hidden="true" className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
                     <PlatformMark platform="gmail" tone={platformTone} size={15} />
-                  </div>
+                  </span>
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">white@whalewzrd.com</span>
                 </a>
               </li>
@@ -293,9 +296,9 @@ function Footer() {
                   rel="noopener noreferrer"
                   className={footerContactLinkClass}
                 >
-                  <div className="w-8 h-8 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center group-hover:bg-accent/20 transition-colors">
+                  <span aria-hidden="true" className="w-8 h-8 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center group-hover:bg-accent/20 transition-colors">
                     <PlatformMark platform="telegram" tone={platformTone} size={16} />
-                  </div>
+                  </span>
                   Telegram
                 </a>
               </li>
@@ -315,20 +318,20 @@ function Footer() {
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 justify-center md:justify-end leading-none">
               <Link to="/privacy-policy/" state={linkState} className={footerLegalLinkClass}>
                 <span>Политика конфиденциальности и ПД</span>
-                <div className="absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
+                <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
               </Link>
               <Link to="/offer/" state={linkState} className={footerLegalLinkClass}>
                 <span>Публичная оферта</span>
-                <div className="absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
+                <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
               </Link>
               <Link to="/cookie-policy/" state={linkState} className={footerLegalLinkClass}>
                 <span>Политика Cookie</span>
-                <div className="absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
+                <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
               </Link>
               {!isHiddenInNav('/faq') && (
                 <Link to="/faq/" state={linkState} className={footerLegalLinkClass}>
                   <span>FAQ</span>
-                  <div className="absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
+                  <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
                 </Link>
               )}
               <button
@@ -337,7 +340,7 @@ function Footer() {
                 className={`${footerLegalLinkClass} text-muted-foreground text-left bg-transparent border-0 p-0 m-0 appearance-none cursor-pointer`}
               >
                 <span>Настройки Cookie</span>
-                <div className="absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
+                <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
               </button>
             </div>
           </div>

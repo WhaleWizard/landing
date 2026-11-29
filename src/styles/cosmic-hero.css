@@ -68,9 +68,26 @@
   to   { opacity: 1; }
 }
 
-.cosmic-obj {
+.cosmic-obj,
+.cosmic-wrap {
   position: absolute;
   display: block;
+}
+
+.cosmic-wrap > picture {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cosmic-wrap .cosmic-obj {
+  position: static;
+  left: auto;
+  top: auto;
+  width: 100%;
+  height: auto;
+  opacity: 1;
+  animation: none !important;
 }
 
 /* ─── Кит ─────────────────────────────────────────────────────────────── */
@@ -112,7 +129,7 @@
   filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.6));
 }
 
-.cosmic-m1 { left: 74%; top: 10%; width: 11%;  animation: cosmic-bob-a 24s ease-in-out infinite alternate; }
+.cosmic-m1 { left: 74%; top: 10%; width: 11%;  opacity: 0.95; animation: cosmic-bob-a 24s ease-in-out infinite alternate; }
 .cosmic-m2 { left: 17%; top: 58%; width: 8%;   opacity: 0.6;  animation: cosmic-bob-b 30s ease-in-out infinite alternate; }
 .cosmic-m3 { left: 55%; top: 68%; width: 5.5%; opacity: 0.8;  animation: cosmic-bob-b 19s ease-in-out infinite alternate; }
 .cosmic-m4 { left: 88%; top: 58%; width: 4.5%; opacity: 0.75; animation: cosmic-bob-a 27s ease-in-out infinite alternate; }
@@ -137,7 +154,7 @@
     drop-shadow(0 0 18px rgba(0, 190, 255, 0.32));
 }
 
-.cosmic-c1 { left: 83%; top: 62%; width: 7%;   animation: cosmic-spin-a 38s linear infinite; }
+.cosmic-c1 { left: 83%; top: 62%; width: 7%;   opacity: 0.82; animation: cosmic-spin-a 38s linear infinite; }
 .cosmic-c2 { left: 6%;  top: 66%; width: 5.5%; opacity: 0.55; animation: cosmic-spin-b 46s linear infinite; }
 .cosmic-c3 { left: 63%; top: 7%;  width: 4%;   opacity: 0.7;  animation: cosmic-spin-b 33s linear infinite; }
 .cosmic-c4 { left: 45%; top: 76%; width: 4.5%; opacity: 0.6;  animation: cosmic-spin-a 52s linear infinite; }
@@ -288,6 +305,7 @@
   .cosmic-sky,
   .cosmic-halo,
   .cosmic-swim,
+  .cosmic-wrap,
   .cosmic-moon,
   .cosmic-shard {
     animation: none !important;

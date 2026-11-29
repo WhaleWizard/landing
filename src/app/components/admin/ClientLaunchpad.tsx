@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { confirmAsk, notify } from './AdminFeedback';
+import { withPlural } from '../../utils/plural';
 import {
   CATEGORY_NAMES,
   TEMPLATES,
@@ -147,7 +148,9 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
       const updated = { ...prev, [activeTemplateId]: {} };
       try {
         localStorage.setItem(`ww_client_launchpad_${clientId}`, JSON.stringify(updated));
-      } catch {}
+      } catch (error) {
+        console.warn('[launchpad] failed to persist checklist reset:', error);
+      }
       return updated;
     });
     notify.success('Чек-лист сброшен');
@@ -171,7 +174,9 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
       const updated = { ...prev, [activeTemplateId]: [...currentList, newItem] };
       try {
         localStorage.setItem(`ww_client_launchpad_custom_${clientId}`, JSON.stringify(updated));
-      } catch {}
+      } catch (error) {
+        console.warn('[launchpad] failed to persist custom item:', error);
+      }
       return updated;
     });
 
@@ -188,7 +193,9 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
       const updated = { ...prev, [activeTemplateId]: currentList.filter((i) => i.id !== id) };
       try {
         localStorage.setItem(`ww_client_launchpad_custom_${clientId}`, JSON.stringify(updated));
-      } catch {}
+      } catch (error) {
+        console.warn('[launchpad] failed to persist item removal:', error);
+      }
       return updated;
     });
     notify.success('Пункт удален');
@@ -265,7 +272,7 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
         <div className="client-launchpad__blockers-alert" role="alert">
           <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
           <div className="text-xs">
-            <strong>{criticalPending.length} критических шага блокируют запуск!</strong>
+            <strong>{withPlural(criticalPending.length, ['критический шаг блокирует запуск!', 'критических шага блокируют запуск!', 'критических шагов блокируют запуск!'])}</strong>
             <p className="opacity-80">
               Включение кампании без их завершения приведёт к сливу бюджета или отклонению модерацией.
             </p>
@@ -305,31 +312,36 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
           return (
             <div
               key={item.id}
-              onClick={() => toggleItem(item.id)}
-              className={`client-launchpad__item ${isDone ? 'is-done' : ''} ${item.priority === 'critical' && !isDone ? 'is-critical' : ''}`}
-              role="checkbox"
-              aria-checked={isDone}
-              tabIndex={0}
-              onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) {
-                  e.preventDefault();
-                  toggleItem(item.id);
-                }
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button, a')) return;
+                toggleItem(item.id);
               }}
+              className={`client-launchpad__item ${isDone ? 'is-done' : ''} ${item.priority === 'critical' && !isDone ? 'is-critical' : ''}`}
             >
-              <div className="client-launchpad__item-check">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={isDone}
+                aria-label={item.title}
+                onClick={() => toggleItem(item.id)}
+                className="client-launchpad__item-check bg-transparent border-0 p-0 cursor-pointer"
+              >
                 {isDone ? (
                   <CheckCircle2 className="w-5 h-5 text-emerald-400" aria-hidden="true" />
                 ) : (
                   <Circle className="w-5 h-5 text-zinc-500" aria-hidden="true" />
                 )}
-              </div>
+              </button>
 
               <div className="client-launchpad__item-body">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`client-launchpad__item-title ${isDone ? 'line-through text-zinc-500' : 'text-[var(--adm-fg)]'}`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleItem(item.id)}
+                    className={`client-launchpad__item-title bg-transparent border-0 p-0 text-left cursor-pointer ${isDone ? 'line-through text-zinc-500' : 'text-[var(--adm-fg)]'}`}
+                  >
                     {item.title}
-                  </span>
+                  </button>
                   {item.priority === 'critical' && (
                     <span className="client-launchpad__badge is-critical">Критично</span>
                   )}
@@ -357,7 +369,7 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
                   <a
                     href={item.checkUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="client-launchpad__action-btn"
                     title="Открыть инструмент проверки"
                     aria-label={`Открыть ${item.checkUrl}`}

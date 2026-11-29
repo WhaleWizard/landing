@@ -907,7 +907,12 @@ test('CL-25: /api/vitals складывает чужие адреса в одн�
   const post = (metrics) => vitals.onRequestPost({
     request: new Request(`${SITE}/api/vitals`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': BROWSER_UA, 'CF-Connecting-IP': '198.51.100.77' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Origin': SITE,
+        'User-Agent': BROWSER_UA,
+        'CF-Connecting-IP': '198.51.100.77',
+      },
       body: JSON.stringify({ metrics }),
     }),
     env: { DB: d1 },

@@ -13,7 +13,7 @@ import { join } from 'node:path';
  */
 
 const phrase = process.argv.find((arg, i, arr) => arr[i - 1] === '--phrase') || process.argv[2];
-const geo = process.argv.find((arg, i, arr) => arr[i - 1] === '--geo') || '225'; // 225 = Россия, 159 = Казахстан, 171 = Узбекистан
+const geo = process.argv.find((arg, i, arr) => arr[i - 1] === '--geo') || '159'; // 159 = Казахстан, 171 = Узбекистан, 187 = Украина, 0 = Весь мир
 
 if (!phrase) {
   console.log(`

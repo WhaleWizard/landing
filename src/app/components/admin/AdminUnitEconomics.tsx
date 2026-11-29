@@ -113,18 +113,43 @@ function num(value: number, digits = 2): string {
   return Number.isFinite(value) ? value.toLocaleString('ru-RU', { maximumFractionDigits: digits }) : '—';
 }
 
+function roundStep(value: number, factor = 100): number {
+  return Number.isFinite(value) ? Math.round(value * factor) / factor : 0;
+}
+
 export default function AdminUnitEconomics() {
   const [saved] = useState(readSavedScenario);
   const defaults = PRESETS[0];
-  const [targetRevenue, setTargetRevenue] = useState(() => scenarioNumber(saved.targetRevenue, defaults.targetRevenue));
-  const [averageCheck, setAverageCheck] = useState(() => scenarioNumber(saved.averageCheck, defaults.averageCheck));
-  const [marginPercent, setMarginPercent] = useState(() => scenarioNumber(saved.marginPercent, defaults.marginPercent, 5, 95));
-  const [leadToDealPercent, setLeadToDealPercent] = useState(() => scenarioNumber(saved.leadToDealPercent, defaults.leadToDealPercent, 1, 90));
-  const [siteConvPercent, setSiteConvPercent] = useState(() => scenarioNumber(saved.siteConvPercent, defaults.siteConvPercent, 0.5, 20));
-  const [cpc, setCpc] = useState(() => scenarioNumber(saved.cpc, defaults.cpc));
-  const [repeatPurchases, setRepeatPurchases] = useState(() => scenarioNumber(saved.repeatPurchases, defaults.repeatPurchases, 1, 15));
+  const [targetRevenue, setTargetRevenue] = useState(() => roundStep(scenarioNumber(saved.targetRevenue, defaults.targetRevenue)));
+  const [averageCheck, setAverageCheck] = useState(() => roundStep(scenarioNumber(saved.averageCheck, defaults.averageCheck)));
+  const [marginPercent, setMarginPercent] = useState(() => roundStep(scenarioNumber(saved.marginPercent, defaults.marginPercent, 5, 95), 10));
+  const [leadToDealPercent, setLeadToDealPercent] = useState(() => roundStep(scenarioNumber(saved.leadToDealPercent, defaults.leadToDealPercent, 1, 90), 10));
+  const [siteConvPercent, setSiteConvPercent] = useState(() => roundStep(scenarioNumber(saved.siteConvPercent, defaults.siteConvPercent, 0.5, 20), 10));
+  const [cpc, setCpc] = useState(() => roundStep(scenarioNumber(saved.cpc, defaults.cpc)));
+  const [repeatPurchases, setRepeatPurchases] = useState(() => roundStep(scenarioNumber(saved.repeatPurchases, defaults.repeatPurchases, 1, 15), 10));
+  const [targetRevenueText, setTargetRevenueText] = useState(() => String(roundStep(scenarioNumber(saved.targetRevenue, defaults.targetRevenue))));
+  const [averageCheckText, setAverageCheckText] = useState(() => String(roundStep(scenarioNumber(saved.averageCheck, defaults.averageCheck))));
+  const [cpcText, setCpcText] = useState(() => String(roundStep(scenarioNumber(saved.cpc, defaults.cpc))));
   const [activePreset, setActivePreset] = useState(() => PRESETS.find((preset) => preset.id === saved.activePreset)?.id ?? defaults.id);
   const [scenarioName, setScenarioName] = useState(() => typeof saved.scenarioName === 'string' ? saved.scenarioName : 'Базовый план');
+
+  const updateTargetRevenue = useCallback((value: number) => {
+    const clean = roundStep(Math.max(0, value));
+    setTargetRevenue(clean);
+    setTargetRevenueText(String(clean));
+  }, []);
+
+  const updateAverageCheck = useCallback((value: number) => {
+    const clean = roundStep(Math.max(0, value));
+    setAverageCheck(clean);
+    setAverageCheckText(String(clean));
+  }, []);
+
+  const updateCpc = useCallback((value: number) => {
+    const clean = roundStep(Math.max(0, value));
+    setCpc(clean);
+    setCpcText(String(clean));
+  }, []);
 
   // Save state on changes
   const saveState = useCallback(() => {
@@ -163,13 +188,13 @@ export default function AdminUnitEconomics() {
   // Apply Preset
   const handleApplyPreset = (preset: UnitEconPreset) => {
     setActivePreset(preset.id);
-    setTargetRevenue(preset.targetRevenue);
-    setAverageCheck(preset.averageCheck);
-    setMarginPercent(preset.marginPercent);
-    setLeadToDealPercent(preset.leadToDealPercent);
-    setSiteConvPercent(preset.siteConvPercent);
-    setCpc(preset.cpc);
-    setRepeatPurchases(preset.repeatPurchases);
+    updateTargetRevenue(preset.targetRevenue);
+    updateAverageCheck(preset.averageCheck);
+    setMarginPercent(roundStep(preset.marginPercent, 10));
+    setLeadToDealPercent(roundStep(preset.leadToDealPercent, 10));
+    setSiteConvPercent(roundStep(preset.siteConvPercent, 10));
+    updateCpc(preset.cpc);
+    setRepeatPurchases(roundStep(preset.repeatPurchases, 10));
     setScenarioName(preset.name);
     notify.success(`Применен пресет: ${preset.name}`);
   };
@@ -312,21 +337,31 @@ export default function AdminUnitEconomics() {
                   id="unit-target-revenue"
                   type="number"
                   min={0}
+                  max={10000000}
                   step={0.01}
                   className="admin-unit-econ-num-input"
-                  value={targetRevenue}
-                  onChange={(e) => setTargetRevenue(Number(e.target.value) || 0)}
+                  value={targetRevenueText}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setTargetRevenueText(raw);
+                    if (!raw.trim()) return;
+                    const parsed = Number(raw);
+                    if (Number.isFinite(parsed)) {
+                      setTargetRevenue(Math.min(10000000, Math.max(0, roundStep(parsed))));
+                    }
+                  }}
+                  onBlur={() => updateTargetRevenue(targetRevenue)}
                 />
               </div>
               <input
                 aria-label="Ползунок: Целевая выручка в месяц ($)"
                 type="range"
                 min={0}
-                max={Math.max(100000, targetRevenue || 0)}
+                max={Math.max(100000, Math.min(10000000, targetRevenue || 0))}
                 step={0.01}
                 className="admin-unit-econ-slider"
                 value={targetRevenue}
-                onChange={(e) => setTargetRevenue(Number(e.target.value))}
+                onChange={(e) => updateTargetRevenue(Number(e.target.value))}
               />
             </div>
 
@@ -340,21 +375,31 @@ export default function AdminUnitEconomics() {
                   id="unit-average-check"
                   type="number"
                   min={0}
+                  max={1000000}
                   step={0.01}
                   className="admin-unit-econ-num-input"
-                  value={averageCheck}
-                  onChange={(e) => setAverageCheck(Number(e.target.value) || 0)}
+                  value={averageCheckText}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setAverageCheckText(raw);
+                    if (!raw.trim()) return;
+                    const parsed = Number(raw);
+                    if (Number.isFinite(parsed)) {
+                      setAverageCheck(Math.min(1000000, Math.max(0, roundStep(parsed))));
+                    }
+                  }}
+                  onBlur={() => updateAverageCheck(averageCheck)}
                 />
               </div>
               <input
                 aria-label="Ползунок: Средний чек одной покупки ($)"
                 type="range"
                 min={0}
-                max={Math.max(10000, averageCheck || 0)}
+                max={Math.max(10000, Math.min(1000000, averageCheck || 0))}
                 step={0.01}
                 className="admin-unit-econ-slider"
                 value={averageCheck}
-                onChange={(e) => setAverageCheck(Number(e.target.value))}
+                onChange={(e) => updateAverageCheck(Number(e.target.value))}
               />
             </div>
 
@@ -364,7 +409,7 @@ export default function AdminUnitEconomics() {
                 <label className="admin-unit-econ-label" htmlFor="unit-margin">
                   Маржинальность бизнеса (%)
                 </label>
-                <div className="admin-unit-econ-inline-val">{marginPercent}%</div>
+                <div className="admin-unit-econ-inline-val">{num(marginPercent)}%</div>
               </div>
               <input
                   id="unit-margin"
@@ -374,7 +419,7 @@ export default function AdminUnitEconomics() {
                 step={1}
                 className="admin-unit-econ-slider"
                 value={marginPercent}
-                onChange={(e) => setMarginPercent(Number(e.target.value))}
+                onChange={(e) => setMarginPercent(roundStep(Number(e.target.value), 10))}
               />
             </div>
 
@@ -384,7 +429,7 @@ export default function AdminUnitEconomics() {
                 <label className="admin-unit-econ-label" htmlFor="unit-lead-conversion">
                   Конверсия лида в продажу (%)
                 </label>
-                <div className="admin-unit-econ-inline-val">{leadToDealPercent}%</div>
+                <div className="admin-unit-econ-inline-val">{num(leadToDealPercent)}%</div>
               </div>
               <input
                   id="unit-lead-conversion"
@@ -394,7 +439,7 @@ export default function AdminUnitEconomics() {
                 step={0.5}
                 className="admin-unit-econ-slider"
                 value={leadToDealPercent}
-                onChange={(e) => setLeadToDealPercent(Number(e.target.value))}
+                onChange={(e) => setLeadToDealPercent(roundStep(Number(e.target.value), 10))}
               />
               <span className="admin-unit-econ-hint">
                 Эффективность отдела продаж: сколько лидов закрываются в оплату
@@ -407,7 +452,7 @@ export default function AdminUnitEconomics() {
                 <label className="admin-unit-econ-label" htmlFor="unit-site-conversion">
                   Конверсия посадочной страницы (%)
                 </label>
-                <div className="admin-unit-econ-inline-val">{siteConvPercent}%</div>
+                <div className="admin-unit-econ-inline-val">{num(siteConvPercent)}%</div>
               </div>
               <input
                   id="unit-site-conversion"
@@ -417,7 +462,7 @@ export default function AdminUnitEconomics() {
                 step={0.1}
                 className="admin-unit-econ-slider"
                 value={siteConvPercent}
-                onChange={(e) => setSiteConvPercent(Number(e.target.value))}
+                onChange={(e) => setSiteConvPercent(roundStep(Number(e.target.value), 10))}
               />
               <span className="admin-unit-econ-hint">
                 Доля посетителей с рекламы, оставивших заявку (Click → Lead)
@@ -434,21 +479,31 @@ export default function AdminUnitEconomics() {
                   id="unit-cpc"
                   type="number"
                   min={0}
+                  max={10000}
                   step={0.01}
                   className="admin-unit-econ-num-input"
-                  value={cpc}
-                  onChange={(e) => setCpc(Number(e.target.value) || 0)}
+                  value={cpcText}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCpcText(raw);
+                    if (!raw.trim()) return;
+                    const parsed = Number(raw);
+                    if (Number.isFinite(parsed)) {
+                      setCpc(Math.min(10000, Math.max(0, roundStep(parsed))));
+                    }
+                  }}
+                  onBlur={() => updateCpc(cpc)}
                 />
               </div>
               <input
                 aria-label="Ползунок: Ожидаемая цена клика CPC ($)"
                 type="range"
                 min={0}
-                max={Math.max(50, cpc || 0)}
+                max={Math.max(50, Math.min(10000, cpc || 0))}
                 step={0.01}
                 className="admin-unit-econ-slider"
                 value={cpc}
-                onChange={(e) => setCpc(Number(e.target.value))}
+                onChange={(e) => updateCpc(Number(e.target.value))}
               />
             </div>
 
@@ -458,7 +513,7 @@ export default function AdminUnitEconomics() {
                 <label className="admin-unit-econ-label" htmlFor="unit-repeat-purchases">
                   Повторные покупки за жизненный цикл (LTV)
                 </label>
-                <div className="admin-unit-econ-inline-val">{repeatPurchases}x</div>
+                <div className="admin-unit-econ-inline-val">{num(repeatPurchases)}x</div>
               </div>
               <input
                   id="unit-repeat-purchases"
@@ -468,7 +523,7 @@ export default function AdminUnitEconomics() {
                 step={0.1}
                 className="admin-unit-econ-slider"
                 value={repeatPurchases}
-                onChange={(e) => setRepeatPurchases(Number(e.target.value))}
+                onChange={(e) => setRepeatPurchases(roundStep(Number(e.target.value), 10))}
               />
             </div>
           </div>
@@ -520,7 +575,7 @@ export default function AdminUnitEconomics() {
                 ${num(calculations.netProfit)}
               </div>
               <span className="admin-unit-econ-kpi-sub">
-                ROMI: {calculations.romi}% (ROAS {calculations.roas}x) · до остальных расходов и налогов
+                ROMI: {num(calculations.romi)}% (ROAS {num(calculations.roas)}x) · до остальных расходов и налогов
               </span>
             </div>
 
@@ -539,7 +594,7 @@ export default function AdminUnitEconomics() {
                     : 'text-red-400'
                 }`}
               >
-                {calculations.ltvCacRatio}x
+                {num(calculations.ltvCacRatio)}x
               </div>
               <span className="admin-unit-econ-kpi-sub">
                 LTV: ${num(calculations.ltv)} | CAC: ${num(calculations.calculatedCac)}
@@ -564,7 +619,7 @@ export default function AdminUnitEconomics() {
 
               <div className="admin-unit-econ-step-arrow">
                 <ArrowRight className="h-4 w-4 text-slate-500" />
-                <span className="admin-unit-econ-conv-badge">{siteConvPercent}%</span>
+                <span className="admin-unit-econ-conv-badge">{num(siteConvPercent)}%</span>
               </div>
 
               <div className="admin-unit-econ-step">
@@ -577,13 +632,13 @@ export default function AdminUnitEconomics() {
 
               <div className="admin-unit-econ-step-arrow">
                 <ArrowRight className="h-4 w-4 text-slate-500" />
-                <span className="admin-unit-econ-conv-badge">{leadToDealPercent}%</span>
+                <span className="admin-unit-econ-conv-badge">{num(leadToDealPercent)}%</span>
               </div>
 
               <div className="admin-unit-econ-step">
                 <div className="admin-unit-econ-step-badge">3. Продажи</div>
                 <div className="admin-unit-econ-step-val text-emerald-400">
-                  {calculations.dealsNeeded}
+                  {num(calculations.dealsNeeded)}
                 </div>
                 <div className="admin-unit-econ-step-desc">по ${num(averageCheck)} чек</div>
               </div>
@@ -626,14 +681,14 @@ export default function AdminUnitEconomics() {
                 </>
               ) : !calculations.hasLtvHeadroom ? (
                 <>
-                  Кампания окупается, но соотношение LTV/CAC ({calculations.ltvCacRatio}x) не оставляет
+                  Кампания окупается, но соотношение LTV/CAC ({num(calculations.ltvCacRatio)}x) не оставляет
                   запаса на колебания рекламных аукционов. Рекомендуется работать над повторными продажами
                   (Retention) или апсейлами.
                 </>
               ) : (
                 <>
                   Каждый вложенный в рекламу $1 приносит ${num(calculations.roas, 2)} выручки
-                  и LTV клиента покрывает затраты на привлечение в {calculations.ltvCacRatio} раза.
+                  и LTV клиента покрывает затраты на привлечение в {num(calculations.ltvCacRatio)} раза.
                   Целевой ориентир для таргетолога в Ads Manager: CPL не выше ${num(calculations.targetCplForRomi150)} для ROMI 150%. Прогноз при текущих параметрах — ${num(calculations.calculatedCpl)}.
                 </>
               )}

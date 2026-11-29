@@ -243,7 +243,6 @@ function Testimonials({
   // если раздел ещё не сохраняли или запрос не дошёл.
   const items = sectionContent.items?.length ? sectionContent.items : testimonialsData;
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isDesktopScrollbarVisible, setIsDesktopScrollbarVisible] = useState(false);
   const [isMobileAutoplayDisabled, setIsMobileAutoplayDisabled] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const desktopScrollerRef = useRef<HTMLDivElement>(null);
@@ -261,12 +260,13 @@ function Testimonials({
   const desktopScrollbarTimerRef = useRef<number | null>(null);
 
   const revealDesktopScrollbar = useCallback(() => {
-    setIsDesktopScrollbarVisible(true);
+    const scroller = desktopScrollerRef.current;
+    if (scroller) scroller.setAttribute('data-scrollbar-visible', 'true');
     if (desktopScrollbarTimerRef.current !== null) {
       window.clearTimeout(desktopScrollbarTimerRef.current);
     }
     desktopScrollbarTimerRef.current = window.setTimeout(() => {
-      setIsDesktopScrollbarVisible(false);
+      desktopScrollerRef.current?.setAttribute('data-scrollbar-visible', 'false');
       desktopScrollbarTimerRef.current = null;
     }, 900);
   }, []);
@@ -450,15 +450,12 @@ function Testimonials({
               className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/40 px-3 py-1 backdrop-blur-sm"
             >
               <MoveHorizontal className="h-3.5 w-3.5 text-primary" />
-              <m.div
-                className="h-1.5 w-10 rounded-full bg-gradient-to-r from-primary/30 via-primary/80 to-primary/30"
-                animate={{ x: [-4, 4, -4] }}
-                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-              />
+              <div className="h-1.5 w-10 rounded-full bg-gradient-to-r from-primary/30 via-primary/80 to-primary/30 ww-ambient-motion ww-swipe-hint" />
             </m.div>
 
             <div className="flex gap-3">
               <button
+                type="button"
                 onClick={() => scrollDesktopTestimonials('prev')}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border border-primary/30 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all"
                 aria-label="Предыдущие отзывы"
@@ -466,6 +463,7 @@ function Testimonials({
                 <ChevronLeft className="w-5 h-5 text-primary" />
               </button>
               <button
+                type="button"
                 onClick={() => scrollDesktopTestimonials('next')}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border border-primary/30 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all"
                 aria-label="Следующие отзывы"
@@ -481,12 +479,11 @@ function Testimonials({
             <div
               ref={desktopScrollerRef}
               className="testimonials-desktop-scroller flex snap-x snap-proximity gap-5 overflow-x-auto overflow-y-hidden px-5 pb-10 pt-6 md:gap-7 md:px-10"
-              data-scrollbar-visible={isDesktopScrollbarVisible ? 'true' : 'false'}
+              data-scrollbar-visible="false"
               onScroll={revealDesktopScrollbar}
               style={{
                 scrollPaddingInline: '2.5rem',
                 scrollbarWidth: 'thin',
-                scrollbarColor: isDesktopScrollbarVisible ? 'rgba(139, 92, 246, 0.65) transparent' : 'rgba(139, 92, 246, 0) transparent',
                 WebkitOverflowScrolling: 'touch',
                 cursor: 'grab',
               }}
@@ -527,8 +524,14 @@ function Testimonials({
             opacity: 0;
             transition: opacity 220ms ease;
           }
+          .testimonials-desktop-scroller[data-scrollbar-visible='true'] {
+            scrollbar-color: rgba(139, 92, 246, 0.65) transparent;
+          }
           .testimonials-desktop-scroller[data-scrollbar-visible='true']::-webkit-scrollbar-thumb {
             opacity: 1;
+          }
+          .testimonials-desktop-scroller[data-scrollbar-visible='false'] {
+            scrollbar-color: rgba(139, 92, 246, 0) transparent;
           }
           .testimonials-desktop-scroller[data-scrollbar-visible='false']::-webkit-scrollbar-thumb {
             background: transparent;
@@ -607,12 +610,14 @@ function Testimonials({
                       : 'bg-primary/30 w-2'
                   }`} />
                   {currentIndex === index && (
-                    <div
+                    <span
                       aria-hidden="true"
-                      className={`absolute left-1/2 top-1/2 h-2 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/50 blur-sm${
+                      className={`pointer-events-none absolute left-1/2 top-1/2 h-2 w-8 -translate-x-1/2 -translate-y-1/2${
                         prefersReducedMotion ? '' : ' ww-ambient-motion ww-dot-pulse'
                       }`}
-                    />
+                    >
+                      <span className="block h-full w-full rounded-full bg-primary/50 blur-sm" />
+                    </span>
                   )}
                 </button>
               ))}
@@ -622,6 +627,7 @@ function Testimonials({
           {/* Кнопки навигации */}
           <div className="flex justify-center gap-3 mt-5">
             <button
+              type="button"
               onClick={prevSlide}
               disabled={currentIndex === 0}
               className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border border-primary/30 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all"
@@ -630,6 +636,7 @@ function Testimonials({
               <ChevronLeft className="w-5 h-5 text-primary" />
             </button>
             <button
+              type="button"
               onClick={nextSlide}
               disabled={currentIndex === items.length - 1}
               className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border border-primary/30 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all"

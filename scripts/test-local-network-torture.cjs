@@ -26,6 +26,15 @@ function startDistServer(port = 8787) {
         filePath += '.html';
       } else {
         filePath = path.join(distDir, '404.html');
+        const ext404 = path.extname(filePath);
+        try {
+          res.writeHead(404, { 'Content-Type': mimeTypes[ext404] || 'text/html' });
+          res.end(fs.readFileSync(filePath));
+        } catch {
+          res.writeHead(404);
+          res.end('Not found');
+        }
+        return;
       }
     }
 
@@ -51,63 +60,63 @@ function startDistServer(port = 8787) {
   console.log('Dist server listening on http://localhost:8787');
 
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext();
-  const page = await context.newPage();
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', err => pageErrors.push(err.message));
 
-  // Test Scenario F: Network Disconnect / Recovery on /meta-apps/
-  console.log('Testing Scenario F on http://localhost:8787/meta-apps/ ...');
-  await page.goto('http://localhost:8787/meta-apps/', { waitUntil: 'load' });
-  await page.waitForTimeout(500);
+    // Test Scenario F: Network Disconnect / Recovery on /meta-apps/
+    console.log('Testing Scenario F on http://localhost:8787/meta-apps/ ...');
+    await page.goto('http://localhost:8787/meta-apps/', { waitUntil: 'load' });
+    await page.waitForTimeout(500);
 
-  const heroInitial = await page.evaluate(() => document.getElementById('hero') !== null);
-  console.log('Initial hero present:', heroInitial);
+    const heroInitial = await page.evaluate(() => document.getElementById('hero') !== null);
+    console.log('Initial hero present:', heroInitial);
 
-  const client = await context.newCDPSession(page);
+    const client = await context.newCDPSession(page);
 
-  // 1. Cut network
-  console.log('Simulating offline state...');
-  await client.send('Network.emulateNetworkConditions', {
-    offline: true,
-    downloadThroughput: 0,
-    uploadThroughput: 0,
-    latency: 0
-  });
+    // 1. Cut network
+    console.log('Simulating offline state...');
+    await client.send('Network.emulateNetworkConditions', {
+      offline: true,
+      downloadThroughput: 0,
+      uploadThroughput: 0,
+      latency: 0
+    });
 
-  // 2. Scroll into below-the-fold deferred sections
-  console.log('Scrolling while offline...');
-  await page.evaluate(() => window.scrollBy(0, 1200));
-  await page.waitForTimeout(1000);
+    // 2. Scroll into below-the-fold deferred sections
+    console.log('Scrolling while offline...');
+    await page.evaluate(() => window.scrollBy(0, 1200));
+    await page.waitForTimeout(1000);
 
-  // Verify Hero is STILL intact and NOT crashed by RouteErrorBoundary
-  const heroDuringOffline = await page.evaluate(() => document.getElementById('hero') !== null);
-  console.log('Hero intact during offline scroll:', heroDuringOffline);
+    // Verify Hero is STILL intact and NOT crashed by RouteErrorBoundary
+    const heroDuringOffline = await page.evaluate(() => document.getElementById('hero') !== null);
+    console.log('Hero intact during offline scroll:', heroDuringOffline);
 
-  // 3. Restore network
-  console.log('Restoring network connectivity...');
-  await client.send('Network.emulateNetworkConditions', {
-    offline: false,
-    downloadThroughput: 0,
-    uploadThroughput: 0,
-    latency: 0
-  });
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.waitForTimeout(1500);
+    // 3. Restore network
+    console.log('Restoring network connectivity...');
+    await client.send('Network.emulateNetworkConditions', {
+      offline: false,
+      downloadThroughput: 0,
+      uploadThroughput: 0,
+      latency: 0
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForTimeout(1500);
 
-  const heroRecovered = await page.evaluate(() => document.getElementById('hero') !== null);
-  console.log('Hero intact after network restoration:', heroRecovered);
+    const heroRecovered = await page.evaluate(() => document.getElementById('hero') !== null);
+    console.log('Hero intact after network restoration:', heroRecovered);
 
-  // Check if error boundary or skeleton rendered cleanly
-  const pageErrors = [];
-  page.on('pageerror', err => pageErrors.push(err.message));
+    console.log('Page crash errors:', pageErrors.length);
+    const passed = heroDuringOffline && heroRecovered && pageErrors.length === 0;
+    console.log('Scenario F (Network Disconnect / Recovery) PASSED:', passed);
 
-  console.log('Page crash errors:', pageErrors.length);
-  const passed = heroDuringOffline && heroRecovered && pageErrors.length === 0;
-  console.log('Scenario F (Network Disconnect / Recovery) PASSED:', passed);
-
-  await browser.close();
-  server.close();
-
-  if (!passed) {
-    process.exit(1);
+    if (!passed) {
+      process.exitCode = 1;
+    }
+  } finally {
+    await browser.close();
+    server.close();
   }
 })();

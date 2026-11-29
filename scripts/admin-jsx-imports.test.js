@@ -49,7 +49,7 @@ test('every component used in admin markup is imported or defined', () => {
     const source = readFileSync(file, 'utf8');
     const available = resolvableNames(source);
 
-    for (const match of source.matchAll(/<([A-Z][A-Za-z0-9_]*)[\s/>]/g)) {
+    for (const match of source.matchAll(/<([A-Z][A-Za-z0-9_]*)(?:[\s/>]|\.)/g)) {
       const name = match[1];
       if (BUILTIN_PREFIXES.test(name)) continue;
       if (available.has(name)) continue;

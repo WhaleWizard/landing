@@ -187,30 +187,39 @@ interface LeadQueryContext {
   localModifier: string;
 }
 
-function revenueExpression(context: LeadQueryContext): string {
+function revenueExpression(context: LeadQueryContext): { sql: string; params: string[] } {
   const { columns, won, currency } = context;
-  if (!currency || !won.expression || !columns.has('deal_value') || !columns.has('deal_currency')) return 'NULL';
+  if (!currency || !won.expression || !columns.has('deal_value') || !columns.has('deal_currency')) {
+    return { sql: 'NULL', params: [] };
+  }
   // Выигранная сделка без суммы или в другой валюте делает выручку группы
   // неизвестной (DA-109): раньше она считалась нулём, и ROMI показывал −100 %
   // там, где деньги просто не внесены. Так же отвечает месячный отчёт.
-  return `CASE
-    WHEN SUM(CASE WHEN ${won.expression} AND (deal_value IS NULL OR deal_currency IS NOT '${currency}') THEN 1 ELSE 0 END) > 0 THEN NULL
-    ELSE SUM(CASE WHEN ${won.expression} AND deal_currency = '${currency}' THEN deal_value ELSE 0 END)
-  END`;
+  return {
+    sql: `CASE
+    WHEN SUM(CASE WHEN ${won.expression} AND (deal_value IS NULL OR deal_currency IS NOT ?) THEN 1 ELSE 0 END) > 0 THEN NULL
+    ELSE SUM(CASE WHEN ${won.expression} AND deal_currency = ? THEN deal_value ELSE 0 END)
+  END`,
+    params: [currency, currency],
+  };
 }
 
-function leadAggregates(context: LeadQueryContext): string {
+function leadAggregates(context: LeadQueryContext): { sql: string; params: string[] } {
   const { columns, won } = context;
   const submissions = columns.has('submissions_count') ? 'SUM(submissions_count)' : 'NULL';
   const qualified = columns.has('quality') ? "SUM(CASE WHEN quality = 'target' THEN 1 ELSE 0 END)" : 'NULL';
   const unqualified = columns.has('quality') ? "SUM(CASE WHEN quality = 'nontarget' THEN 1 ELSE 0 END)" : 'NULL';
   const wonSql = won.expression ? `SUM(CASE WHEN ${won.expression} THEN 1 ELSE 0 END)` : 'NULL';
-  return `COUNT(*) AS leads,
+  const revenue = revenueExpression(context);
+  return {
+    sql: `COUNT(*) AS leads,
     ${submissions} AS submissions,
     ${qualified} AS qualified,
     ${unqualified} AS unqualified,
     ${wonSql} AS won,
-    ${revenueExpression(context)} AS revenue`;
+    ${revenue.sql} AS revenue`,
+    params: revenue.params,
+  };
 }
 
 interface RawAggregateRow {
@@ -233,8 +242,9 @@ async function groupedLeads(
   context: LeadQueryContext,
   condition = '1=1',
 ): Promise<DimensionRow[]> {
+  const aggregates = leadAggregates(context);
   const rows = await db.prepare(`
-    SELECT ${expression} AS group_key, ${leadAggregates(context)}
+    SELECT ${expression} AS group_key, ${aggregates.sql}
     FROM leads
     WHERE ${context.submissionDay} >= date(?)
       AND ${context.submissionDay} <= date(?)
@@ -243,7 +253,7 @@ async function groupedLeads(
     GROUP BY group_key
     ORDER BY leads DESC, group_key ASC
     LIMIT 200
-  `).bind(window.from, window.to).all<RawAggregateRow & { group_key: string }>();
+  `).bind(...aggregates.params, window.from, window.to).all<RawAggregateRow & { group_key: string }>();
 
   return (rows.results || []).map((row) => ({
     key: cleanGroupKey(row.group_key),
@@ -411,12 +421,13 @@ async function readTotals(
     totals.visitors = number(row?.total);
   }
   if (availability.leads) {
+    const aggregates = leadAggregates(context);
     const row = await db.prepare(`
-      SELECT ${leadAggregates(context)}
+      SELECT ${aggregates.sql}
       FROM leads
       WHERE ${context.submissionDay} >= date(?) AND ${context.submissionDay} <= date(?)
         AND ${context.activeCondition}
-    `).bind(window.from, window.to).first<RawAggregateRow>();
+    `).bind(...aggregates.params, window.from, window.to).first<RawAggregateRow>();
     totals.leads = number(row?.leads);
     totals.submissions = nullableNumber(row?.submissions);
     totals.qualified = nullableNumber(row?.qualified);

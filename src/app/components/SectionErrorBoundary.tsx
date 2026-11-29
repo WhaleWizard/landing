@@ -20,7 +20,7 @@ export type SectionErrorBoundaryState = {
  * RouteErrorBoundary (which would destroy the entire page and unmount the Hero).
  * Automatically retries loading when the browser comes back online.
  */
-export class SectionErrorBoundary extends Component<
+class SectionErrorBoundary extends Component<
   SectionErrorBoundaryProps,
   SectionErrorBoundaryState
 > {

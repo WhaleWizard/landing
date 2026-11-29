@@ -8978,7 +8978,7 @@ body[data-admin-theme] .planner-weekpick :is(button):focus-visible {
 .admin-root .media-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 1020;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10750,7 +10750,7 @@ body[data-admin-theme] .planner-weekpick :is(button):focus-visible {
 .admin-root .admin-confirm {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 2000;
   display: grid;
   place-items: center;
   overflow-y: auto;
@@ -13484,12 +13484,12 @@ body[data-admin-theme] .admin-cmdk__foot kbd {
   bottom: 6px;
   padding: 2px 7px;
   border-radius: var(--adm-radius-tag);
-  background: color-mix(in srgb, var(--adm-warning) 88%, transparent);
+  background: #f59e0b;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  /* Белый на янтарном — 2 : 1 (CL-36); тёмный — больше 8 : 1 в обеих темах. */
-  color: #1c1917;
+  /* Тёмный текст на ярком янтаре — >8 : 1 в обеих темах. */
+  color: #111827;
   pointer-events: none;
 }
 
@@ -15465,7 +15465,7 @@ body[data-admin-theme] .planner-weekpick {
 .admin-root .case-builder__overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 1020;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16021,7 +16021,7 @@ body[data-admin-theme] .planner-weekpick {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 999;
+  z-index: 400;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -17015,6 +17015,18 @@ body[data-admin-theme] .planner-weekpick {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.admin-root .admin-crm-lead__quick-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 12px 6px;
+}
+
+@media (max-width: 767px) {
+  .admin-root .admin-crm-lead__quick-bar {
+    display: none;
+  }
 }
 
 .admin-root .admin-crm-quick-btn {

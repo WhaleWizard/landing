@@ -278,7 +278,7 @@ async function fetchSection({ endpoint, key, fetchImpl, timeoutMs, buildToken, a
     }
 
     const raw = await response.text();
-    if (raw.length > MAX_RESPONSE_BYTES) throw new Error('response is too large');
+    if (Buffer.byteLength(raw, 'utf8') > MAX_RESPONSE_BYTES) throw new Error('response is too large');
     const payload = JSON.parse(raw);
     // The release introducing this key builds against the previous public API.
     if (allowUnknownKey && response.status === 400 && payload?.error === 'Unknown section key') {

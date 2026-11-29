@@ -146,10 +146,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       // ни было: иначе через год он пропадал из «Ждём оплаты» и «Просрочено»,
       // и отметить его оплаченным было негде. Индекс idx_invoices_status
       // покрывает условие по статусу.
-      connectedWorkspace ? readLedgerInvoices(db).then((rows) => rows.filter(invoice =>
-        !invoice.issued_at || invoice.issued_at >= since || invoice.status === 'issued' ||
-        invoice.payments?.some(payment => !payment.voided_at && payment.paid_on && payment.paid_on >= since)
-      )) : db.prepare(
+      connectedWorkspace ? readLedgerInvoices(db, since) : db.prepare(
         `SELECT * FROM invoices
          WHERE (issued_at IS NULL OR issued_at >= ?) OR (paid_at IS NOT NULL AND paid_at >= ?) OR status = 'issued'
          ORDER BY COALESCE(issued_at, created_at) DESC, id DESC`,

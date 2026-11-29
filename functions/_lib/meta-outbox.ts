@@ -172,14 +172,15 @@ export async function markOutboxSent(env: Env, id: string, attempts?: number): P
   try {
     // После подтверждения повторная отправка не нужна: удаляем готовый payload,
     // чтобы не хранить хешированные match keys дольше операционной необходимости.
+    let result: { meta?: { changes?: number } } | undefined;
     if (attempts === undefined) {
-      await env.DB.prepare(`UPDATE meta_outbox SET status='sent', payload_json='{}', sent_at=strftime('%s','now'), updated_at=strftime('%s','now') WHERE id=?`).bind(id).run();
+      result = await env.DB.prepare(`UPDATE meta_outbox SET status='sent', payload_json='{}', sent_at=strftime('%s','now'), updated_at=strftime('%s','now') WHERE id=?`).bind(id).run() as { meta?: { changes?: number } } | undefined;
     } else {
       const safeAttempts = Number.isFinite(attempts) ? Math.max(0, Math.floor(attempts)) : 0;
-      await env.DB.prepare(`UPDATE meta_outbox SET status='sent', payload_json='{}', attempts=MAX(attempts, ?), sent_at=strftime('%s','now'), updated_at=strftime('%s','now') WHERE id=?`)
-        .bind(safeAttempts, id).run();
+      result = await env.DB.prepare(`UPDATE meta_outbox SET status='sent', payload_json='{}', attempts=MAX(attempts, ?), sent_at=strftime('%s','now'), updated_at=strftime('%s','now') WHERE id=?`)
+        .bind(safeAttempts, id).run() as { meta?: { changes?: number } } | undefined;
     }
-    return true;
+    return result?.meta?.changes === undefined ? true : Number(result.meta.changes) > 0;
   } catch (error) {
     console.error('[Meta CAPI] Failed to mark outbox event as sent:', error);
     return false;
@@ -353,8 +354,8 @@ export async function processMetaOutbox(env: Env, limit = 10): Promise<OutboxPro
       const receipt = parseMetaApiReceipt(responseText);
 
       if (response.ok && isConfirmedMetaReceipt(receipt)) {
-        await markMetaEventSent(env, row.event_name, row.event_id);
         const persisted = await markOutboxSent(env, row.id, attempts);
+        await markMetaEventSent(env, row.event_name, row.event_id, { d1Persisted: persisted });
         await recordOutboxDelivery(env, row, { status: 'sent', receipt });
         if (persisted) summary.sent += 1;
         else summary.persistence_failed += 1;

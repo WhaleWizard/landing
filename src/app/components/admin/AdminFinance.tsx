@@ -202,7 +202,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
   const [historyFrom, setHistoryFrom] = useState('');
   const [paymentTarget, setPaymentTarget] = useState<WorkspaceTarget|undefined>(target);
   const [newClientName,setNewClientName] = useState('');
-  const requestKeys=useRef(new Map<string,string>()),requestLock=useRef(false);
+  const requestKeys=useRef(new Map<string,string>()),requestLock=useRef(false),workspaceEventSource=useRef(Symbol('finance'));
   const [tab, setTab] = useState<Tab>('invoices');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -277,7 +277,14 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
     }
   }, [password]);
 
-  useEffect(() => { void load(); const refresh=()=>void load(); window.addEventListener('ww-workspace-changed',refresh); return()=>window.removeEventListener('ww-workspace-changed',refresh); }, [load]);
+  useEffect(() => {
+    void load();
+    const refresh = (event: Event) => {
+      if ((event as CustomEvent).detail !== workspaceEventSource.current) void load();
+    };
+    window.addEventListener('ww-workspace-changed', refresh);
+    return () => window.removeEventListener('ww-workspace-changed', refresh);
+  }, [load]);
   useEffect(()=>{if(target?.section==='finance'){setPaymentTarget(target);setTab(target.tab==='time'?'time':'control');if(target.tab==='time')setTimeDraft({id:0,client_id:target.clientId||null,work_id:target.workId||null,day:new Date().toLocaleDateString('sv-SE'),hours:1,note:''});}},[target]);
   useWorkspaceGuard(Boolean(invoiceDraft||expenseDraft||timeDraft||saleDraft),onRegisterLeaveGuard);
 
@@ -300,6 +307,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       requestKeys.current.delete(fingerprint);
       if (success) notify.success(success);
       await load();
+      window.dispatchEvent(new CustomEvent('ww-workspace-changed', { detail: workspaceEventSource.current }));
       return result;
     } catch (requestError) {
       notify.error('Не получилось', requestError instanceof Error ? requestError.message : undefined);
@@ -330,6 +338,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       requestKeys.current.delete(fingerprint);
       const clientId = payload.id;
       await load();
+      window.dispatchEvent(new CustomEvent('ww-workspace-changed', { detail: workspaceEventSource.current }));
       if (saleForm.current === form) {
         setSaleDraft((current) => current && current.client_id === initialClient ? { ...current, client_id: clientId } : current);
         setNewClientName((current) => current === newClientName ? '' : current);
@@ -445,7 +454,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
   }, [clientName, historyFrom, invoices, settings.main_currency, today]);
 
   const hoursByClient = useMemo(() => {
-    const month = currentMonth();
+    const month = monthOf(today);
     const map = new Map<number | null, number>();
     timeEntries.forEach((entry) => {
       if (monthOf(entry.day) !== month) return;
@@ -453,11 +462,11 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
     });
     return [...map.entries()].flatMap(([id, hours]) => {
       const client = clients.find((item) => item.id === id);
-      const monthly = work.filter(w=>w.client_id===id && w.billing==='monthly');
+      const clientMonthlyWork = work.filter((w) => w.client_id === id && w.billing === 'monthly');
       const amounts = new Map<string,number>();
-      if(monthly.length) monthly.filter(w=>w.status==='active').forEach(w=>addMoney(amounts,w.currency,w.amount));
-      else if(client) addMoney(amounts,client.retainer_currency,client.retainer_amount);
-      if(!amounts.size) amounts.set('',0);
+      if (clientMonthlyWork.length) clientMonthlyWork.filter((w) => w.status === 'active').forEach((w) => addMoney(amounts, w.currency, w.amount));
+      else if (client) addMoney(amounts, client.retainer_currency, client.retainer_amount);
+      if (!amounts.size) amounts.set('', 0);
       return [...amounts].map(([currency,retainer])=>{
       const rate = retainer > 0 && hours > 0 ? retainer / hours : null;
       return {
@@ -471,7 +480,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
         low: currency === settings.main_currency && rate !== null && settings.target_hourly_rate > 0 && rate < settings.target_hourly_rate,
       };});
     }).sort((a, b) => b.hours - a.hours);
-  }, [clientName, clients, work, settings.main_currency, settings.target_hourly_rate, timeEntries]);
+  }, [clientName, clients, work, settings.main_currency, settings.target_hourly_rate, timeEntries, today]);
 
   const clientOptions = useMemo(() => (
     [{ value: '0', label: 'Без клиента' }, ...clients.map((client) => ({ value: String(client.id), label: client.name }))]

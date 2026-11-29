@@ -1,6 +1,7 @@
 import { CACHE_CONTROL } from '../_lib/cache';
 import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
+import { enforceRateLimit } from '../_lib/rate-limit';
 import { recordMetaDiagnostics } from '../_lib/meta-diagnostics';
 import type { Env } from '../_lib/types';
 
@@ -151,6 +152,9 @@ async function maybeWriteProbe(request: Request, env: Env): Promise<DiagnosticsC
 }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+
   const providedSecret = getProvidedSecret(request);
 
   if (!verifyDebugSecret(providedSecret, env)) {

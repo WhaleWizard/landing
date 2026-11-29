@@ -267,6 +267,20 @@
     padding-bottom: 2.5rem;
   }
 
+  .about-hero .about-hero-lead {
+    max-width: none;
+    margin-bottom: 0.75rem;
+    font-size: clamp(12.6px, 4.02vw, 17px);
+    line-height: 1.32;
+    text-wrap: pretty;
+  }
+
+  .about-hero p:not(.about-hero-lead) {
+    max-width: none;
+    font-size: clamp(12.8px, 3.42vw, 14px);
+    line-height: 1.48;
+  }
+
   .about-page h1 span {
     background: linear-gradient(100deg, #a074ff, #5b8bff);
     background-clip: text;

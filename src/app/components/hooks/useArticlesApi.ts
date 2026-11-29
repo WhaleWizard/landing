@@ -135,21 +135,33 @@ function sanitizeAdminArticles(source: Article[]): Article[] {
  * Ключ учитывает страницу: запрос, начатый на другой странице до перехода,
  * не считается повторной проверкой на новом маршруте.
  */
+const ARTICLE_SUMMARY_CACHE_TTL_MS = 15_000;
 const pendingArticleRequests = new Map<string, Promise<Article[]>>();
+let summaryListCache: { articles: Article[]; fetchedAt: number } | null = null;
 
 export const fetchArticles = (options?: { bypassCache?: boolean; publicPath?: string }): Promise<Article[]> => {
+  if (!options?.bypassCache && summaryListCache && Date.now() - summaryListCache.fetchedAt < ARTICLE_SUMMARY_CACHE_TTL_MS) {
+    return Promise.resolve(summaryListCache.articles);
+  }
   const params = new URLSearchParams({ view: 'summary' });
   if (options?.bypassCache) params.set('_', String(Date.now()));
   const endpoint = `${API_ROUTES.articles}?${params.toString()}`;
-  const requestKey = `${options?.publicPath ?? ''}:${endpoint}`;
+  const requestKey = options?.bypassCache ? `${options?.publicPath ?? ''}:${endpoint}` : endpoint;
 
   const inFlight = pendingArticleRequests.get(requestKey);
   if (inFlight) return inFlight;
 
-  const request = requestArticles(endpoint, options).finally(() => {
-    // Неудачу не кэшируем: следующая попытка должна сходить в сеть заново.
-    pendingArticleRequests.delete(requestKey);
-  });
+  const request = requestArticles(endpoint, options)
+    .then((articles) => {
+      if (!options?.bypassCache) {
+        summaryListCache = { articles, fetchedAt: Date.now() };
+      }
+      return articles;
+    })
+    .finally(() => {
+      // Неудачу не кэшируем: следующая попытка должна сходить в сеть заново.
+      pendingArticleRequests.delete(requestKey);
+    });
   pendingArticleRequests.set(requestKey, request);
   return request;
 };
@@ -224,7 +236,7 @@ export const fetchAdminArticles = async (password: string): Promise<Article[]> =
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
-      'X-Admin-Password': password,
+      ...(password ? { 'X-Admin-Password': password } : {}),
     },
     credentials: 'same-origin',
     cache: 'no-store',
@@ -247,7 +259,7 @@ export const fetchAdminArticle = async (slug: string, password: string): Promise
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
-      'X-Admin-Password': password,
+      ...(password ? { 'X-Admin-Password': password } : {}),
     },
     credentials: 'same-origin',
     cache: 'no-store',
@@ -266,7 +278,7 @@ export const deleteArticle = async (slug: string, password: string): Promise<voi
     method: 'DELETE',
     headers: {
       'Content-Type': 'application/json',
-      'X-Admin-Password': password,
+      ...(password ? { 'X-Admin-Password': password } : {}),
     },
     credentials: 'same-origin',
   });

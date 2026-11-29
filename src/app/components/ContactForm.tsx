@@ -128,6 +128,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
   });
   const [contactMethod, setContactMethod] = useState<ContactMethod>('telegram');
   const [phoneCountryCode, setPhoneCountryCode] = useState(DEFAULT_COUNTRY_PHONE_CODE);
+  const [countrySelectOpen, setCountrySelectOpen] = useState(false);
   const [telegramUsername, setTelegramUsername] = useState('');
   const [hpTrap, setHpTrap] = useState(''); // honeypot
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -389,7 +390,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
         }, 5000);
         redirectTimerRef.current = window.setTimeout(() => {
           redirectTimerRef.current = undefined;
-          navigate('/thank-you');
+          navigate('/thank-you/');
         }, 800);
       } catch (error) {
         console.error(error);
@@ -494,7 +495,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
             className="space-y-6"
           >
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 backdrop-blur-sm">
-              <Sparkles className="w-4 h-4 text-primary animate-pulse" />
+              <Sparkles className="w-4 h-4 text-primary animate-pulse ww-ambient-motion" />
               <span className="text-sm text-primary font-semibold">{content.badge}</span>
             </div>
             <h2 ref={titleRef} style={managedTitleStyle(content.typography)} className={`max-w-[20ch] text-balance text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold leading-[1.12] ${managedTitleClasses(content.typography, 'contact')}`}>
@@ -537,7 +538,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
           >
             <div className="relative p-4 sm:p-6 md:p-8 rounded-3xl bg-card/50 backdrop-blur-xl border border-border shadow-2xl">
               <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/10 via-accent/10 to-secondary/10 opacity-50" />
-              <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse" />
+              <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse ww-ambient-motion" />
               <div className="pointer-events-none absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/20 to-transparent rounded-3xl blur-2xl" />
               <div className="pointer-events-none absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-accent/20 to-transparent rounded-3xl blur-2xl" />
 
@@ -640,7 +641,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                       <label htmlFor="contact-phone" className="block text-sm mb-2 font-medium">Телефон *</label>
                       <div className="group relative flex items-stretch gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-background/70 via-background/50 to-background/70 p-1.5 backdrop-blur-md transition-all focus-within:border-primary/50 focus-within:shadow-lg focus-within:shadow-primary/20">
                         <div className="w-[116px] shrink-0 sm:w-[220px]">
-                        <Select value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
+                        <Select open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
                           <SelectTrigger
                             aria-label="Код страны"
                             className="h-10 gap-1.5 rounded-lg border-border/40 bg-background/70 px-2 text-xs font-medium backdrop-blur-sm hover:border-primary/40 focus-visible:ring-primary/25 sm:gap-2 sm:px-3 sm:text-sm"
@@ -653,7 +654,10 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                             </span>
                           </SelectTrigger>
                           <SelectContent className="max-h-80 rounded-2xl border-border/70 bg-background/95 shadow-2xl backdrop-blur-xl">
-                            {COUNTRY_PHONE_OPTIONS.map((option) => (
+                            {(countrySelectOpen
+                              ? COUNTRY_PHONE_OPTIONS
+                              : COUNTRY_PHONE_OPTIONS.filter((option) => option.code === phoneCountryCode)
+                            ).map((option) => (
                               <SelectItem key={option.code} value={option.code} className="rounded-lg py-2 text-sm">
                                 <span className="flex min-w-0 items-center gap-2">
                                   <CountryFlag countryCode={option.code} className="inline-block h-[13px] w-[18px] shrink-0 rounded-[2px] object-cover shadow-sm" />
@@ -848,7 +852,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     <FormNotice notice={notice} />
 
                     {verificationFailed && (
-                      <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
+                      <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
                         <p className="mb-2">
                           Не удалось подтвердить, что вы не робот. Обновите страницу и попробуйте ещё раз.
                         </p>
@@ -857,7 +861,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                           <a
                             href="https://t.me/white_rsh"
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="underline underline-offset-4 font-medium"
                           >
                             <PlatformMark platform="telegram" tone="color" size={15} />{' '}Telegram @white_rsh
@@ -869,11 +873,11 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     {/* Кнопка отправки */}
                     <Button
                       type="submit"
-                      disabled={isSubmitting || !agreed}
+                      disabled={isSubmitting}
                       className="w-full bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
                       size="lg"
                     >
-                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
+                      <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
                       {isSubmitting ? (
                         <>
                           <Loader2 className="mr-2 w-5 h-5 animate-spin relative" />

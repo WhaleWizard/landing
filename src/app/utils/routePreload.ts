@@ -122,10 +122,14 @@ function prepareRouteMatch(target: string, useNotFoundFallback: boolean): Promis
 
   const pending = Promise.resolve()
     .then(match.loader)
-    .catch(() => {
-      // A transient network failure must not poison future navigation attempts.
-      routePromises.delete(match.key);
-    });
+    .then(
+      () => true,
+      () => {
+        // A transient network failure must not poison future navigation attempts.
+        routePromises.delete(match.key);
+        return false;
+      },
+    );
   routePromises.set(match.key, pending);
   return pending;
 }

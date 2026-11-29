@@ -128,7 +128,7 @@ Service forms capture name, email, phone, optional Telegram, a site or app link,
 - /roi-calculator/ — ROAS and ROMI calculator based on the visitor's own inputs
 - /faq/ — FAQ about budgets, timelines, analytics, lead quality, mobile apps, and the working process
 - /marketing-glossary/ — marketing glossary (RU)
-- /thank-you — post-conversion page
+- /thank-you/ — post-conversion page
 - /privacy-policy/, /cookie-policy/, /offer/ — legal pages
 
 ## 8a) Performance Marketing Glossary & Key Formulas

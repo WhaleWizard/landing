@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /**
  * Отмечает на секции, видна она сейчас или нет.
@@ -30,22 +30,24 @@ export function useAmbientVisibility(
   options: AmbientVisibilityOptions = {},
 ): void {
   const { rootMargin = '0px 0px -10% 0px', onFirstVisible, visibilityRef } = options;
+  const onFirstVisibleRef = useRef(onFirstVisible);
+  onFirstVisibleRef.current = onFirstVisible;
+  const visibilityOutRef = useRef(visibilityRef);
+  visibilityOutRef.current = visibilityRef;
+  const announcedRef = useRef(false);
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return undefined;
 
-    // Атрибут появляется только после первого ответа наблюдателя. Поставить
-    // его заранее нельзя: секция первого экрана моргнула бы паузой.
-    let announced = false;
     let inView = typeof IntersectionObserver === 'undefined';
     const sync = () => {
       const visible = inView && !document.hidden;
       element.setAttribute(AMBIENT_ATTRIBUTE, visible ? 'on' : 'off');
-      if (visibilityRef) visibilityRef.current = visible;
-      if (visible && !announced) {
-        announced = true;
-        onFirstVisible?.();
+      if (visibilityOutRef.current) visibilityOutRef.current.current = visible;
+      if (visible && !announcedRef.current) {
+        announcedRef.current = true;
+        onFirstVisibleRef.current?.();
       }
     };
     const observer = typeof IntersectionObserver === 'undefined'
@@ -62,7 +64,5 @@ export function useAmbientVisibility(
       observer?.disconnect();
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [ref, rootMargin, onFirstVisible, visibilityRef]);
+  }, [ref, rootMargin]);
 }
-
-export default useAmbientVisibility;

@@ -463,6 +463,18 @@ function highlightSnippet(text: string, query: string): string {
  * полный `JSON.parse(JSON.stringify(...))` на каждую нажатую клавишу — именно
  * он вместе с непрерывной перерисовкой предпросмотра и давал заметный лаг.
  */
+const stableObjectKeys = new WeakMap<object, string>();
+let stableKeySeq = 0;
+
+function stableItemKey(item: object): string {
+  let key = stableObjectKeys.get(item);
+  if (!key) {
+    key = `k-${++stableKeySeq}`;
+    stableObjectKeys.set(item, key);
+  }
+  return key;
+}
+
 function setAtPath(content: EditableContent, path: Array<string | number>, value: unknown): EditableContent {
   if (path.length === 0) return value as EditableContent;
   const [head, ...rest] = path;
@@ -476,7 +488,10 @@ function setAtPath(content: EditableContent, path: Array<string | number>, value
     copy[head as number] = nextBranch;
     return copy as unknown as EditableContent;
   }
-  return { ...(content as unknown as Record<string | number, unknown>), [head]: nextBranch } as unknown as EditableContent;
+  const nextObj = { ...(content as unknown as Record<string | number, unknown>), [head]: nextBranch };
+  const knownKey = stableObjectKeys.get(content as object);
+  if (knownKey) stableObjectKeys.set(nextObj, knownKey);
+  return nextObj as unknown as EditableContent;
 }
 
 /**
@@ -648,7 +663,7 @@ function AboutFields({ content, section, update }: {
   const renderItems = (items: AboutTextBlock[]) => (
     <div className="admin-list-editor">
       {items.map((item, index) => (
-        <div key={index} className="admin-list-editor__item">
+        <div key={stableItemKey(item)} className="admin-list-editor__item">
           <OrderedItemHeader label={itemLabel} index={index} count={items.length} minItems={0}
             onMove={(direction) => setField('items', moveItem(items, index, direction))}
             onDelete={() => setField('items', items.filter((_, itemIndex) => itemIndex !== index))} />
@@ -2041,7 +2056,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
           <h2 className="admin-title">Редактор сайта</h2>
           <p className="admin-subtitle">Рабочая студия страниц: меняйте текст, типографику и&nbsp;эффекты, сразу проверяйте реальную вёрстку на&nbsp;разных экранах и&nbsp;публикуйте только готовый&nbsp;результат.</p>
         </div>
-        <a className="admin-button admin-button--secondary" href={pageMeta.path} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> Открыть страницу</a>
+        <a className="admin-button admin-button--secondary" href={pageMeta.path} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" /> Открыть страницу</a>
       </div>
 
       <div className="admin-toolbar admin-content-toolbar">
@@ -2282,7 +2297,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                     <div className="admin-label-row"><span className="admin-label">Строки заголовка</span><span className="admin-char-count">{content.hero.titleLines.length}/5</span></div>
                     <div className="admin-list-editor">
                       {content.hero.titleLines.map((line, index) => (
-                        <div className="admin-list-editor__item" key={index}>
+                        <div className="admin-list-editor__item" key={stableItemKey(line)}>
                           <OrderedItemHeader
                             label="Строка"
                             index={index}
@@ -2316,7 +2331,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   <div className="admin-label-row"><span className="admin-label">Подтверждённые цифры</span><span className="admin-char-count">{content.hero.stats.length}/4</span></div>
                   <div className="admin-list-editor">
                     {content.hero.stats.map((stat, index) => (
-                      <div className="admin-list-editor__item" key={index}>
+                      <div className="admin-list-editor__item" key={stableItemKey(stat)}>
                         <OrderedItemHeader
                           label="Показатель"
                           index={index}
@@ -2341,7 +2356,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   <div className="admin-label-row"><span className="admin-label">Карточки услуг</span><span className="admin-char-count">{content.services.cards.length}/8</span></div>
                   <div className="admin-list-editor">
                     {content.services.cards.map((card, index) => (
-                      <div key={index}>
+                      <div key={stableItemKey(card)}>
                         <OrderedItemHeader
                           label="Карточка"
                           index={index}
@@ -2374,7 +2389,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   </div>
                   <div className="admin-list-editor">
                     {content.services.detailed.sections.map((item, index) => (
-                      <div key={index}>
+                      <div key={stableItemKey(item)}>
                         <OrderedItemHeader
                           label="Раздел"
                           index={index}
@@ -2425,7 +2440,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   <span className="admin-hint">Блок состоит из четырёх карточек. Все они раскрыты сразу; порядок можно менять стрелками.</span>
                   <div className="admin-list-editor">
                     {content.cases.items.map((item, index) => (
-                      <div key={index}>
+                      <div key={stableItemKey(item)}>
                         <OrderedItemHeader
                           label="Карточка"
                           index={index}
@@ -2446,7 +2461,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                               <div className="admin-label-row"><span className="admin-label">Цифры карточки</span><span className="admin-char-count">{item.stats.length}/6</span></div>
                               <div className="admin-list-editor">
                                 {item.stats.map((stat, statIndex) => (
-                                  <div className="admin-list-editor__item" key={statIndex}>
+                                  <div className="admin-list-editor__item" key={stableItemKey(stat)}>
                                     <OrderedItemHeader
                                       label="Показатель"
                                       index={statIndex}
@@ -2497,7 +2512,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   <div className="admin-label-row"><span className="admin-label">Цифры доверия</span><span className="admin-char-count">{content.testimonials.stats.length}/6</span></div>
                   <div className="admin-list-editor">
                     {content.testimonials.stats.map((stat, index) => (
-                      <div className="admin-list-editor__item" key={index}>
+                      <div className="admin-list-editor__item" key={stableItemKey(stat)}>
                         <OrderedItemHeader
                           label="Показатель"
                           index={index}
@@ -2521,7 +2536,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   <span className="admin-hint">Порядок здесь — это порядок в карусели на сайте. Инициалы в кружке считаются из имени автоматически.</span>
                   <div className="admin-list-editor">
                     {content.testimonials.items.map((item, index) => (
-                      <div key={index}>
+                      <div key={stableItemKey(item)}>
                         <OrderedItemHeader
                           label="Отзыв"
                           index={index}
@@ -2564,7 +2579,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                     <div className="admin-label-row"><span className="admin-label">Преимущества рядом с формой</span><span className="admin-char-count">{content.contact.benefits.length}/6</span></div>
                     <div className="admin-list-editor">
                       {content.contact.benefits.map((item, index) => (
-                        <div className="admin-list-editor__item" key={index}>
+                        <div className="admin-list-editor__item" key={stableItemKey(item)}>
                           <OrderedItemHeader
                             label="Преимущество"
                             index={index}

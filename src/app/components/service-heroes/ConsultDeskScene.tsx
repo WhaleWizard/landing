@@ -6,6 +6,7 @@ import {
   createSceneFrameClock,
   isScrollActivityActive,
 } from '../../utils/motionPerformance';
+import { drawBatchedParticles } from '../../utils/canvasParticleField';
 // Стили рядом с компонентом: точный предпросмотр в админке монтирует хиро
 // напрямую, и без этого сцена приехала бы без раскладки.
 // import '../../../styles/consult-desk-scene.css' -> consolidated into src/styles/index.css for single-stylesheet SSR CRP
@@ -191,12 +192,13 @@ function ConsultDeskScene() {
             m.x = (0.02 + Math.random() * 0.68) * canvas.width;
           }
         }
-        const a = reduced ? 0.31 : 0.14 + 0.34 * (0.5 + 0.5 * Math.sin(t * 0.0009 + m.ph));
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 214, 150, ${a.toFixed(3)})`;
-        ctx.fill();
       }
+      drawBatchedParticles(
+        ctx,
+        motes,
+        () => '255, 214, 150',
+        (m) => (reduced ? 0.31 : 0.14 + 0.34 * (0.5 + 0.5 * Math.sin(t * 0.0009 + m.ph))),
+      );
     };
 
     // Сцена платит за кадры только пока она на экране и вкладка активна. Без
@@ -315,12 +317,7 @@ function ConsultDeskScene() {
 
     let activationTimer = 0;
     paint(0);
-    if (!reduced && !coarse) start();
-    else if (!reduced) {
-      activationTimer = window.setTimeout(() => {
-        start();
-      }, 4_500);
-    }
+    if (!reduced) start();
     if (!coarse) window.addEventListener('mousemove', onMove, { passive: true });
     motionPreference.addEventListener('change', onMotionPreference);
     document.addEventListener('visibilitychange', onVisibility);
@@ -359,9 +356,9 @@ function ConsultDeskScene() {
         {/* Пар над чашкой — три струйки с разными фазами, рисуются кодом:
             в картинке он был бы застывшим. */}
         <span className="cds-steam">
-          <i />
-          <i />
-          <i />
+          <i className="ww-ambient-motion" />
+          <i className="ww-ambient-motion" />
+          <i className="ww-ambient-motion" />
         </span>
       </div>
 

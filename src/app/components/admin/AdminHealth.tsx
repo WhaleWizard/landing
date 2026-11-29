@@ -46,11 +46,14 @@ function runBrowserChecks(): HealthCheck[] {
     };
   };
 
-  return [
+  const checks: HealthCheck[] = [
     make('px-gtm', 'Google Tag Manager (dataLayer)', Array.isArray(w.dataLayer), Boolean(consent?.categories.analytics), 'аналитика'),
     make('px-meta', 'Meta Pixel (fbq)', typeof w.fbq === 'function', Boolean(consent?.categories.marketing), 'маркетинг'),
-    make('px-ym', 'Яндекс Метрика (ym)', typeof w.ym === 'function', Boolean(consent?.categories.analytics), 'аналитика'),
   ];
+  if (import.meta.env.VITE_YANDEX_METRIKA_ID || typeof w.ym === 'function') {
+    checks.push(make('px-ym', 'Яндекс Метрика (ym)', typeof w.ym === 'function', Boolean(consent?.categories.analytics), 'аналитика'));
+  }
+  return checks;
 }
 
 /**

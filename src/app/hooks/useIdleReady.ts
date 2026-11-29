@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 
 /**
  * Returns true after the browser settles its initial hydration window,
@@ -12,14 +12,17 @@ export function useIdleReady(delayMs = 1500): boolean {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    let cancelled = false;
     let timer: number | undefined;
     const trigger = () => {
-      setReady(true);
       cleanup();
+      if (cancelled || typeof window === 'undefined') return;
+      startTransition(() => setReady(true));
     };
 
     const cleanup = () => {
       if (timer !== undefined) window.clearTimeout(timer);
+      if (typeof window === 'undefined') return;
       window.removeEventListener('scroll', trigger);
       window.removeEventListener('pointerdown', trigger);
       window.removeEventListener('keydown', trigger);
@@ -37,7 +40,10 @@ export function useIdleReady(delayMs = 1500): boolean {
       }
     }, delayMs);
 
-    return cleanup;
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
   }, [delayMs]);
 
   return ready;

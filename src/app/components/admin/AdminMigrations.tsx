@@ -52,6 +52,14 @@ function MigrationCard({ row, password, isNext }: { row: MigrationRow; password:
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [manualSql, setManualSql] = useState('');
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+    }
+  }, []);
 
   const copySql = async () => {
     setLoading(true);
@@ -80,7 +88,11 @@ function MigrationCard({ row, password, isNext }: { row: MigrationRow; password:
       }
       setManualSql('');
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimer.current = null;
+      }, 2000);
     } catch {
       const sql = await sqlPromise.catch(() => '');
       setManualSql(sql);

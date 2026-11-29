@@ -95,7 +95,9 @@ export default function WorkspaceForms({
                   relationship_type: "one_off",
                 },
   );
-  useWorkspaceGuard(true);
+  const initialJson = useRef(JSON.stringify(v));
+  const dirty = JSON.stringify(v) !== initialJson.current;
+  useWorkspaceGuard(dirty);
   const set = (k: string, val: unknown) =>
     setV((p) => ({
       ...p,
@@ -108,6 +110,7 @@ export default function WorkspaceForms({
     type = "text",
     wide = false,
     required = false,
+    placeholder?: string,
   ) => (
     <label className={`admin-field ${wide ? "ws-span" : ""}`}>
       <span className="admin-label">{label}</span>
@@ -115,6 +118,7 @@ export default function WorkspaceForms({
         className="admin-input"
         type={type}
         value={String(v[key] ?? "")}
+        placeholder={placeholder}
         required={required}
         disabled={store.busy || (key === 'month' && Boolean(form.month))}
         min={key === 'billing_day' ? 1 : undefined}
@@ -272,7 +276,7 @@ export default function WorkspaceForms({
             ])}
             {input("title", "Название", "text", false, true)}
             {(v.kind === "file" || v.kind === "link") &&
-              input("url", "Ссылка", "url", true)}
+              input("url", "Ссылка", "text", true, false, "https://... или /uploads/...")}
             {v.kind === "access" &&
               select("state", "Доступ", [
                 { value: "waiting", label: "Ожидается" },

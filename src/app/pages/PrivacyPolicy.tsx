@@ -1,15 +1,10 @@
-import { lazy, Suspense } from 'react';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import SEO from '../components/SEO';
 import { LEGAL_UPDATED_AT } from '../components/legal/legalMeta';
 import PrivacyPolicyContent from '../components/legal/PrivacyPolicyContent';
 import { useManagedTitleFit } from '../utils/contentTypography';
-
-// Подвал — вне серверной разметки: React.lazy внутри renderToString отдаёт
-// границу «дорисовать с клиента», и гидратация перестраивала бы страницу.
-const Footer = lazy(() => import('../components/Footer'));
 
 /** Заголовок страницы на телефоне — не больше двух строк. */
 const STATIC_TITLE_LINES = { titleMaxLinesMobile: 2 } as const;
@@ -58,11 +53,7 @@ export default function PrivacyPolicy() {
             </div>
           </div>
         </section>
-        <ClientOnly>
-          <Suspense fallback={null}>
-            <Footer />
-          </Suspense>
-        </ClientOnly>
+        <DeferredFooter />
       </main>
     </>
   );

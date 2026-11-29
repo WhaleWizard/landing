@@ -442,7 +442,7 @@ export interface HeroTitleEffectProps
  * JavaScript or removed from the DOM, so final wrapping and accessible content
  * are identical to the non-animated version.
  */
-export function HeroTitleEffect({
+function HeroTitleEffect({
   as: Component = 'span',
   children,
   effect = 'none',

@@ -35,6 +35,7 @@ export interface LeadRecord {
   fbc?: string;
   page_url?: string;
   external_id?: string;
+  session_id?: string;
   marketing_consent?: boolean;
   // Durable receipt for delayed CRM -> Meta quality events (migration 0015).
   consent_version?: number;
@@ -133,6 +134,12 @@ function normalizeConsentRegion(value: string | undefined): string {
   return String(value || '').trim().toUpperCase().slice(0, 40);
 }
 
+function buildLeadExternalIdSeed(lead: LeadRecord): string {
+  if (lead.external_id) return lead.external_id;
+  const seed = lead.session_id || lead.fbp || lead.email || lead.phone || '';
+  return seed ? `anon:${seed}` : '';
+}
+
 async function getTableColumns(db: D1Database, table: string): Promise<Set<string>> {
   if (!/^[a-zA-Z0-9_]+$/.test(table)) throw new Error(`Invalid table name: ${table}`);
   const result = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
@@ -208,6 +215,7 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
     const consentRegion = normalizeConsentRegion(lead.consent_region);
     const consentTimestamp = normalizeConsentTimestamp(lead.consent_timestamp);
     const marketingAllowed = lead.marketing_consent === true;
+    const resolvedExternalId = marketingAllowed ? buildLeadExternalIdSeed(lead) : '';
     const organicLanding = marketingAllowed ? lead.google_organic_landing_path || '' : '';
 
     const alreadyIngested = await db.prepare('SELECT event_id FROM lead_ingestions WHERE event_id = ? LIMIT 1')
@@ -337,7 +345,7 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
           marketingAllowed ? lead.fbp || '' : '',
           marketingAllowed ? lead.fbc || '' : '',
           marketingAllowed ? lead.page_url || '' : '',
-          marketingAllowed ? lead.external_id || '' : '',
+          resolvedExternalId,
           marketingAllowed ? 1 : 0,
         );
       }
@@ -564,7 +572,7 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
         marketingAllowed ? lead.fbp || '' : '',
         marketingAllowed ? lead.fbc || '' : '',
         marketingAllowed ? lead.page_url || '' : '',
-        marketingAllowed ? lead.external_id || '' : '',
+        resolvedExternalId,
         marketingAllowed ? 1 : 0,
       );
     }

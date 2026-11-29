@@ -18,6 +18,14 @@ export function stageStep(stage: PipelineStage): { step: number; isClosed: boole
   }
 }
 
+function parseCrmTimestamp(raw: string): number {
+  const trimmed = raw.trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed;
+  return new Date(normalized).getTime();
+}
+
 export function isDealStale(
   stage: PipelineStage,
   lastActivity?: string | null,
@@ -25,11 +33,16 @@ export function isDealStale(
 ): { isStale: boolean; days: number } {
   const openStages: PipelineStage[] = ['new', 'contacted', 'discovery', 'proposal'];
   if (!openStages.includes(stage)) return { isStale: false, days: 0 };
-  if (nextActionAt && new Date(nextActionAt).getTime() >= Date.now()) {
-    return { isStale: false, days: 0 };
+  if (nextActionAt) {
+    const nextMs = parseCrmTimestamp(nextActionAt);
+    if (Number.isFinite(nextMs) && nextMs >= Date.now()) {
+      return { isStale: false, days: 0 };
+    }
   }
   if (!lastActivity) return { isStale: false, days: 0 };
-  const diff = Date.now() - new Date(lastActivity).getTime();
+  const lastMs = parseCrmTimestamp(lastActivity);
+  if (!Number.isFinite(lastMs)) return { isStale: false, days: 0 };
+  const diff = Date.now() - lastMs;
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
   return { isStale: days >= 3, days };
 }

@@ -58,16 +58,36 @@ export function isMissingAdmin2faSchema(error: unknown): boolean {
   return /no such table|no such column/i.test(error instanceof Error ? error.message : String(error));
 }
 
-async function get2faCipherKey(env: Env): Promise<CryptoKey> {
-  const secret = String(env.ADMIN_PASSWORD || '').trim();
+function listUniqueSecrets(values: Array<string | undefined>): string[] {
+  const result: string[] = [];
+  for (const raw of values) {
+    const trimmed = String(raw || '').trim();
+    if (trimmed && !result.includes(trimmed)) result.push(trimmed);
+  }
+  return result;
+}
+
+function getPrimary2faSecret(env: Env): string {
+  return String(env.ADMIN_2FA_ENCRYPTION_KEY || env.ADMIN_PASSWORD || '').trim();
+}
+
+function get2faDecryptSecrets(env: Env): string[] {
+  return listUniqueSecrets([
+    env.ADMIN_2FA_ENCRYPTION_KEY,
+    env.ADMIN_2FA_ENCRYPTION_KEY_PREVIOUS,
+    env.ADMIN_PASSWORD,
+  ]);
+}
+
+async function get2faCipherKeyForSecret(secret: string): Promise<CryptoKey> {
   const rawDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ww-2fa-secret-encryption-v1|${secret}`));
   return crypto.subtle.importKey('raw', rawDigest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
 export async function encryptTotpSecret(env: Env, plaintext: string): Promise<string> {
-  const secret = String(env.ADMIN_PASSWORD || '').trim();
+  const secret = getPrimary2faSecret(env);
   if (!secret) return plaintext;
-  const key = await get2faCipherKey(env);
+  const key = await get2faCipherKeyForSecret(secret);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(plaintext);
   const ciphertextWithTag = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
@@ -76,25 +96,39 @@ export async function encryptTotpSecret(env: Env, plaintext: string): Promise<st
   return `enc:v1:${ivHex}:${cipherHex}`;
 }
 
-export async function decryptTotpSecret(env: Env, stored: string): Promise<string> {
-  if (!stored.startsWith('enc:v1:')) return stored;
+async function decryptTotpSecretWithInfo(
+  env: Env,
+  stored: string,
+): Promise<{ plaintext: string; usedFallbackKey: boolean }> {
+  if (!stored.startsWith('enc:v1:')) return { plaintext: stored, usedFallbackKey: false };
   const parts = stored.split(':');
-  if (parts.length !== 4) return stored;
+  if (parts.length !== 4) return { plaintext: stored, usedFallbackKey: false };
   const [, , ivHex, cipherHex] = parts;
-  if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]+$/i.test(cipherHex)) return stored;
-  const secret = String(env.ADMIN_PASSWORD || '').trim();
-  if (!secret) return '';
-  try {
-    const key = await get2faCipherKey(env);
-    const iv = new Uint8Array(ivHex.length / 2);
-    for (let i = 0; i < ivHex.length; i += 2) iv[i / 2] = Number.parseInt(ivHex.slice(i, i + 2), 16);
-    const ciphertext = new Uint8Array(cipherHex.length / 2);
-    for (let i = 0; i < cipherHex.length; i += 2) ciphertext[i / 2] = Number.parseInt(cipherHex.slice(i, i + 2), 16);
-    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
-    return new TextDecoder().decode(decrypted);
-  } catch {
-    return '';
+  if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]+$/i.test(cipherHex)) {
+    return { plaintext: stored, usedFallbackKey: false };
   }
+  const secrets = get2faDecryptSecrets(env);
+  if (secrets.length === 0) return { plaintext: '', usedFallbackKey: false };
+  const iv = new Uint8Array(ivHex.length / 2);
+  for (let i = 0; i < ivHex.length; i += 2) iv[i / 2] = Number.parseInt(ivHex.slice(i, i + 2), 16);
+  const ciphertext = new Uint8Array(cipherHex.length / 2);
+  for (let i = 0; i < cipherHex.length; i += 2) ciphertext[i / 2] = Number.parseInt(cipherHex.slice(i, i + 2), 16);
+
+  for (let idx = 0; idx < secrets.length; idx += 1) {
+    try {
+      const key = await get2faCipherKeyForSecret(secrets[idx]);
+      const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+      return { plaintext: new TextDecoder().decode(decrypted), usedFallbackKey: idx > 0 };
+    } catch {
+      // Try previous key / ADMIN_PASSWORD fallback during rotation.
+    }
+  }
+  return { plaintext: '', usedFallbackKey: false };
+}
+
+export async function decryptTotpSecret(env: Env, stored: string): Promise<string> {
+  const { plaintext } = await decryptTotpSecretWithInfo(env, stored);
+  return plaintext;
 }
 
 export async function readAdmin2faState(env: Env): Promise<Admin2faState> {
@@ -106,7 +140,18 @@ export async function readAdmin2faState(env: Env): Promise<Admin2faState> {
 
   if (!row?.totp_secret) return EMPTY_STATE;
 
-  const decryptedSecret = await decryptTotpSecret(env, String(row.totp_secret));
+  const storedSecret = String(row.totp_secret);
+  const { plaintext: decryptedSecret, usedFallbackKey } = await decryptTotpSecretWithInfo(env, storedSecret);
+  if (usedFallbackKey && decryptedSecret) {
+    try {
+      const reencrypted = await encryptTotpSecret(env, decryptedSecret);
+      if (reencrypted && reencrypted !== storedSecret) {
+        await env.DB.prepare('UPDATE admin_2fa SET totp_secret = ? WHERE id = 1').bind(reencrypted).run();
+      }
+    } catch {
+      // Best-effort lazy re-encryption with the active primary key.
+    }
+  }
   const backupCodeHashes = parseBackupCodes(row.backup_codes);
   return {
     configured: true,

@@ -12,6 +12,6 @@
     "allowJs": false,
     "isolatedModules": true
   },
-  "include": ["functions/**/*.ts", "src/types/cloudflare-pages.d.ts"],
+  "include": ["functions/**/*.ts", "shared/**/*.ts", "src/types/cloudflare-pages.d.ts"],
   "exclude": ["node_modules", "dist"]
 }

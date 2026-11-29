@@ -1,9 +1,9 @@
 import { typographText } from '../utils/typography';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { ArrowRight, ChevronDown, Search, Sparkles } from 'lucide-react';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import SEO from '../components/SEO';
@@ -12,15 +12,6 @@ import { glossaryTermById } from '../data/marketingGlossary';
 import useFaqContent from '../hooks/useFaqContent';
 import { hasGeneratedFirstScreen, isInitialEntry } from '../utils/firstScreen';
 import { preferredScrollBehavior } from '../utils/motionPreference';
-import { useManagedTitleFit } from '../utils/contentTypography';
-
-/** Заголовок страницы на телефоне — не больше двух строк. */
-const STATIC_TITLE_LINES = { titleMaxLinesMobile: 2 } as const;
-const STATIC_TITLE_MIN_FONT_SIZE = 20;
-
-// Подвал — вне серверной разметки: React.lazy внутри renderToString отдаёт
-// границу «дорисовать с клиента», и гидратация перестраивала бы страницу.
-const Footer = lazy(() => import('../components/Footer'));
 
 import { FAQ_CATEGORIES, type FaqCategory, type FaqItem } from '../types/faq';
 import AccentTitle from '../components/AccentTitle';
@@ -539,7 +530,7 @@ export default function FAQPage() {
   const filteredFaqs = useMemo(() => {
     // Неразрывный пробел в тексте (типографика при выводе) — для поиска
     // обычный: «meta ads» находит «Meta Ads».
-    const q = query.trim().toLowerCase().replace(/\s+/g, ' ');
+    const q = query.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
     return liveFaqs.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
       if (!q) return true;
@@ -549,7 +540,7 @@ export default function FAQPage() {
         item.details.join(' '),
         item.category,
         ...(item.relatedTermIds || []),
-      ].join(' ').toLowerCase().replace(/\s+/g, ' ').includes(q);
+      ].join(' ').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').includes(q);
     });
   }, [liveFaqs, query, selectedCategory]);
 
@@ -623,7 +614,6 @@ export default function FAQPage() {
     window.history.replaceState(window.history.state, '', nextUrl);
   };
 
-  const staticTitleFit = useManagedTitleFit<HTMLHeadingElement>(STATIC_TITLE_LINES, { minFontSize: STATIC_TITLE_MIN_FONT_SIZE });
   const resetFilters = () => {
     setQuery('');
     setSelectedCategory('all');
@@ -661,9 +651,6 @@ export default function FAQPage() {
                 встроенный скрипт генератора (`scripts/title-prefit.js`) —
                 он читает эти же атрибуты. */}
             <h1
-              ref={staticTitleFit}
-              data-ww-title-fit={`${STATIC_TITLE_LINES.titleMaxLinesMobile}/0`}
-              data-ww-title-fit-min={STATIC_TITLE_MIN_FONT_SIZE}
               className="text-3xl sm:text-4xl md:text-5xl font-bold text-pretty"
             >
               <AccentTitle prefix="Ответы на вопросы о рекламе и" accent="аналитике" />
@@ -677,6 +664,8 @@ export default function FAQPage() {
             <div className="relative">
               <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="faq-search"
+                name="faq-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Найти вопрос: бюджет, CAPI, ATT, приложение…"
@@ -751,10 +740,10 @@ export default function FAQPage() {
                       >
                         <span className="min-w-0">
                           <span className="block text-base md:text-lg font-semibold text-pretty break-words">
-                            {faq.question}
+                            {typographText(faq.question)}
                           </span>
                           <span className="mt-2 block text-sm text-muted-foreground text-pretty break-words">
-                            {faq.answer}
+                            {typographText(faq.answer)}
                           </span>
                         </span>
                         <ChevronDown
@@ -767,7 +756,7 @@ export default function FAQPage() {
                         <div className="min-w-0 space-y-3 border-t border-border/60 pt-4 text-sm text-muted-foreground leading-relaxed">
                           {faq.details.map((point, pointIndex) => (
                             <div key={`${faq.id}-detail-${pointIndex + 1}`} className="pl-4 border-l-2 border-primary/30 text-pretty break-words">
-                              {point}
+                              {typographText(point)}
                             </div>
                           ))}
                         </div>
@@ -839,11 +828,7 @@ export default function FAQPage() {
           </m.div>
         </div>
       </main>
-      <ClientOnly>
-        <Suspense fallback={null}>
-          <Footer />
-        </Suspense>
-      </ClientOnly>
+      <DeferredFooter />
     </>
   );
 }

@@ -9,6 +9,7 @@ import {
   type MetaApiReceipt,
 } from './meta-capi';
 import { markMetaEventSent, recordMetaDiagnostics, wasMetaEventAlreadySent } from './meta-diagnostics';
+import { sanitizeUrlForMeta } from './meta-request';
 import { normalizeEmail, normalizePhone, sha256Hex } from './meta-pii';
 import {
   enqueueMetaEvent,
@@ -64,20 +65,10 @@ export interface PageInterestResult {
   eventId: string;
 }
 
-function sanitizeSourceUrl(value: string): string | undefined {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return undefined;
-  }
-}
-
 export async function sendPageInterestEvent(env: Env, input: PageInterestInput): Promise<PageInterestResult> {
   const eventId = `pli:${input.subscriberId}`;
   const eventTime = Math.floor(Date.now() / 1000);
-  const eventSourceUrl = sanitizeSourceUrl(input.eventSourceUrl);
+  const eventSourceUrl = sanitizeUrlForMeta(input.eventSourceUrl);
   const diagnosticsPage = { page_path: input.path, event_source_url: eventSourceUrl };
 
   if (!input.marketingConsent) {
@@ -250,8 +241,8 @@ export async function sendPageInterestEvent(env: Env, input: PageInterestInput):
       };
     }
 
-    await markMetaEventSent(env, PAGE_INTEREST_EVENT, eventId);
-    if (outboxAvailable) await markOutboxSent(env, eventId);
+    const d1Persisted = outboxAvailable ? await markOutboxSent(env, eventId) : false;
+    await markMetaEventSent(env, PAGE_INTEREST_EVENT, eventId, { d1Persisted });
     await recordMetaDiagnostics(env, {
       ...diagnosticsBase,
       status: 'sent',

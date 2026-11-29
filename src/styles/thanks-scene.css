@@ -500,6 +500,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  contain: layout paint;
   pointer-events: none;
   z-index: -1;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 170px, #000 calc(100% - 120px), transparent 100%);
@@ -1063,7 +1064,8 @@
 
   .ths-card::before,
   .ths-chip-dot,
-  .ths-line-item::before {
+  .ths-line-item::before,
+  .ths-line-item:first-child .ths-line-node {
     animation: none !important;
   }
 }

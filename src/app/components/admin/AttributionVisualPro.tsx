@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { classifyChannel } from '../../../../shared/marketing-channel';
 import {
   AlertCircle,
@@ -168,19 +168,22 @@ export function ConversionCascade({
   revenue: number | null;
   currency: string | null;
 }) {
-  const cr1 = visitors && leads ? (leads / visitors) * 100 : null;
-  const drop1 = visitors && leads ? visitors - leads : null;
-  const drop1Pct = visitors && leads ? ((visitors - leads) / visitors) * 100 : null;
+  const hasVisitors = visitors !== null && visitors > 0 && leads !== null;
+  const cr1 = hasVisitors ? (leads / visitors) * 100 : null;
+  const drop1 = hasVisitors ? visitors - leads : null;
+  const drop1Pct = hasVisitors ? ((visitors - leads) / visitors) * 100 : null;
 
-  const cr2 = leads && qualified ? (qualified / leads) * 100 : null;
-  const drop2 = leads && qualified ? leads - qualified : null;
-  const drop2Pct = leads && qualified ? ((leads - qualified) / leads) * 100 : null;
+  const hasLeadsForQual = leads !== null && leads > 0 && qualified !== null;
+  const cr2 = hasLeadsForQual ? (qualified / leads) * 100 : null;
+  const drop2 = hasLeadsForQual ? leads - qualified : null;
+  const drop2Pct = hasLeadsForQual ? ((leads - qualified) / leads) * 100 : null;
 
-  const cr3 = qualified && won ? (won / qualified) * 100 : null;
-  const drop3 = qualified && won ? qualified - won : null;
-  const drop3Pct = qualified && won ? ((qualified - won) / qualified) * 100 : null;
+  const hasQualForWon = qualified !== null && qualified > 0 && won !== null;
+  const cr3 = hasQualForWon ? (won / qualified) * 100 : null;
+  const drop3 = hasQualForWon ? qualified - won : null;
+  const drop3Pct = hasQualForWon ? ((qualified - won) / qualified) * 100 : null;
 
-  const overallWinRate = leads && won ? (won / leads) * 100 : null;
+  const overallWinRate = leads !== null && leads > 0 && won !== null ? (won / leads) * 100 : null;
 
   // Поиск узкого места
   const drops = [
@@ -388,7 +391,7 @@ export function ChannelBattleCards({
               </div>
 
               {/* Прогресс-бар доли */}
-              <div className="adm-channel-track" role="progressbar" aria-valuenow={Math.round(channel.leadShare)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="adm-channel-track" role="progressbar" aria-label={`Доля лидов канала ${channel.name}`} aria-valuenow={Math.round(channel.leadShare)} aria-valuemin={0} aria-valuemax={100}>
                 <div className="adm-channel-track__fill" style={{ width: `${Math.max(channel.leadShare, 4)}%` }} />
               </div>
 
@@ -541,6 +544,11 @@ export function CohortHeatmapMatrix({
  */
 export function CopyUtmCell({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -548,7 +556,8 @@ export function CopyUtmCell({ text }: { text: string }) {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       notify.success('Скопировано в буфер', text);
-      setTimeout(() => setCopied(false), 1600);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       notify.error('Не удалось скопировать значение');
     }

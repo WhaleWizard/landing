@@ -125,6 +125,7 @@ function LandingForm({
   const [hpTrap, setHpTrap] = useState('');
   const [contactMethod, setContactMethod] = useState<ContactMethod>('telegram');
   const [phoneCountryCode, setPhoneCountryCode] = useState(DEFAULT_COUNTRY_PHONE_CODE);
+  const [countrySelectOpen, setCountrySelectOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const submitFormRef = useRef<HTMLFormElement | null>(null);
@@ -391,7 +392,7 @@ function LandingForm({
         }, 5000);
         redirectTimerRef.current = window.setTimeout(() => {
           redirectTimerRef.current = undefined;
-          navigate('/thank-you');
+          navigate('/thank-you/');
         }, 800);
       } catch (error) {
         console.error(error);
@@ -486,7 +487,7 @@ function LandingForm({
       <div className="relative p-4 sm:p-6 md:p-8 rounded-3xl bg-card/50 backdrop-blur-xl border border-border shadow-2xl overflow-hidden">
         {/* Background effects */}
         <div className="absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/10 via-accent/10 to-secondary/10 opacity-50" />
-        <div className="absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse" />
+        <div className="absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse ww-ambient-motion" />
         <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/20 to-transparent rounded-3xl blur-2xl" />
         <div className="absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-accent/20 to-transparent rounded-3xl blur-2xl" />
 
@@ -548,7 +549,7 @@ function LandingForm({
                 </label>
                 <div className="group relative flex items-stretch gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-background/70 via-background/50 to-background/70 p-1.5 backdrop-blur-md transition-all focus-within:border-primary/50 focus-within:shadow-lg focus-within:shadow-primary/20">
                   <div className="w-[116px] shrink-0 sm:w-[220px]">
-                    <Select value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
+                    <Select open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
                       <SelectTrigger
                         aria-label="Страна и код телефона"
                         style={{ height: '2.75rem' }}
@@ -562,7 +563,10 @@ function LandingForm({
                         </span>
                       </SelectTrigger>
                       <SelectContent className="max-h-80 rounded-2xl border-border/70 bg-background/95 shadow-2xl backdrop-blur-xl">
-                        {COUNTRY_PHONE_OPTIONS.map((option) => (
+                        {(countrySelectOpen
+                          ? COUNTRY_PHONE_OPTIONS
+                          : COUNTRY_PHONE_OPTIONS.filter((option) => option.code === phoneCountryCode)
+                        ).map((option) => (
                           <SelectItem key={option.code} value={option.code} className="rounded-lg py-2 text-sm">
                             <span className="flex min-w-0 items-center gap-2">
                               <CountryFlag countryCode={option.code} className="inline-block h-[13px] w-[18px] shrink-0 rounded-[2px] object-cover shadow-sm" />
@@ -732,7 +736,7 @@ function LandingForm({
               <FormNotice notice={notice} />
 
               {verificationFailed && (
-                <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
+                <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
                   <p className="mb-2">
                     Не удалось подтвердить, что вы не робот. Обновите страницу и попробуйте ещё раз.
                   </p>
@@ -741,7 +745,7 @@ function LandingForm({
                     <a
                       href="https://t.me/white_rsh"
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="underline underline-offset-4 font-medium"
                     >
                       <PlatformMark platform="telegram" tone="color" size={15} />{' '}Telegram @white_rsh
@@ -754,11 +758,11 @@ function LandingForm({
               <m.div whileHover={hoverScale} whileTap={{ scale: 0.98 }}>
                 <Button
                   type="submit"
-                  disabled={isSubmitting || !agreed}
+                  disabled={isSubmitting}
                   aria-busy={isSubmitting}
                   className="w-full bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30 h-12 text-base"
                 >
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
+                  <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
                   {isSubmitting ? (
                     <>
                       <Loader2 aria-hidden="true" className="mr-2 h-5 w-5 animate-spin" />

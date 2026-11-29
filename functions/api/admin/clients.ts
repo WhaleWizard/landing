@@ -113,7 +113,8 @@ function cleanSafeUrl(value: unknown, maxLength: number): string {
 function cleanDate(value: unknown): string | null {
   const text = String(value ?? '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  return Number.isNaN(new Date(`${text}T00:00:00Z`).getTime()) ? null : text;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : null;
 }
 
 function cleanMonth(value: unknown): string | null {
@@ -286,7 +287,7 @@ function healthOf(client: ClientRow, months: HealthMonth[], todayIso: string, wo
   return { health, reasons, lastReportMonth: months.find((item) => item.reported)?.month || null };
 }
 
-async function listClients(env: Env, todayIso: string): Promise<Response> {
+async function listClients(env: Env, todayIso: string, params?: URLSearchParams): Promise<Response> {
   const db = env.DB as D1Database;
   const [clientRows, monthRows, work] = await Promise.all([
     db.prepare('SELECT * FROM clients ORDER BY (status = \'finished\'), name COLLATE NOCASE').all<ClientRow>(),
@@ -355,9 +356,20 @@ async function listClients(env: Env, todayIso: string): Promise<Response> {
     })
     .filter((days) => days > 0);
 
+  const statusFilter = params?.get('status') || '';
+  const filteredClients = statusFilter
+    ? clients.filter((client) => (statusFilter === 'attention' ? client.health !== 'ok' : client.status === statusFilter))
+    : clients;
+  const rawLimit = Number(params?.get('limit') || 0);
+  const rawOffset = Number(params?.get('offset') || 0);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 0;
+  const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+  const pagedClients = limit > 0 ? filteredClients.slice(offset, offset + limit) : filteredClients;
+
   return json({
     success: true,
-    clients,
+    clients: pagedClients,
+    ...(limit > 0 ? { pagination: { total: filteredClients.length, limit, offset, hasMore: offset + pagedClients.length < filteredClients.length } } : {}),
     connectedWorkspace: work !== null,
     summary: {
       recurring: [...recurring.entries()].map(([currency, amount]) => ({ currency, amount })),
@@ -370,6 +382,114 @@ async function listClients(env: Env, todayIso: string): Promise<Response> {
         : 0,
     },
   }, { headers: noStore });
+}
+
+interface WorkspaceMonthRow {
+  month: string;
+  spend: number | null;
+  currency: string | null;
+  leads: number | null;
+  sales: number | null;
+  revenue: number | null;
+  report_url: string;
+  report_sent_at: string | null;
+  note: string;
+}
+
+function sumNullable(current: number | null, next: number | null): number | null {
+  if (typeof next !== 'number' || !Number.isFinite(next)) return current;
+  return (current ?? 0) + next;
+}
+
+function mergeWorkspaceCaseMonths(
+  workRows: WorkspaceMonthRow[],
+  legacyRows: Array<{
+    id?: number; client_id?: number; month: string; spend: number | null; spend_currency: string | null;
+    leads: number | null; sales?: number | null; revenue?: number | null;
+    report_url?: string; report_sent_at: string | null; note?: string;
+  }>,
+  clientId: number,
+) {
+  const byMonth = new Map<string, {
+    month: string; spend: number | null; spend_currency: string | null;
+    leads: number | null; sales: number | null; revenue: number | null;
+    report_sent_at: string | null; report_url: string; note: string;
+    currencies: Set<string>;
+  }>();
+
+  for (const row of workRows) {
+    const existing = byMonth.get(row.month) || {
+      month: row.month,
+      spend: null,
+      spend_currency: null,
+      leads: null,
+      sales: null,
+      revenue: null,
+      report_sent_at: null,
+      report_url: '',
+      note: '',
+      currencies: new Set<string>(),
+    };
+    const curr = String(row.currency || '').trim().toUpperCase();
+    if (curr) existing.currencies.add(curr);
+    existing.spend = sumNullable(existing.spend, row.spend);
+    existing.leads = sumNullable(existing.leads, row.leads);
+    existing.sales = sumNullable(existing.sales, row.sales);
+    existing.revenue = sumNullable(existing.revenue, row.revenue);
+    existing.report_sent_at = existing.report_sent_at || row.report_sent_at || null;
+    existing.report_url = existing.report_url || row.report_url || '';
+    existing.note = existing.note || row.note || '';
+    byMonth.set(row.month, existing);
+  }
+
+  const resolvedWorkMonths = [...byMonth.values()].map((item) => ({
+    id: 0,
+    client_id: clientId,
+    month: item.month,
+    spend: item.currencies.size <= 1 ? item.spend : null,
+    spend_currency: item.currencies.size === 1 ? [...item.currencies][0] : (item.currencies.size > 1 ? '__MIXED__' : null),
+    leads: item.leads,
+    sales: item.sales,
+    revenue: item.currencies.size <= 1 ? item.revenue : null,
+    report_url: item.report_url,
+    report_sent_at: item.report_sent_at,
+    note: item.note,
+  }));
+
+  if (resolvedWorkMonths.some((m) => m.spend_currency === '__MIXED__')) {
+    return workRows.map((row) => ({
+      id: 0,
+      client_id: clientId,
+      month: row.month,
+      spend: row.spend,
+      spend_currency: String(row.currency || '').trim().toUpperCase() || null,
+      leads: row.leads,
+      sales: row.sales,
+      revenue: row.revenue,
+      report_url: row.report_url || '',
+      report_sent_at: row.report_sent_at || null,
+      note: row.note || '',
+    }));
+  }
+
+  const seenMonths = new Set(resolvedWorkMonths.map((item) => item.month));
+  const merged = [...resolvedWorkMonths];
+  for (const row of legacyRows) {
+    if (!seenMonths.has(row.month)) merged.push({
+      id: Number(row.id || 0),
+      client_id: clientId,
+      month: row.month,
+      spend: row.spend ?? null,
+      spend_currency: row.spend_currency ?? null,
+      leads: row.leads ?? null,
+      sales: row.sales ?? null,
+      revenue: row.revenue ?? null,
+      report_url: row.report_url || '',
+      report_sent_at: row.report_sent_at ?? null,
+      note: row.note || '',
+    });
+  }
+  return merged.sort((a, b) => b.month.localeCompare(a.month));
 }
 
 async function getClient(env: Env, id: number, todayIso: string): Promise<Response> {
@@ -386,9 +506,22 @@ async function getClient(env: Env, id: number, todayIso: string): Promise<Respon
   // Светофор считается тем же кодом, что и в списке: карточка обязана
   // объяснять причину, а не просто повторять цвет точки из списка.
   const monthRows = (months.results || []) as Array<{
-    month: string; report_sent_at: string | null; spend: number | null; leads: number | null; spend_currency: string | null;
+    id?: number; client_id?: number; month: string; report_sent_at: string | null;
+    spend: number | null; leads: number | null; sales?: number | null; revenue?: number | null;
+    spend_currency: string | null; report_url?: string; note?: string;
   }>;
-  const work = await readClientWorkSummary(db,todayIso);
+  const work = await readClientWorkSummary(db, todayIso);
+  let workspaceMonths = monthRows;
+  if (work !== null) {
+    const workMonthRows = await db.prepare(
+      `SELECT m.month, m.spend, m.currency, m.leads, m.sales, m.revenue, m.report_url, m.report_sent_at, m.note
+       FROM client_work_months m
+       JOIN client_work w ON w.id = m.work_id
+       WHERE w.client_id = ? AND w.status != 'cancelled'
+       ORDER BY m.month DESC, m.work_id ASC`,
+    ).bind(id).all<WorkspaceMonthRow>();
+    workspaceMonths = mergeWorkspaceCaseMonths(workMonthRows.results || [], monthRows, id);
+  }
   const { health, reasons, lastReportMonth } = healthOf(client, monthRows.map(toHealthMonth), todayIso,work?.filter(w=>w.client_id===client.id));
 
   return json({
@@ -401,6 +534,7 @@ async function getClient(env: Env, id: number, todayIso: string): Promise<Respon
       lastReportMonth,
     },
     months: months.results || [],
+    workspaceMonths,
     access: access.results || [],
     notes: notes.results || [],
   }, { headers: noStore });
@@ -494,7 +628,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     }
     const id = Number(params.get('id') || 0);
     const todayIso = localTodayIso(request);
-    return id > 0 ? await getClient(env, id, todayIso) : await listClients(env, todayIso);
+    return id > 0 ? await getClient(env, id, todayIso) : await listClients(env, todayIso, params);
   } catch (error) {
     if (isMissingTableError(error)) return migrationResponse();
     return json(

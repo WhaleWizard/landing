@@ -1,6 +1,8 @@
 import { json, readRequestText } from '../../_lib/http';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
+import { localTodayIso } from '../../_lib/local-day';
+import { isMissingSchemaError, migrationRequiredResponse } from '../../_lib/migration-guard';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import type { Env } from '../../_lib/types';
 
@@ -37,10 +39,6 @@ type PlannerJournal = {
 type PlannerDay = { tasks: PlannerTask[]; notes: PlannerNote[]; journal: PlannerJournal };
 type PlannerHabit = { id: string; name: string; days: boolean[] };
 type PlannerWeekData = { goals: PlannerTask[]; days: PlannerDay[]; habits: PlannerHabit[] };
-
-function isMissingTableError(error: unknown): boolean {
-  return /no such table/i.test(error instanceof Error ? error.message : String(error));
-}
 
 // Любая дата приводится к понедельнику своей недели: так на неделю всегда
 // приходится ровно одна строка в базе, а навигация «‹ ›» остаётся предсказуемой.
@@ -194,7 +192,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   const requestedWeek = new URL(request.url).searchParams.get('week') || '';
-  const weekStart = normalizeWeekStart(requestedWeek || new Date().toISOString().slice(0, 10));
+  const weekStart = normalizeWeekStart(requestedWeek || localTodayIso(request));
   if (!weekStart) {
     return json({ success: false, error: 'Некорректная дата недели' }, { status: 400, headers: noStore });
   }
@@ -219,11 +217,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     data.habits = await seedHabitsFromPreviousWeek(env.DB, weekStart);
     return json({ success: true, week: weekStart, data, updatedAt: null, seeded: true }, { headers: noStore });
   } catch (error) {
-    if (isMissingTableError(error)) {
-      return json(
-        { success: false, migrationRequired: true, error: 'Нужна миграция 0021_planner.sql' },
-        { status: 503, headers: noStore },
-      );
+    if (isMissingSchemaError(error)) {
+      return migrationRequiredResponse(error, '0021_planner.sql', 'таблица недельного планера пока не создана');
     }
     return json(
       { success: false, error: error instanceof Error ? error.message : 'Failed to load planner' },
@@ -318,11 +313,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     return json({ success: true, week: weekStart, updatedAt }, { headers: noStore });
   } catch (error) {
-    if (isMissingTableError(error)) {
-      return json(
-        { success: false, migrationRequired: true, error: 'Нужна миграция 0021_planner.sql' },
-        { status: 503, headers: noStore },
-      );
+    if (isMissingSchemaError(error)) {
+      return migrationRequiredResponse(error, '0021_planner.sql', 'таблица недельного планера пока не создана');
     }
     return json(
       { success: false, error: error instanceof Error ? error.message : 'Failed to save planner' },

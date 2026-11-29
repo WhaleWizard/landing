@@ -4,7 +4,7 @@ import { CACHE_CONTROL, deleteCacheByUrl } from '../../_lib/cache';
 import { json, readCappedJsonBody } from '../../_lib/http';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import { isMissingSchemaError, migrationRequiredResponse } from '../../_lib/migration-guard';
-import { isSiteContentKey, safeSiteJsonObject, sanitizeSiteContent } from '../../_lib/site-content';
+import { isSiteContentKey, safeSiteJsonObject, sanitizeSiteContent, validateSiteContentInput } from '../../_lib/site-content';
 import type { Env } from '../../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -202,6 +202,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       return json({ success: true, restored: true, version: version + 1 }, { headers: noStore });
     }
 
+    const validationError = validateSiteContentInput(body.key, body.content);
+    if (validationError) {
+      return json({ success: false, error: validationError }, { status: 400, headers: noStore });
+    }
     const content = sanitizeSiteContent(body.key, body.content);
     if (!Object.keys(content).length) {
       return json({ success: false, error: 'Секция не содержит допустимых текстовых полей' }, { status: 400, headers: noStore });

@@ -701,7 +701,7 @@ function sanitizeAboutContent(value: unknown): UnknownRecord {
         const entry: UnknownRecord = { title, text: body };
         if (key === 'aboutWork') assignVisualSlot(entry, row);
         if (key === 'aboutProjects') {
-          const href = text(row.href, 250) || '';
+          const href = (text(row.href, 250) || '').replace(/\/+$/, '');
           entry.href = /^\/cases\/[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(href) ? href : '';
           entry.linkLabel = entry.href ? text(row.linkLabel, 80) || '' : '';
         }
@@ -716,6 +716,25 @@ function sanitizeAboutContent(value: unknown): UnknownRecord {
     if (Array.isArray(sections)) target[key] = [...new Set(sections.filter((section) => ABOUT_SECTIONS.includes(section)))];
   }
   return target;
+}
+
+export function validateSiteContentInput(key: SiteContentKey, value: unknown): string | null {
+  if (key !== FAQ_CONTENT_KEY) return null;
+  const source = object(value);
+  if (!Array.isArray(source.items)) return null;
+  if (source.items.length > 100) {
+    return `В разделе FAQ можно сохранить не больше 100 вопросов (сейчас ${source.items.length}). Сократите список перед сохранением.`;
+  }
+  for (const item of source.items) {
+    const row = object(item);
+    const question = text(row.question, 240);
+    const answer = text(row.answer, 1_200);
+    const category = text(row.category, 40);
+    if (question && answer && (!category || !FAQ_CATEGORIES.has(category))) {
+      return `У вопроса «${question.slice(0, 60)}» выбрана недопустимая категория «${category || 'пусто'}». Допустимые: ${[...FAQ_CATEGORIES].join(', ')}.`;
+    }
+  }
+  return null;
 }
 
 export function sanitizeSiteContent(key: SiteContentKey, value: unknown): UnknownRecord {

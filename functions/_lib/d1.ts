@@ -160,7 +160,8 @@ export async function fetchArticleSummariesFromD1(env: Env): Promise<Article[]> 
     .prepare(`SELECT
       id, slug, title, category, read_time, date, description,
       '' AS content, image, seo_title, seo_description, published_at, updated_at,
-      tags_json, summary, key_takeaways_json, faq_json, ${statusSelection}
+      tags_json, summary, ${statusSelection},
+      '[]' AS key_takeaways_json, '[]' AS faq_json
       ${hasCaseColumn ? ', case_data_json' : ''}
       ${hasFeaturedColumn ? ', featured_order' : ''}
       FROM articles

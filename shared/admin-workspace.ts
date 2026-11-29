@@ -139,6 +139,9 @@ export type WorkspaceTarget = {
   workId?: number;
   invoiceId?: number;
   leadId?: number;
+  due?: "overdue" | "today" | "none";
+  stage?: "new" | "contacted" | "discovery" | "proposal" | "won" | "lost" | "archived";
+  mediaFilter?: "heavy" | "unused";
   folder?: string;
   tab?: string;
   nonce?: number;

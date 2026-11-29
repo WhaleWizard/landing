@@ -302,7 +302,14 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
   const [listFresh, setListFresh] = useState(false);
   const [listStale, setListStale] = useState(false);
   const requestSequence = useRef(0);
+  const mountedRef = useRef(true);
   const detailRequests = useRef(new Map<string, PendingArticleDetailRequest>());
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const activeDetailSlug = publicPath?.match(/^\/(?:blog|cases)\/([^/]+)$/)?.[1];
 
   const runArticlesRequest = useCallback(async (
@@ -313,10 +320,11 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
     const sequence = ++requestSequence.current;
     // Догрузка поверх вложенных в страницу данных идёт молча: включённый
     // индикатор подменил бы уже показанный текст статьи скелетоном.
-    if (!silent) setLoading(true);
-    setError(null);
+    if (!silent) startTransition(() => setLoading(true));
+    startTransition(() => setError(null));
     try {
       const data = await loader();
+      if (!mountedRef.current || typeof window === 'undefined') return;
       // Быстрый переход или повторное обновление не должны позволять старому
       // медленному ответу перезаписать результат последнего действия.
       if (sequence === requestSequence.current) {
@@ -329,6 +337,7 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
         });
       }
     } catch (requestError) {
+      if (!mountedRef.current || typeof window === 'undefined') throw requestError;
       // Молчаливая догрузка не должна рушить уже показанную статью экраном
       // ошибки: на странице есть всё, что нужно читателю.
       if (sequence === requestSequence.current && !silent) {
@@ -338,7 +347,7 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
       }
       throw requestError;
     } finally {
-      if (sequence === requestSequence.current) {
+      if (mountedRef.current && typeof window !== 'undefined' && sequence === requestSequence.current) {
         startTransition(() => {
           setLoading(false);
         });
@@ -349,12 +358,16 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
   const loadArticles = useCallback(async () => {
     try {
       await runArticlesRequest(() => fetchArticles({ publicPath }), hasPublicList.current, true);
-      setListFresh(true);
-      setListStale(false);
+      if (!mountedRef.current || typeof window === 'undefined') return;
+      startTransition(() => {
+        setListFresh(true);
+        setListStale(false);
+      });
     } catch (loadError) {
+      if (!mountedRef.current || typeof window === 'undefined') throw loadError;
       // Молчаливая догрузка поверх снимка не показывает экран ошибки, но
       // разделы должны знать, что видят сохранённую копию (DA-143, DA-144).
-      setListStale(true);
+      startTransition(() => setListStale(true));
       throw loadError;
     }
   }, [publicPath, runArticlesRequest]);
@@ -382,7 +395,7 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
 
     const requestId = Symbol(normalizedSlug);
     const request = (async () => {
-      setError(null);
+      startTransition(() => setError(null));
       try {
         let article = await fetchArticle(normalizedSlug);
         if (article && articleVersion(article) < expectedVersion) {
@@ -393,15 +406,15 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
         if (article && articleVersion(article) < expectedVersion) {
           throw new Error('Получена устаревшая версия публикации. Повторите загрузку.');
         }
-        if (detailRequests.current.get(normalizedSlug)?.id === requestId) {
+        if (detailRequests.current.get(normalizedSlug)?.id === requestId && mountedRef.current && typeof window !== 'undefined') {
           startTransition(() => {
             setArticles((current) => mergeArticleDetailResult(current, normalizedSlug, article, expected));
           });
         }
         return article;
       } catch (requestError) {
-        if (detailRequests.current.get(normalizedSlug)?.id === requestId) {
-          setError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить публикацию');
+        if (detailRequests.current.get(normalizedSlug)?.id === requestId && mountedRef.current && typeof window !== 'undefined') {
+          startTransition(() => setError(requestError instanceof Error ? requestError.message : 'Не удалось загрузить публикацию'));
         }
         throw requestError;
       } finally {
@@ -504,7 +517,7 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
     // с отрисовкой первого экрана.
     let cancelled = false;
     const run = () => {
-      if (cancelled) return;
+      if (cancelled || !mountedRef.current || typeof window === 'undefined') return;
       void loadArticles().catch(() => undefined);
     };
 

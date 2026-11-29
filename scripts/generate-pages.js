@@ -400,28 +400,7 @@ function toInlineArticleSummary(article) {
 }
 
 function toInlineCaseSeed(article) {
-  const cd = article.caseData;
-  const compactCaseData = cd ? {
-    niche: cd.niche,
-    sources: cd.sources,
-    metrics: Array.isArray(cd.metrics) ? cd.metrics.slice(0, 3) : undefined,
-  } : undefined;
-
-  return {
-    id: article.id,
-    slug: article.slug,
-    title: article.title,
-    category: article.category,
-    date: article.date,
-    readTime: article.readTime,
-    image: article.image,
-    description: article.description,
-    summary: article.summary,
-    keyTakeaways: [],
-    faq: [],
-    caseData: compactCaseData,
-    content: '',
-  };
+  return { ...article };
 }
 
 function renderArticleSeed(value) {
@@ -551,7 +530,7 @@ const DEFERRED_BOOTSTRAP_ROUTES = new Set([
 ]);
 
 function renderModulePreloads(route, baseHtml) {
-  const NO_PRELOAD_ROUTES = new Set(['/', '/meta-ads', '/google-ads', '/marketing-glossary', '/calculator', '/roi-calculator', '/faq', '/cases']);
+  const NO_PRELOAD_ROUTES = new Set(['/marketing-glossary', '/roi-calculator']);
   if (NO_PRELOAD_ROUTES.has(route)) return '';
   const isSsr = SSR_PRELOAD_SHALLOW_ROUTES.has(route);
   const seenFiles = new Set();
@@ -580,7 +559,7 @@ function renderRouteStylesheets(route, baseHtml) {
 }
 
 function upsertTag(html, matcher, tag) {
-  if (matcher.test(html)) return html.replace(matcher, tag);
+  if (matcher.test(html)) return html.replace(matcher, () => tag);
   return insertBeforeHeadClose(html, tag);
 }
 
@@ -808,7 +787,7 @@ function buildWebsiteJsonLd() {
     inLanguage: 'ru',
     potentialAction: {
       '@type': 'SearchAction',
-      target: `${SITE_URL}/blog?search={search_term_string}`,
+      target: `${SITE_URL}/blog/?search={search_term_string}`,
       'query-input': 'required name=search_term_string',
     },
   };
@@ -1104,8 +1083,19 @@ const HERO_PRELOADS = {
       imageSrcSet: '/images/meta-phone-3d-shell-mobile.webp 462w, /images/meta-phone-3d-shell-medium.webp 616w, /images/meta-phone-3d-shell.webp 770w',
       imageSizes: '210px',
     },
-    { href: '/images/meta-hero-pedestal-rack.webp', media: '(min-width: 768px)' },
-    { href: '/images/meta-phone-3d-shell.webp', priority: true, media: '(min-width: 768px)' },
+    {
+      href: '/images/meta-hero-pedestal-rack.webp',
+      media: '(min-width: 768px)',
+      imageSrcSet: '/images/meta-hero-pedestal-rack-mobile.webp 768w, /images/meta-hero-pedestal-rack-medium.webp 1152w, /images/meta-hero-pedestal-rack.webp 1536w',
+      imageSizes: '768px',
+    },
+    {
+      href: '/images/meta-phone-3d-shell.webp',
+      priority: true,
+      media: '(min-width: 768px)',
+      imageSrcSet: '/images/meta-phone-3d-shell-mobile.webp 462w, /images/meta-phone-3d-shell-medium.webp 616w, /images/meta-phone-3d-shell.webp 770w',
+      imageSizes: '385px',
+    },
   ],
 };
 
@@ -1227,7 +1217,7 @@ function resolveHeroFontPreloads(hero = {}) {
     const resolvedWeight = font.fileWeight ?? nearestFontWeight(font, weight);
     const hasCyrillic = /[\u0400-\u052f]/u.test(text);
     const subsets = hasCyrillic ? ['cyrillic'] : [];
-    if (/[A-Za-z0-9]/u.test(text) || subsets.length === 0) subsets.push('latin');
+    if (/[A-Za-z0-9—–«»…]/u.test(text) || subsets.length === 0) subsets.push('latin');
     const folder = font.dir === 'hero' ? 'hero' : 'library';
     for (const subset of subsets) {
       const fileName = `${font.id}-${resolvedWeight}-normal-${subset}.woff2`;
@@ -1339,7 +1329,7 @@ function htmlTemplate({
   const imageUrl = toAbsoluteUrl(ogImage || '/og-image-v2.jpg');
   let html = baseHtml;
 
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(title)}</title>`);
   html = upsertNamedMeta(html, 'description', description);
   html = upsertNamedMeta(html, 'robots', noIndex ? 'noindex, nofollow, noarchive' : 'index, follow');
   html = upsertPropertyMeta(html, 'og:title', title);
@@ -1372,7 +1362,7 @@ function htmlTemplate({
   const preloadHtml = renderImagePreloads(imagePreloads);
   const fontPreloadHtml = renderFontPreloads(fontPreloads);
   const modulePreloadHtml = renderModulePreloads(assetRoute, baseHtml);
-  const titleScriptHtml = (titlePrefitScript && bodyHtml.includes('data-ww-title-fit'))
+  const titleScriptHtml = (titlePrefitScript && (bodyHtml.includes('data-ww-title-fit') || bodyHtml.includes('data-ww-title-head')))
     ? `<script>${titlePrefitScript}</script>`
     : '';
   const jsonLdHtml = !noIndex
@@ -1448,9 +1438,10 @@ function htmlTemplate({
   // ограничения не наступает, и страница оставалась без приложения и без
   // счётчиков, пока её не откроют.
   const bootstrapScript = isDeferred && mainScriptMatch ? `\n  <script type="module">(function(){var u='${mainScriptMatch[1]}',s=false;function l(n){import(n?u+'?ww-retry='+n:u).catch(function(){if(n<2){setTimeout(function(){l(n+1);},n?4000:1500);return;}try{if(!sessionStorage.getItem('ww-boot-reload')){sessionStorage.setItem('ww-boot-reload','1');location.reload();}}catch(e){}});}function go(){if(s)return;s=true;l(0);}document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('[data-ww-early-menu]');if(t&&!window.__wwMenuReady){window.__wwEarlyMenu=true;go();}},true);setTimeout(function(){window.requestIdleCallback?requestIdleCallback(go,{timeout:1500}):setTimeout(go,1);},${deferDelay});})();</script>` : '';
+  const prefitRunScript = titleScriptHtml ? '\n  <script>window.__wwPrefit&&window.__wwPrefit(true);</script>' : '';
   const rootHtml = hydratable
-    ? `<div id="root">${bodyHtml}</div>${afterRootHtml ? `\n${afterRootHtml}` : ''}${bootstrapScript}`
-    : `  <div id="root">\n${bodyHtml}\n  </div>${afterRootHtml ? `\n${afterRootHtml}` : ''}${bootstrapScript}`;
+    ? `<div id="root">${bodyHtml}</div>${prefitRunScript}${afterRootHtml ? `\n${afterRootHtml}` : ''}${bootstrapScript}`
+    : `  <div id="root">\n${bodyHtml}\n  </div>${prefitRunScript}${afterRootHtml ? `\n${afterRootHtml}` : ''}${bootstrapScript}`;
   if (/<div id="root"><\/div>/i.test(html)) {
     html = html.replace(/<div id="root"><\/div>/i, () => rootHtml.trim());
   } else {
@@ -2536,10 +2527,9 @@ function writeEarlyHints(staticPages, baseHtml) {
     // Только картинки без медиа-условий: заголовок не умеет выбирать по ширине
     // экрана, и телефон скачал бы десктопную пару.
     const rawImages = (HERO_PRELOADS[page.route] || []);
-    const images = (page.route === '/'
-      ? ['/images/cosmic/whale.webp']
-      : rawImages.filter((preload) => !preload.media && !preload.imageSrcSet).map((preload) => preload.href)
-    );
+    const images = rawImages
+      .filter((preload) => !preload.media)
+      .map((preload) => preload.href);
     const hints = [
       ...stylesheets.map((href) => `<${href}>; rel=preload; as=style; crossorigin`),
       ...images.map((href) => `<${href}>; rel=preload; as=image`),
@@ -2737,6 +2727,27 @@ function validateGeneratedOutput(staticPages = [], latestArticles = [], homeArti
  * страниц он обычно не станет. По соглашению рядом с оглавлением кладут полный
  * свод, и раньше этот адрес отвечал ошибкой, хотя в robots.txt на него ссылка.
  */
+function toIsoDateTashkent(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  if (raw.length <= 10 && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const direct = new Date(raw);
+  if (!Number.isNaN(direct.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(direct);
+    } catch {
+      return direct.toISOString().slice(0, 10);
+    }
+  }
+  const ddmmyyyy = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (ddmmyyyy) {
+    const [, dd, mm, yyyy] = ddmmyyyy;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+  return null;
+}
+
 function htmlToPlainText(html) {
   if (!html) return '';
   return html
@@ -2746,16 +2757,25 @@ function htmlToPlainText(html) {
     .replace(/<h3\b[^>]*>([\s\S]*?)<\/h3>/gi, '\n\n#### $1\n\n')
     .replace(/<h[4-6]\b[^>]*>([\s\S]*?)<\/h[4-6]>/gi, '\n\n##### $1\n\n')
     .replace(/\s*<li\b[^>]*>([\s\S]*?)<\/li>/gi, '\n- $1')
+    .replace(/<\/t[hd]>\s*<t[hd]\b[^>]*>/gi, ' | ')
+    .replace(/<\/tr>/gi, '\n')
     .replace(/<\/(p|blockquote|ul|ol|figure|table)>/gi, '\n\n')
     .replace(/<hr\b[^>]*\/?>/gi, '\n\n')
     .replace(/<br\b[^>]*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#39|mdash|ndash|laquo|raquo|hellip);/g, (entity) => ({
+      '&nbsp;': ' ',
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&#39;': "'",
+      '&mdash;': '—',
+      '&ndash;': '–',
+      '&laquo;': '«',
+      '&raquo;': '»',
+      '&hellip;': '…',
+    }[entity] || entity))
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .join('\n')
@@ -2773,7 +2793,7 @@ function writeLlmsFull(articles) {
     const kind = isCaseArticle(article) ? 'Case study' : 'Blog article';
     const title = article.seoTitle || article.title;
     const summary = article.seoDescription || article.description || '';
-    const dateStr = String(article.publishedAt || '').slice(0, 10);
+    const dateStr = toIsoDateTashkent(article.publishedAt) || toIsoDateTashkent(article.date) || '';
 
     const articleParts = [
       `## ${title}`,

@@ -372,7 +372,7 @@ export default function AdminToday({
             icon={<Users aria-hidden="true" />}
             title="Уникальные по дням, сумма за 7 дней"
             value={<CountUpValue value={totals.uniques7} />}
-            detail="Обезличенный отпечаток дня, без cookies — только посетители, давшие согласие на маркетинговые cookie. Один и тот же человек за разные дни считается заново."
+            detail="Обезличенный отпечаток дня, без cookies — только посетители, давшие согласие на cookie аналитики или маркетинга. Один и тот же человек за разные дни считается заново."
             delta={<DeltaBadge current={totals.uniques7} previous={totals.uniques7Prev} label="Уникальные" />}
             spark={series.map((point) => point.visitors)}
             sparkSlot={5}
@@ -401,8 +401,6 @@ export default function AdminToday({
             detail={data?.summary?.tasksOverdue === undefined ? 'Данные о задачах недоступны.' : data.summary.tasksOverdue > 0
               ? `${formatNumber(data?.summary?.tasksOverdue)} просрочено.`
               : 'Просроченных задач нет.'}
-            spark={series.map((point) => Math.max(0, (point.leads || 0) + (Number(point.visitors || 0) > 0 ? 1 : 0)))}
-            sparkSlot={3}
           />
         </div>
       )}
@@ -701,7 +699,7 @@ export default function AdminToday({
       </div>
 
       <p className="admin-meta">
-        Уникальные посетители считаются по обезличенному отпечатку дня (без cookies) и только среди тех, кто дал согласие на маркетинговые cookie; личные данные не сохраняются.
+        Уникальные посетители считаются по обезличенному отпечатку дня (без cookies) и только среди тех, кто дал согласие на cookie аналитики или маркетинга; личные данные не сохраняются.
       </p>
     </div>
   );

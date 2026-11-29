@@ -2,35 +2,45 @@ import { memo, useEffect, useRef } from 'react';
 import {
   SCROLL_ACTIVITY_END_EVENT,
   SCROLL_ACTIVITY_START_EVENT,
+  setScrollActivityActive,
 } from '../utils/motionPerformance';
 
 const SCROLL_IDLE_DELAY_MS = 160;
+const SCROLL_PAUSE_SELECTOR = '.ww-ambient-motion';
 
 type ScrollExperienceProps = {
   showTrail?: boolean;
   routeKey: string;
 };
 
+function toggleScrollPauseTargets(active: boolean) {
+  const nodes = document.querySelectorAll<HTMLElement>(SCROLL_PAUSE_SELECTOR);
+  nodes.forEach((node) => {
+    if (active) node.setAttribute('data-scroll-pause', 'true');
+    else node.removeAttribute('data-scroll-pause');
+  });
+}
+
 function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps) {
   const progressRef = useRef<HTMLSpanElement>(null);
+  const scrolledAtLeastOnceRef = useRef(false);
+
+  useEffect(() => {
+    scrolledAtLeastOnceRef.current = typeof window !== 'undefined' && window.scrollY > 0;
+    if (!scrolledAtLeastOnceRef.current) {
+      progressRef.current?.style.setProperty('--ww-scroll-progress', '0');
+    }
+  }, [routeKey]);
 
   useEffect(() => {
     const root = document.documentElement;
+    const supportsCssScrollTimeline = typeof CSS !== 'undefined'
+      && typeof CSS.supports === 'function'
+      && CSS.supports('animation-timeline', 'scroll()');
     let frame = 0;
     let idleTimer = 0;
     let scrolling = false;
-
-    // Пока страницу ни разу не прокручивали, прогресс равен нулю по самой
-    // формуле: `scrollY / maxScroll` при нулевом `scrollY` — ноль при любой
-    // высоте документа. Значит и высоту читать незачем.
-    //
-    // На загрузке это решает главную проблему: наблюдатель размеров висит на
-    // всём документе, а документ растёт от каждой доехавшей картинки, шрифта
-    // и подгруженной секции. Каждое такое срабатывание читало
-    // `root.scrollHeight` и заставляло браузер пересчитать раскладку всей
-    // страницы заново. На телефоне это стоило около 0,8 секунды процессорного
-    // времени на первой загрузке главной.
-    let scrolledAtLeastOnce = false;
+    let cachedMaxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
     let lastWritten = '';
 
     const writeProgress = (progress: number) => {
@@ -42,19 +52,24 @@ function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps)
 
     const updateProgress = () => {
       frame = 0;
-      if (!scrolledAtLeastOnce) {
+      if (supportsCssScrollTimeline) return;
+      if (!scrolledAtLeastOnceRef.current) {
         writeProgress(0);
         return;
       }
-      const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
-      const progress = maxScroll > 0
-        ? Math.min(1, Math.max(0, window.scrollY / maxScroll))
+      const progress = cachedMaxScroll > 0
+        ? Math.min(1, Math.max(0, window.scrollY / cachedMaxScroll))
         : 0;
       writeProgress(progress);
     };
 
-    const scheduleProgressUpdate = () => {
+    const refreshMaxScroll = () => {
+      cachedMaxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
       if (!frame) frame = window.requestAnimationFrame(updateProgress);
+    };
+
+    const scheduleProgressUpdate = () => {
+      if (!supportsCssScrollTimeline && !frame) frame = window.requestAnimationFrame(updateProgress);
     };
 
     const finishScroll = () => {
@@ -62,16 +77,18 @@ function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps)
       idleTimer = 0;
       if (!scrolling) return;
       scrolling = false;
-      delete root.dataset.wwScrolling;
+      setScrollActivityActive(false);
+      toggleScrollPauseTargets(false);
       document.dispatchEvent(new Event(SCROLL_ACTIVITY_END_EVENT));
       scheduleProgressUpdate();
     };
 
     const handleScroll = () => {
-      scrolledAtLeastOnce = true;
+      scrolledAtLeastOnceRef.current = true;
       if (!scrolling) {
         scrolling = true;
-        root.dataset.wwScrolling = 'true';
+        setScrollActivityActive(true);
+        toggleScrollPauseTargets(true);
         document.dispatchEvent(new Event(SCROLL_ACTIVITY_START_EVENT));
       }
       scheduleProgressUpdate();
@@ -79,17 +96,16 @@ function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps)
       idleTimer = window.setTimeout(finishScroll, SCROLL_IDLE_DELAY_MS);
     };
 
-    // Перезагрузка страницы восстанавливает прокрутку до того, как эффект
-    // успеет подписаться на события: события прокрутки в этом случае не будет,
-    // и без разовой проверки полоса осталась бы пустой.
-    scrolledAtLeastOnce = window.scrollY > 0;
+    scrolledAtLeastOnceRef.current = window.scrollY > 0;
     updateProgress();
     window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', scheduleProgressUpdate, { passive: true });
+    if (!supportsCssScrollTimeline) {
+      window.addEventListener('resize', refreshMaxScroll, { passive: true });
+    }
 
-    const resizeObserver = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(scheduleProgressUpdate);
+    const resizeObserver = !supportsCssScrollTimeline && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(refreshMaxScroll)
+      : null;
     resizeObserver?.observe(root);
 
     return () => {
@@ -97,9 +113,10 @@ function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps)
       if (idleTimer) window.clearTimeout(idleTimer);
       resizeObserver?.disconnect();
       window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', scheduleProgressUpdate);
+      window.removeEventListener('resize', refreshMaxScroll);
       if (scrolling) {
-        delete root.dataset.wwScrolling;
+        setScrollActivityActive(false);
+        toggleScrollPauseTargets(false);
         document.dispatchEvent(new Event(SCROLL_ACTIVITY_END_EVENT));
       }
     };

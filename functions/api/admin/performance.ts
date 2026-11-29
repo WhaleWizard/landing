@@ -3,6 +3,7 @@ import { CACHE_CONTROL } from '../../_lib/cache';
 import { json } from '../../_lib/http';
 import { localTodayIso } from '../../_lib/local-day';
 import { enforceRateLimit } from '../../_lib/rate-limit';
+import { redactSensitiveText } from '../../_lib/redact';
 import type { Env } from '../../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -258,9 +259,11 @@ function compactPsiResponse(payload: PsiResponse, requestedUrl: string, strategy
   };
 }
 
-async function fetchWithTimeout(url: string): Promise<Response> {
+const MAX_AUDIT_BUDGET_MS = 85_000;
+
+async function fetchWithTimeout(url: string, timeoutMs = PSI_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), PSI_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), Math.max(1_000, Math.min(PSI_TIMEOUT_MS, timeoutMs)));
   try {
     return await fetch(url, {
       headers: { 'User-Agent': 'whale-wizard-admin-performance/1.0' },
@@ -276,6 +279,7 @@ async function listSitemapPages(request: Request, env: Env): Promise<Response> {
   const sitemapUrl = new URL('/sitemap.xml', origin);
   const response = await fetch(sitemapUrl.toString(), {
     headers: { 'User-Agent': 'whale-wizard-admin-performance/1.0' },
+    signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) {
     return json(
@@ -462,6 +466,7 @@ async function runAudit(
   apiUrl.searchParams.set('locale', 'ru_RU');
   apiUrl.searchParams.set('key', apiKey);
 
+  const auditStartedAt = Date.now();
   try {
     let response = await fetchWithTimeout(apiUrl.toString());
     let payload = await response.json().catch(() => ({})) as PsiResponse;
@@ -470,9 +475,11 @@ async function runAudit(
     // отчёт приходит с кодом 200, но с runtimeError вместо результата. Одна
     // повторная попытка снимает такой разовый сбой, из-за которого раздел
     // показывал ошибку на странице, которая на самом деле проверяется.
-    if (response.ok && payload.lighthouseResult?.runtimeError?.message) {
+    const remainingBudgetMs = MAX_AUDIT_BUDGET_MS - (Date.now() - auditStartedAt);
+    if (response.ok && payload.lighthouseResult?.runtimeError?.message && remainingBudgetMs > 15_000) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      const retryResponse = await fetchWithTimeout(apiUrl.toString());
+      const retryTimeoutMs = MAX_AUDIT_BUDGET_MS - (Date.now() - auditStartedAt);
+      const retryResponse = await fetchWithTimeout(apiUrl.toString(), retryTimeoutMs);
       const retryPayload = await retryResponse.json().catch(() => ({})) as PsiResponse;
       // From this point the retry is the actual PSI response. Keeping the first
       // 200/runtimeError here would hide a quota, key configuration or other
@@ -504,7 +511,7 @@ async function runAudit(
           error: 'Ключ PageSpeed API недействителен, API не включён или ограничения ключа блокируют запрос. Проверьте PageSpeed Insights API и PAGESPEED_API_KEY в Google Cloud.',
         }, { status: 503, headers: noStore });
       }
-      const message = payload.error?.message || `PageSpeed API ответил HTTP ${response.status}`;
+      const message = redactSensitiveText(payload.error?.message || `PageSpeed API ответил HTTP ${response.status}`, { maxLength: 320, stripUrlQuery: true });
       return json({
         success: false,
         error: message,

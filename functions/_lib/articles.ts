@@ -133,10 +133,20 @@ function bytesToHex(value: ArrayBuffer): string {
   return Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function getD1SnapshotKey(env: Env): Promise<string | null> {
-  const capabilitySecret = String(env.ADMIN_PASSWORD || '').trim();
-  if (!env.BUCKET || !capabilitySecret) return null;
+function listUniqueSnapshotSecrets(values: Array<string | undefined>): string[] {
+  const result: string[] = [];
+  for (const raw of values) {
+    const trimmed = String(raw || '').trim();
+    if (trimmed && !result.includes(trimmed)) result.push(trimmed);
+  }
+  return result;
+}
 
+function getPrimaryD1SnapshotSecret(env: Env): string {
+  return String(env.D1_SNAPSHOT_KEY_SECRET || env.ADMIN_PASSWORD || '').trim();
+}
+
+async function deriveD1SnapshotKey(capabilitySecret: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(`${D1_SNAPSHOT_KEY_CONTEXT}${capabilitySecret}`),
@@ -144,12 +154,28 @@ async function getD1SnapshotKey(env: Env): Promise<string | null> {
   return `${D1_SNAPSHOT_PREFIX}/${bytesToHex(digest)}.json`;
 }
 
+async function getD1SnapshotKey(env: Env): Promise<string | null> {
+  const capabilitySecret = getPrimaryD1SnapshotSecret(env);
+  if (!env.BUCKET || !capabilitySecret) return null;
+  return deriveD1SnapshotKey(capabilitySecret);
+}
+
 async function readD1Snapshot(env: Env): Promise<Article[] | null> {
   try {
-    const key = await getD1SnapshotKey(env);
-    if (!key) return null;
+    if (!env.BUCKET) return null;
+    const secrets = listUniqueSnapshotSecrets([
+      env.D1_SNAPSHOT_KEY_SECRET,
+      env.D1_SNAPSHOT_KEY_SECRET_PREVIOUS,
+      env.ADMIN_PASSWORD,
+    ]);
+    if (secrets.length === 0) return null;
 
-    const object = await env.BUCKET.get(key);
+    let object: R2ObjectBody | null = null;
+    for (const secret of secrets) {
+      const candidateKey = await deriveD1SnapshotKey(secret);
+      object = await env.BUCKET.get(candidateKey);
+      if (object) break;
+    }
     if (!object) return null;
 
     const raw = new TextDecoder().decode(await object.arrayBuffer());
@@ -208,7 +234,7 @@ export function scheduleD1ArticlesSnapshot(
   articles: Article[],
   waitUntil?: ArticlesWaitUntil,
 ): void {
-  if (!waitUntil || !env.BUCKET || !String(env.ADMIN_PASSWORD || '').trim()) return;
+  if (!waitUntil || !env.BUCKET || !getPrimaryD1SnapshotSecret(env)) return;
 
   // Статьи только что прочитаны вызывающим: это и есть момент чтения базы.
   const readAtMs = Date.now();
@@ -234,7 +260,7 @@ export function scheduleD1ArticlesSnapshot(
  * читается заново, но в фоне через waitUntil, а не на пути ответа админке.
  */
 export async function persistD1ArticlesSnapshot(env: Env): Promise<void> {
-  if (!env.BUCKET || !String(env.ADMIN_PASSWORD || '').trim()) return;
+  if (!env.BUCKET || !getPrimaryD1SnapshotSecret(env)) return;
   try {
     // Время берётся до чтения: снимок не новее того, что было в базе тогда.
     const readAtMs = Date.now();
@@ -411,13 +437,15 @@ export async function fetchArticleSummariesWithFallback(
     }
 
     const snapshotArticles = await readD1Snapshot(env);
-    if (snapshotArticles !== null) return snapshotArticles;
+    if (snapshotArticles !== null) {
+      return snapshotArticles.map((article) => ({ ...article, content: '', keyTakeaways: [], faq: [] }));
+    }
 
     if (isEnabledFlag(env.ALLOW_EMERGENCY_ARTICLE_SEED)) {
       const seedArticles = await fetchSeedArticles(getSiteUrl(env, request));
       if (seedArticles !== null) {
         console.warn('[articles] Using the explicitly enabled emergency article seed.');
-        return seedArticles;
+        return seedArticles.map((article) => ({ ...article, content: '', keyTakeaways: [], faq: [] }));
       }
     }
 

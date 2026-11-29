@@ -66,7 +66,6 @@ export interface CampaignRecord {
 interface CampaignStatsResponse {
   success: boolean;
   error?: string;
-  configured: boolean;
   migrationRequired?: string | null;
   days: number;
   campaigns: CampaignAggregate[];
@@ -77,6 +76,8 @@ interface CampaignStatsResponse {
     ctr: number | null;
     spend: number | null;
     currency: string | null;
+    spendIncomplete?: boolean;
+    spendMixedCurrency?: boolean;
     cpc: number | null;
     leads: number;
     cpl: number | null;
@@ -86,6 +87,8 @@ interface CampaignStatsResponse {
     cac: number | null;
     revenue: number | null;
     revenueCurrency: string | null;
+    revenueIncomplete?: boolean;
+    revenueMixedCurrency?: boolean;
     romi: number | null;
   };
 }
@@ -399,7 +402,13 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <Wallet className="w-3 h-3 text-[var(--adm-warning)]" /> Расходы
               </span>
               <div className="text-lg font-bold text-[var(--adm-warning)]">
-                {formatMoney(summary.spend, currency)}
+                {summary.spend !== null
+                  ? formatMoney(summary.spend, currency)
+                  : summary.spendMixedCurrency
+                    ? 'Смешаны валюты'
+                    : summary.spendIncomplete
+                      ? 'Неполный расход'
+                      : '—'}
               </div>
               <span className="text-[11px] text-zinc-400">
                 CPC: {formatMoney(summary.cpc, currency)}
@@ -447,10 +456,22 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <TrendingUp className="w-3 h-3 text-[var(--adm-success)]" /> Выручка
               </span>
               <div className="text-lg font-bold text-[var(--adm-success)]">
-                {formatMoney(summary.revenue, summary.revenueCurrency)}
+                {summary.revenue !== null
+                  ? formatMoney(summary.revenue, summary.revenueCurrency)
+                  : summary.revenueMixedCurrency
+                    ? 'Смешаны валюты'
+                    : summary.revenueIncomplete
+                      ? 'Суммы не у всех сделок'
+                      : '—'}
               </div>
               <span className={`text-[11px] font-bold ${summary.romi !== null && summary.romi >= 0 ? 'text-emerald-400' : 'text-zinc-400'}`}>
-                ROMI: {formatPercent(summary.romi)}
+                ROMI: {summary.romi !== null
+                  ? formatPercent(summary.romi)
+                  : summary.spendMixedCurrency || summary.revenueMixedCurrency || (currency && summary.revenueCurrency && currency !== summary.revenueCurrency)
+                    ? 'разные валюты'
+                    : summary.revenueIncomplete || summary.spendIncomplete
+                      ? 'неполные данные'
+                      : '—'}
               </span>
             </div>
           </div>
@@ -543,6 +564,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                         </span>
                         <button
                           type="button"
+                          aria-label={`Скопировать кампанию ${c.utm_campaign}`}
                           className="p-1 text-zinc-400 hover:text-zinc-200 md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                           onClick={async () => {
                             try {

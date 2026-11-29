@@ -781,9 +781,11 @@ test('F-PHASE4-ALL: палитра расширена, справка по ?, ч
   assert.match(mediaSource, /media-heavy-toggle/, 'фильтр тяжелее 500 КБ');
   assert.match(mediaSource, /media-grid--\$\{gridSize\}/, 'динамический класс размера сетки');
 
-  // 4. Пункт 18: Спарклайны в AdminToday
+  // 4. Пункт 18: Спарклайны в AdminToday (честные для трафика/заявок; у задач без синтетики — G-30)
   const todaySource = await source('src/app/components/admin/AdminToday.tsx');
-  assert.match(todaySource, /sparkSlot=\{3\}/, 'четвертая плитка несет спарклайн');
+  assert.match(todaySource, /sparkSlot=\{1\}/, 'плитка заявок несет спарклайн');
+  assert.match(todaySource, /sparkSlot=\{2\}/, 'плитка просмотров несет спарклайн');
+  assert.doesNotMatch(todaySource, /sparkSlot=\{3\}/, 'у плитки задач нет синтетического графика (G-30)');
 
   // 5. Пункт 20: Контурные скелетоны
   const feedbackSource = await source('src/app/components/admin/AdminFeedback.tsx');
@@ -1032,4 +1034,18 @@ test('CL-06, CL-07, CL-09: чек-лист запуска — честно о х
   const builder = await source('src/app/components/admin/AdminUtmBuilder.tsx');
   const metaPresetContent = builder.match(/id: 'meta',[\s\S]*?content: '([^']+)'/)[1];
   assert.ok(launchpad.includes(`utm_content=${metaPresetContent}`), 'шаблон UTM в чек-листе совпадает с пресетом конструктора');
+});
+
+test('G-05, G-35, G-38, G-74: leave guard for editor, palette preset filters, pagination and readonly slug', async () => {
+  const adminSrc = await source('src/app/pages/Admin.tsx');
+  assert.match(adminSrc, /registerLeaveGuard\(confirmLeaveEditor\)/, 'страж ухода из редактора статей зарегистрирован');
+  assert.match(adminSrc, /due:\s*'overdue'/, 'палитра передаёт фильтр overdue');
+  assert.match(adminSrc, /due:\s*'none'/, 'палитра передаёт фильтр none');
+  assert.match(adminSrc, /stage:\s*'won'/, 'палитра передаёт этап won');
+  assert.match(adminSrc, /mediaFilter:\s*'heavy'/, 'палитра передаёт фильтр heavy');
+  assert.match(adminSrc, /mediaFilter:\s*'unused'/, 'палитра передаёт фильтр unused');
+  assert.match(adminSrc, /const ARTICLE_PAGE_SIZE = 40/, 'пагинация статей в админке');
+  assert.match(adminSrc, /visibleArticles\.map/, 'список рендерит пагинированный срез');
+  assert.match(adminSrc, /Date\.parse\((?:a|article)\.publishedAt \|\| (?:a|article)\.updatedAt \|\| ''\) \|\| 0/, 'безопасная сортировка без NaN');
+  assert.match(adminSrc, /readOnly=\{Boolean\(editingArticle\.id\)\}/, 'slug фиксируется после создания публикации');
 });

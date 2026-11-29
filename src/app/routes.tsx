@@ -1,7 +1,7 @@
 import { setAppRouter } from './routerInstance';
 import { createBrowserRouter, Outlet, ScrollRestoration, useLocation, useNavigationType, useRouteError, type RouteObject } from 'react-router';
 import { useIdleReady } from './hooks/useIdleReady';
-import { createElement, lazy, Suspense, useEffect, useInsertionEffect, useRef, type ComponentType } from 'react';
+import { createElement, lazy, Suspense, useEffect, useInsertionEffect, useRef, useState, type ComponentType } from 'react';
 import RouteSkeleton from './components/RouteSkeleton';
 import ScrollExperience from './components/ScrollExperience';
 import RouteIntentPreloader from './components/RouteIntentPreloader';
@@ -37,8 +37,36 @@ import {
   loadThankYou,
   type MemoizedLoader,
 } from './utils/routePreload';
-const CookieConsentManager = lazy(() => import('./components/cookie/CookieConsentManager'));
 const PageLockHandoff = lazy(() => import('./components/PageLockHandoff'));
+
+function DeferredCookieConsent() {
+  const ready = useIdleReady(1500);
+  const [Banner, setBanner] = useState<ComponentType | null>(null);
+
+  useEffect(() => {
+    if (!ready || Banner) return undefined;
+    let active = true;
+    const loadBanner = () => {
+      import('./components/cookie/CookieConsentManager')
+        .then((mod) => {
+          if (active && mod?.default) setBanner(() => mod.default);
+        })
+        .catch(() => {
+          // Transient offline hiccup must never bubble out of Suspense and
+          // crash the mounted Hero; retry automatically once connectivity returns.
+        });
+    };
+    loadBanner();
+    const onOnline = () => loadBanner();
+    window.addEventListener('online', onOnline);
+    return () => {
+      active = false;
+      window.removeEventListener('online', onOnline);
+    };
+  }, [Banner, ready]);
+
+  return Banner ? createElement(Banner) : null;
+}
 
 const Home = preloadable(loadHome);
 const ThankYou = preloadable(loadThankYou);
@@ -118,7 +146,7 @@ const MetaAppsPage = lazyServiceLanding('meta-apps', [
 
 function RouteErrorBoundary() {
   const error = useRouteError() as Error | undefined;
-  const chunkFailed = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS for/i.test(String(error?.message || ''));
+  const chunkFailed = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS for|Load failed/i.test(String(error?.message || ''));
 
   useEffect(() => {
     if (!chunkFailed) return;
@@ -135,14 +163,28 @@ function RouteErrorBoundary() {
       if (isRecentChunkRecovery(window.sessionStorage.getItem(onceKey))) return;
     } catch { /* storage is optional */ }
 
+    let cleanupOnline: (() => void) | undefined;
     const timer = window.setTimeout(() => {
       if (window.location.href !== failedHref || isLeavingDocument(failedHref)) return;
-      const stamp = String(Date.now());
-      try { window.sessionStorage.setItem(onceKey, stamp); } catch { /* the URL still carries the marker */ }
-      url.searchParams.set(CHUNK_RECOVERY_QUERY, stamp);
-      window.location.replace(url.toString());
+      const reloadToFreshBundle = () => {
+        if (window.location.href !== failedHref || isLeavingDocument(failedHref)) return;
+        const stamp = String(Date.now());
+        try { window.sessionStorage.setItem(onceKey, stamp); } catch { /* the URL still carries the marker */ }
+        url.searchParams.set(CHUNK_RECOVERY_QUERY, stamp);
+        window.location.replace(url.toString());
+      };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        window.addEventListener('online', reloadToFreshBundle, { once: true });
+        cleanupOnline = () => window.removeEventListener('online', reloadToFreshBundle);
+        return;
+      }
+      reloadToFreshBundle();
     }, 400);
-    const cancel = () => window.clearTimeout(timer);
+    const cancel = () => {
+      window.clearTimeout(timer);
+      cleanupOnline?.();
+      cleanupOnline = undefined;
+    };
     window.addEventListener('pagehide', cancel, { once: true });
     return () => {
       cancel();
@@ -429,9 +471,8 @@ function RouteFocusManager() {
 function RootLayout() {
   const location = useLocation();
   useRememberPublicRoute();
-  const consentReady = useIdleReady(1500);
   const isAdmin = /^\/admin(?:\/|$)/.test(location.pathname);
-  const isContentPreview = location.pathname === '/admin/content-preview';
+  const isContentPreview = /^\/admin\/content-preview\/?$/.test(location.pathname);
   // Закрытая страница не должна ни отрисоваться, ни подгрузить свой код.
   // Проверка стоит выше React.lazy именно поэтому: до неё дело не доходит.
   const isLocked = !isAdmin && isPathLocked(location.pathname);
@@ -440,9 +481,7 @@ function RootLayout() {
     || /^\/(?:blog|cases|admin)(?:\/|$)/.test(location.pathname)
   );
   const articlePath = location.pathname.replace(/\/+$/, '') || '/';
-  const articleInitialLoad = isAdmin
-    ? 'manual'
-    : (articlePath === '/' || articlePath === '/cases' || articlePath === '/blog') ? 'deferred' : 'immediate';
+  const articleInitialLoad = isAdmin ? 'manual' : 'deferred';
   const routeContent = isLocked
     ? <LazyWrapper><PageLockHandoff path={location.pathname} /></LazyWrapper>
     : <Outlet />;
@@ -477,11 +516,7 @@ function RootLayout() {
           {routeContent}
         </ArticlesProvider>
       ) : routeContent}
-      {!isAdmin && consentReady ? (
-        <Suspense fallback={null}>
-          <CookieConsentManager />
-        </Suspense>
-      ) : null}
+      {!isAdmin ? <DeferredCookieConsent /> : null}
     </>
   );
 }

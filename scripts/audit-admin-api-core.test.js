@@ -901,23 +901,43 @@ class FakeBucket {
 
 const R2_HOST = 'https://pub-test0000.r2.dev';
 
-function uploadForm(name, type, { width, height, variants = [] } = {}) {
+function sampleUploadBytes(type, size = 64) {
+  const buf = new Uint8Array(Math.max(size, 16)).fill(7);
+  if (type === 'image/webp') {
+    buf.set([0x52, 0x49, 0x46, 0x46]);
+    buf.set([0x57, 0x45, 0x42, 0x50], 8);
+  } else if (type === 'image/png') {
+    buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  } else if (type === 'image/jpeg') {
+    buf.set([0xff, 0xd8, 0xff, 0xe0]);
+  } else if (type === 'image/gif') {
+    buf.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+  } else if (type === 'application/pdf') {
+    buf.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
+  } else if (type === 'application/zip' || String(type).includes('openxmlformats-officedocument')) {
+    buf.set([0x50, 0x4b, 0x03, 0x04]);
+  }
+  return buf;
+}
+
+function uploadForm(name, type, { width, height, variants = [], bytes, variantBytes } = {}) {
   const form = new FormData();
-  form.append('file', new File([new Uint8Array(64).fill(7)], name, { type }));
+  form.append('file', new File([bytes || sampleUploadBytes(type, 64)], name, { type }));
   if (width !== undefined) form.append('width', String(width));
   if (height !== undefined) form.append('height', String(height));
   for (const variantWidth of variants) {
-    form.append(`variant-${variantWidth}`, new File([new Uint8Array(16).fill(1)], `${variantWidth}.webp`, { type: 'image/webp' }), `${variantWidth}.webp`);
+    const vBytes = variantBytes || sampleUploadBytes('image/webp', 16);
+    form.append(`variant-${variantWidth}`, new File([vBytes], `${variantWidth}.webp`, { type: 'image/webp' }), `${variantWidth}.webp`);
   }
   return form;
 }
 
-async function callUpload(bucket, form) {
+async function callUpload(bucket, form, extraHeaders = {}) {
   const upload = await loadModule('functions/api/admin/upload.ts');
   const response = await upload.onRequestPost({
     request: new Request('https://example.test/api/admin/upload', {
       method: 'POST',
-      headers: { 'X-Admin-Password': ADMIN_PASSWORD, 'CF-Connecting-IP': '203.0.113.11' },
+      headers: { 'X-Admin-Password': ADMIN_PASSWORD, 'CF-Connecting-IP': '203.0.113.11', ...extraHeaders },
       body: form,
     }),
     env: { ADMIN_PASSWORD, BUCKET: bucket, R2_PUBLIC_HOST: R2_HOST, DB: new D1Database(freshDatabase()), USE_D1_ARTICLES: 'true' },
@@ -962,6 +982,48 @@ test('F-092: файл с русским именем загружается, р�
   assert.match(mismatch.payload.error, /не совпадает/);
   assert.equal((await callUpload(bucket, uploadForm('безрасширения', 'application/pdf'))).status, 400);
   assert.equal((await callUpload(bucket, uploadForm('Договор.pdf.html', 'text/html'))).status, 400);
+
+  // G-27: подмена magic bytes (SVG/HTML под видом PNG/PDF или битая WebP-копия) отклоняется до записи в R2.
+  const spoofedPng = await callUpload(
+    bucket,
+    uploadForm('evil.png', 'image/png', { bytes: new TextEncoder().encode('<svg onload="alert(1)"></svg>') }),
+  );
+  assert.equal(spoofedPng.status, 400);
+  assert.match(spoofedPng.payload.error, /Содержимое файла не соответствует/);
+
+  const spoofedPdf = await callUpload(
+    bucket,
+    uploadForm('evil.pdf', 'application/pdf', { bytes: new TextEncoder().encode('<!doctype html><script>alert(1)</script>') }),
+  );
+  assert.equal(spoofedPdf.status, 400);
+  assert.match(spoofedPdf.payload.error, /Содержимое файла не соответствует/);
+
+  const spoofedVariant = await callUpload(
+    bucket,
+    uploadForm('bad-var.webp', 'image/webp', {
+      width: 1024,
+      height: 768,
+      variants: variants.variantWidths(1024),
+      variantBytes: new TextEncoder().encode('not-a-webp-file-at-all'),
+    }),
+  );
+  assert.equal(spoofedVariant.status, 400);
+  assert.match(spoofedVariant.payload.error, /Копия \d+px/);
+
+  // Лимит Content-Length до парсинга допускает оригинал + копии до 30 МБ, но режет > 30 МБ с HTTP 413.
+  const upload = await loadModule('functions/api/admin/upload.ts');
+  const hugeRes = await upload.onRequestPost({
+    request: {
+      headers: new Headers({
+        'X-Admin-Password': ADMIN_PASSWORD,
+        'CF-Connecting-IP': '203.0.113.11',
+        'Content-Type': 'multipart/form-data; boundary=x',
+        'Content-Length': String(30 * 1024 * 1024 + 1),
+      }),
+    },
+    env: { ADMIN_PASSWORD, BUCKET: bucket, R2_PUBLIC_HOST: R2_HOST, DB: new D1Database(freshDatabase()), USE_D1_ARTICLES: 'true' },
+  });
+  assert.equal(hugeRes.status, 413);
 });
 
 test('F-111: медиатека переносит пачку файлов одним запросом, одиночный перенос работает как раньше', async (t) => {
@@ -1876,4 +1938,38 @@ test('CL-24: «?sort=constructor» в CRM — 400, «?sql=__proto__» в миг�
   }
   const real = await migrations.onRequestGet({ request: new Request('https://www.example.test/api/admin/migrations?sql=0013_site_sections.sql', { headers }), env });
   if (real.status === 200) assert.match((await real.json()).sql, /CREATE/i);
+});
+
+test('G-28: смена ADMIN_PASSWORD и ротация ADMIN_2FA_ENCRYPTION_KEY не ломают 2FA и лениво перешифровывают ключ', async () => {
+  const twoFa = await loadModule('functions/_lib/admin-2fa.ts');
+  const sqlite = freshDatabase();
+  const db = new D1Database(sqlite);
+  const oldPassword = 'old-admin-password-1';
+  const legacyCipher = await twoFa.encryptTotpSecret({ DB: db, ADMIN_PASSWORD: oldPassword }, 'JBSWY3DPEHPK3PXP');
+  sqlite.prepare(
+    `INSERT INTO admin_2fa (id, totp_secret, enabled_at, backup_codes, last_step, updated_at)
+     VALUES (1, ?, strftime('%s','now'), '[]', 0, strftime('%s','now'))`,
+  ).run(legacyCipher);
+
+  const rotatedEnv = {
+    DB: db,
+    ADMIN_PASSWORD: 'new-admin-password-2',
+    ADMIN_2FA_ENCRYPTION_KEY: 'dedicated-2fa-key-v2',
+    ADMIN_2FA_ENCRYPTION_KEY_PREVIOUS: oldPassword,
+  };
+  const state = await twoFa.readAdmin2faState(rotatedEnv);
+  assert.equal(state.configured, true);
+  assert.equal(state.enabled, true);
+  assert.equal(state.secret, 'JBSWY3DPEHPK3PXP');
+
+  const storedAfter = sqlite.prepare('SELECT totp_secret FROM admin_2fa WHERE id = 1').get().totp_secret;
+  assert.notEqual(storedAfter, legacyCipher, 'секрет перешифрован под новый основной ключ');
+
+  // После перешифровки удаление _PREVIOUS не ломает чтение.
+  const withoutPrevious = await twoFa.readAdmin2faState({
+    DB: db,
+    ADMIN_PASSWORD: 'new-admin-password-2',
+    ADMIN_2FA_ENCRYPTION_KEY: 'dedicated-2fa-key-v2',
+  });
+  assert.equal(withoutPrevious.secret, 'JBSWY3DPEHPK3PXP');
 });

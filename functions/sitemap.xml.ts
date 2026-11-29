@@ -1,5 +1,5 @@
 import { articleCollectionCacheControl, CACHE_CONTROL, matchCache, putCache } from './_lib/cache';
-import { fetchArticlesWithFallback, filterVisibleArticles } from './_lib/articles';
+import { fetchArticleSummariesWithFallback, filterVisibleArticles } from './_lib/articles';
 import { getArticlePath, renderSitemapXml } from './_lib/seo';
 import { findPageLock, readPageLockSnapshot } from './_lib/page-locks';
 import { xml } from './_lib/http';
@@ -23,7 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
 
   try {
     const siteUrl = getSiteUrl(env, request);
-    const allArticles = await fetchArticlesWithFallback(env, request, waitUntil);
+    const allArticles = await fetchArticleSummariesWithFallback(env, request);
     // Закрытая страница отдаёт 503 и не должна попадать в карту сайта.
     const { locks } = await readPageLockSnapshot(env, waitUntil);
     const now = new Date();

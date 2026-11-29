@@ -1,11 +1,8 @@
-import { lazy, Suspense } from 'react';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import RoiCalculatorPopup from '../components/RoiCalculatorPopup';
 import SEO from '../components/SEO';
-
-const Footer = lazy(() => import('../components/Footer'));
 
 export default function RoiPage() {
   return (
@@ -29,11 +26,7 @@ export default function RoiPage() {
         {/* Подвал — вне серверной разметки: страница приходит готовой из HTML и
             гидратируется, а ленивый модуль внутри renderToString отдавал бы
             границу «дорисовать с клиента» и ошибку гидратации. */}
-        <ClientOnly>
-          <Suspense fallback={null}>
-            <Footer />
-          </Suspense>
-        </ClientOnly>
+        <DeferredFooter />
       </main>
     </>
   );

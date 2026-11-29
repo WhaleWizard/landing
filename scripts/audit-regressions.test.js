@@ -585,8 +585,6 @@ test('FX-13: заголовки разделов на телефоне — од�
   for (const file of ['src/app/pages/BlogPage.tsx', 'src/app/pages/CasesPage.tsx', 'src/app/pages/AboutPage.tsx', 'src/app/pages/ServiceLandingPage.tsx']) {
     assert.match(readFileSync(file, 'utf8'), /<AccentTitle prefix=/, `${file}: обычные заголовки разделов тоже подгоняются`);
   }
-  {
-  }
 });
 
 // ─── FX-10: пульсирующий элемент не несёт размытие сам ──────────────────────

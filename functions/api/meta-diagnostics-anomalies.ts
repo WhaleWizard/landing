@@ -1,6 +1,7 @@
 import { CACHE_CONTROL } from '../_lib/cache';
 import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
+import { enforceRateLimit } from '../_lib/rate-limit';
 import type { Env } from '../_lib/types';
 
 function getProvidedSecret(request: Request): string | undefined {
@@ -13,6 +14,9 @@ function pct(value: number, total: number): number {
 }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+
   const providedSecret = getProvidedSecret(request);
 
   if (!verifyDebugSecret(providedSecret, env)) {
@@ -45,34 +49,43 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     GROUP BY event_name
   `;
 
-  const rows = await env.DB.prepare(query)
-    .bind(sinceRecent, sinceRecent, sinceRecent, sinceRecent, sinceBaseline, sinceBaseline, sinceBaseline, sinceBaseline, sinceBaseline)
-    .all<Record<string, string | number | null>>();
+  try {
+    const rows = await env.DB.prepare(query)
+      .bind(sinceRecent, sinceRecent, sinceRecent, sinceRecent, sinceBaseline, sinceBaseline, sinceBaseline, sinceBaseline, sinceBaseline)
+      .all<Record<string, string | number | null>>();
 
-  const anomalies: Array<Record<string, unknown>> = [];
-  for (const row of rows.results || []) {
-    const recentTotal = Number(row.recent_total || 0);
-    const baseTotal = Number(row.baseline_total || 0);
-    if (!recentTotal || baseTotal < 10) continue;
+    const anomalies: Array<Record<string, unknown>> = [];
+    for (const row of rows.results || []) {
+      const recentTotal = Number(row.recent_total || 0);
+      const baseTotal = Number(row.baseline_total || 0);
+      if (!recentTotal || baseTotal < 10) continue;
 
-    const recentFail = pct(Number(row.recent_failed || 0), recentTotal);
-    const baseFail = pct(Number(row.baseline_failed || 0), baseTotal);
-    if (recentFail - baseFail >= 15) {
-      anomalies.push({ severity: 'critical', code: 'failed_rate_spike', event_name: row.event_name, recent_fail_rate: recentFail, baseline_fail_rate: baseFail });
+      const recentFail = pct(Number(row.recent_failed || 0), recentTotal);
+      const baseFail = pct(Number(row.baseline_failed || 0), baseTotal);
+      if (recentFail - baseFail >= 15) {
+        anomalies.push({ severity: 'critical', code: 'failed_rate_spike', event_name: row.event_name, recent_fail_rate: recentFail, baseline_fail_rate: baseFail });
+      }
+
+      const recentFbc = pct(Number(row.recent_with_fbc || 0), recentTotal);
+      const baseFbc = pct(Number(row.baseline_with_fbc || 0), baseTotal);
+      if (baseFbc - recentFbc >= 20) {
+        anomalies.push({ severity: 'warning', code: 'fbc_rate_drop', event_name: row.event_name, recent_fbc_rate: recentFbc, baseline_fbc_rate: baseFbc });
+      }
+
+      const recentConsent = pct(Number(row.recent_with_consent || 0), recentTotal);
+      const baseConsent = pct(Number(row.baseline_with_consent || 0), baseTotal);
+      if (baseConsent - recentConsent >= 20) {
+        anomalies.push({ severity: 'warning', code: 'consent_rate_drop', event_name: row.event_name, recent_consent_rate: recentConsent, baseline_consent_rate: baseConsent });
+      }
     }
 
-    const recentFbc = pct(Number(row.recent_with_fbc || 0), recentTotal);
-    const baseFbc = pct(Number(row.baseline_with_fbc || 0), baseTotal);
-    if (baseFbc - recentFbc >= 20) {
-      anomalies.push({ severity: 'warning', code: 'fbc_rate_drop', event_name: row.event_name, recent_fbc_rate: recentFbc, baseline_fbc_rate: baseFbc });
-    }
-
-    const recentConsent = pct(Number(row.recent_with_consent || 0), recentTotal);
-    const baseConsent = pct(Number(row.baseline_with_consent || 0), baseTotal);
-    if (baseConsent - recentConsent >= 20) {
-      anomalies.push({ severity: 'warning', code: 'consent_rate_drop', event_name: row.event_name, recent_consent_rate: recentConsent, baseline_consent_rate: baseConsent });
-    }
+    return json({ success: true, checked_at: new Date().toISOString(), recent_window_hours: 6, baseline_window_hours: 72, anomalies }, { headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const missingSchema = /no such table|no such column/i.test(message);
+    return json(
+      { success: false, error: message, recent_window_hours: 6, baseline_window_hours: 72 },
+      { status: missingSchema ? 503 : 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
+    );
   }
-
-  return json({ success: true, checked_at: new Date().toISOString(), recent_window_hours: 6, baseline_window_hours: 72, anomalies }, { headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
 };

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { transform } from 'esbuild';
+import { build, transform } from 'esbuild';
 
 async function importTypeScript(path) {
   const source = readFileSync(path, 'utf8');
@@ -12,6 +13,20 @@ async function importTypeScript(path) {
 
 const { readRequestText } = await importTypeScript('functions/_lib/http.ts');
 const { verifyTrackingSignature } = await importTypeScript('functions/_lib/tracking-signature.ts');
+
+async function bundleTypeScript(path) {
+  const result = await build({
+    entryPoints: [path],
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    platform: 'node',
+    write: false,
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(`${result.outputFiles[0].text}\n//${randomUUID()}`).toString('base64')}`);
+}
+
+const { isTrustedTrackingRequest } = await bundleTypeScript('functions/_lib/meta-capi.ts');
 
 async function hmac(secretHex, message) {
   const secret = Uint8Array.from(secretHex.match(/.{2}/g).map((byte) => Number.parseInt(byte, 16)));
@@ -125,4 +140,30 @@ test('D1 nonce claim admits only one concurrent signed request', async () => {
   } finally {
     Date.now = originalNow;
   }
+});
+
+test('G-23: isTrustedTrackingRequest fails closed when SITE_URL is missing and rejects foreign/missing origins', () => {
+  const mkReq = (url, headers = {}) => new Request(url, { method: 'POST', headers });
+
+  assert.equal(isTrustedTrackingRequest(mkReq('https://www.whalewzrd.com/api/pageview'), {}), false, 'missing Origin and Referer must fail closed even without SITE_URL');
+  assert.equal(
+    isTrustedTrackingRequest(mkReq('https://www.whalewzrd.com/api/pageview', { Origin: 'https://www.whalewzrd.com' }), {}),
+    true,
+    'falls back to request URL host when SITE_URL is unset and Origin matches',
+  );
+  assert.equal(
+    isTrustedTrackingRequest(mkReq('https://www.whalewzrd.com/api/pageview', { Origin: 'https://evil.example' }), {}),
+    false,
+    'rejects cross-origin when SITE_URL is unset',
+  );
+  assert.equal(
+    isTrustedTrackingRequest(mkReq('https://www.whalewzrd.com/api/pageview', { Origin: 'not a valid url' }), { SITE_URL: 'https://www.whalewzrd.com' }),
+    false,
+    'malformed Origin fails closed',
+  );
+  assert.equal(
+    isTrustedTrackingRequest(mkReq('https://www.whalewzrd.com/api/pageview', { Origin: 'https://www.whalewzrd.com' }), { SITE_URL: 'not a url' }),
+    false,
+    'malformed SITE_URL without valid host fails closed instead of silently allowing',
+  );
 });

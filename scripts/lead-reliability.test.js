@@ -190,7 +190,6 @@ async function makeBrowserFormSubmit(file, overrides = {}) {
     setAgreed: () => {},
     trackLead: (...args) => calls.tracked.push(args),
     saveLeadContext: () => {},
-    getLeadEntryPath: () => undefined,
     resetTimerRef: {},
     redirectTimerRef: {},
     navigate: () => {},
@@ -958,4 +957,183 @@ test('DA-63: a repeat submission keeps the quality event history of the earlier 
   assert.equal(card.quality_meta_history[0].previous_submission, true);
   assert.equal(card.quality_meta_history[0].current, false);
   assert.equal(card.quality_meta_event_id, undefined, 'there is no current rating after the repeat');
+});
+
+test('G-24: external_id anon seed is saved in leads only when marketing_consent is true', async () => {
+  const { storeLead } = await importTypeScript('functions/_lib/leads.ts', { fresh: true });
+  const leadEndpoint = await bundleTypeScript('functions/api/lead.ts');
+  const { sqlite, d1 } = createProductionLeadDatabase();
+
+  // Direct storeLead checks fallback anon seed calculation and repeat behavior.
+  const consented = await storeLead({ DB: d1 }, {
+    event_id: 'ext-1',
+    name: 'Согласие',
+    email: 'ExtUser@Example.COM',
+    session_id: 'sess-123',
+    marketing_consent: true,
+  });
+  assert.equal(consented.durable, true);
+  const firstExternalId = sqlite.prepare('SELECT external_id FROM leads WHERE id = ?').get(consented.leadId).external_id;
+  assert.equal(firstExternalId, 'anon:sess-123');
+
+  const denied = await storeLead({ DB: d1 }, {
+    event_id: 'ext-2',
+    name: 'Отказ',
+    email: 'NoConsent@Example.COM',
+    session_id: 'sess-999',
+    marketing_consent: false,
+  });
+  const secondExternalId = sqlite.prepare('SELECT external_id FROM leads WHERE id = ?').get(denied.leadId).external_id;
+  assert.equal(secondExternalId || '', '');
+
+  // End-to-end /api/lead with _fbp cookie writes consistent anon: external_id into leads.
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ events_received: 1, fbtrace_id: 't' }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  try {
+    const pending = [];
+    const res = await leadEndpoint.onRequestPost({
+      request: new Request('https://www.whalewzrd.com/api/lead', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Origin': 'https://www.whalewzrd.com',
+          'Cookie': '_fbp=fb.1.1700000000.123456',
+        },
+        body: JSON.stringify({
+          event_id: 'ext-api-1',
+          name: 'API Лид',
+          email: 'ApiLead@Example.com',
+          marketing_consent: true,
+          consent_version: 1,
+          consent_source: 'user',
+          consent_region: 'UZ',
+        }),
+      }),
+      env: { DB: d1, SITE_URL: 'https://www.whalewzrd.com' },
+      waitUntil: (p) => pending.push(p),
+    });
+    await Promise.allSettled(pending);
+    assert.equal(res.status, 200);
+    const apiExternalId = sqlite.prepare("SELECT external_id FROM leads WHERE event_id = 'ext-api-1'").get()?.external_id;
+    assert.equal(apiExternalId, 'anon:fb.1.1700000000.123456');
+  } finally {
+    globalThis.fetch = originalFetch;
+    sqlite.close();
+  }
+});
+
+test('G-70: queued lead fires browser trackLead on confirmed retry and skips pixel when server ignores honeypot', async () => {
+  const { JSDOM } = await import('jsdom');
+  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
+    url: 'https://www.whalewzrd.com/meta-ads',
+  });
+
+  const globals = ['window', 'document', 'localStorage', 'sessionStorage', 'Event', 'CustomEvent'];
+  const saved = new Map(globals.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const originalFetch = globalThis.fetch;
+
+  for (const k of globals) {
+    Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: dom.window[k] });
+  }
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    writable: true,
+    value: { onLine: true, locks: undefined, userAgent: dom.window.navigator.userAgent },
+  });
+
+  const fbqCalls = [];
+  dom.window.fbq = (...args) => fbqCalls.push(args);
+  dom.window.dataLayer = [];
+  dom.window.turnstile = {
+    render(_container, opts) {
+      setTimeout(() => opts.callback('mock-turnstile-token'), 0);
+      return 'widget-1';
+    },
+    execute() {},
+    remove() {},
+  };
+
+  let serverResponsePayload = { success: true, durable: true };
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/lead')) {
+      return new Response(JSON.stringify(serverResponsePayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  try {
+    const builtStorage = await build({
+      entryPoints: ['src/app/consent/consentStorage.ts'],
+      bundle: true,
+      format: 'esm',
+      target: 'es2022',
+      platform: 'browser',
+      define: { 'import.meta.env': JSON.stringify({ VITE_META_PIXEL_ID: '1234567890' }) },
+      write: false,
+    });
+    const storageMod = await import(`data:text/javascript;base64,${Buffer.from(`${builtStorage.outputFiles[0].text}\n//${randomUUID()}`).toString('base64')}`);
+    dom.window.localStorage.setItem(storageMod.CONSENT_KEY, JSON.stringify({
+      version: 1,
+      updatedAt: Date.now(),
+      source: 'user',
+      region: 'UZ',
+      categories: { necessary: true, analytics: true, marketing: true },
+    }));
+
+    const builtQueue = await build({
+      entryPoints: ['src/app/utils/leadRetryQueue.ts'],
+      bundle: true,
+      format: 'esm',
+      target: 'es2022',
+      platform: 'browser',
+      define: { 'import.meta.env': JSON.stringify({ VITE_META_PIXEL_ID: '1234567890' }) },
+      write: false,
+    });
+    const queueMod = await import(`data:text/javascript;base64,${Buffer.from(`${builtQueue.outputFiles[0].text}\n//${randomUUID()}`).toString('base64')}`);
+
+    // 1. Обычное подтверждение сервером: браузерное событие Lead обязано дойти с тем же event_id.
+    const confirmedId = randomUUID();
+    await queueMod.queueLeadForRetry('/api/lead', {
+      event_id: confirmedId,
+      name: 'Retry Lead',
+      email: 'retry@example.com',
+      service: 'Meta Ads',
+      contact_method: 'email',
+      marketing_consent: true,
+    });
+    await queueMod.flushLeadQueue();
+    const leadCalls = fbqCalls.filter((args) => args[0] === 'track' && args[1] === 'Lead');
+    assert.equal(leadCalls.length, 1, 'confirmed retry must emit browser Lead pixel once');
+    assert.equal(leadCalls[0][3]?.eventID, confirmedId, 'retry browser Lead keeps original event_id');
+    assert.equal(JSON.parse(dom.window.localStorage.getItem('ww_lead_retry_queue_v1') || '[]').length, 0);
+
+    // 2. Если сервер тихо отбросил honeypot (`{ success: true, ignored: true }`), pixel Lead не шлётся.
+    serverResponsePayload = { success: true, ignored: true };
+    const ignoredId = randomUUID();
+    await queueMod.queueLeadForRetry('/api/lead', {
+      event_id: ignoredId,
+      name: 'Bot Lead',
+      email: 'bot@example.com',
+      marketing_consent: true,
+    });
+    await queueMod.flushLeadQueue();
+    const leadCallsAfter = fbqCalls.filter((args) => args[0] === 'track' && args[1] === 'Lead');
+    assert.equal(leadCallsAfter.length, 1, 'ignored submission must not emit browser Lead');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    for (const k of globals) {
+      const desc = saved.get(k);
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+    dom.window.close();
+  }
 });

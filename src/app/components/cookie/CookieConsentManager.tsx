@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
 import { router } from '../../routerInstance';
 import {
   ensureAnalyticsLoaded,
@@ -25,7 +24,7 @@ const PdConsentContent = lazy(() => import('../legal/PdConsentContent'));
 const PrivacyPolicyContent = lazy(() => import('../legal/PrivacyPolicyContent'));
 const CookiePolicyContent = lazy(() => import('../legal/CookiePolicyContent'));
 import { LegalUpdatedAt } from '../legal/legalMeta';
-import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useDialogFocus, useDialogScrollLock } from '../hooks/useDialogFocus';
 const Modal = lazy(() => import('../Modal'));
 
 type BannerMode = 'hidden' | 'banner' | 'modal';
@@ -101,6 +100,7 @@ function scheduleTrackingRuntimeLoad(
   const idleWindow = window as IdleWindow;
   let delayId: number | undefined;
   let scrollDelayId: number | undefined;
+  let scrollMeasureRaf = 0;
   const idleIds = new Set<number>();
   let loadListenerAttached = false;
   let scrollIntentUntil = 0;
@@ -115,6 +115,7 @@ function scheduleTrackingRuntimeLoad(
   const cleanup = () => {
     if (delayId !== undefined) window.clearTimeout(delayId);
     if (scrollDelayId !== undefined) window.clearTimeout(scrollDelayId);
+    if (scrollMeasureRaf) window.cancelAnimationFrame(scrollMeasureRaf);
     cancelIdleRuns();
     if (loadListenerAttached) window.removeEventListener('load', scheduleAfterLoad);
     window.removeEventListener('scroll', scheduleAfterScroll);
@@ -144,7 +145,12 @@ function scheduleTrackingRuntimeLoad(
     if (!event.isTrusted) return;
     const now = performance.now();
     if (now > scrollIntentUntil) {
-      lastScrollY = window.scrollY;
+      if (!scrollMeasureRaf) {
+        scrollMeasureRaf = window.requestAnimationFrame(() => {
+          scrollMeasureRaf = 0;
+          lastScrollY = window.scrollY;
+        });
+      }
       scrollDistance = 0;
     }
     scrollIntentUntil = now + TRACKING_RUNTIME_SCROLL_INTENT_WINDOW_MS;
@@ -157,18 +163,22 @@ function scheduleTrackingRuntimeLoad(
   const scheduleAfterScroll = () => {
     if (scrollDelayId !== undefined) window.clearTimeout(scrollDelayId);
     cancelIdleRuns();
+    if (scrollMeasureRaf) return;
+    scrollMeasureRaf = window.requestAnimationFrame(() => {
+      scrollMeasureRaf = 0;
+      const currentScrollY = window.scrollY;
+      scrollDistance += Math.abs(currentScrollY - lastScrollY);
+      lastScrollY = currentScrollY;
+      if (
+        performance.now() > scrollIntentUntil
+        || scrollDistance < TRACKING_RUNTIME_MIN_SCROLL_DISTANCE_PX
+      ) return;
 
-    const currentScrollY = window.scrollY;
-    scrollDistance += Math.abs(currentScrollY - lastScrollY);
-    lastScrollY = currentScrollY;
-    if (
-      performance.now() > scrollIntentUntil
-      || scrollDistance < TRACKING_RUNTIME_MIN_SCROLL_DISTANCE_PX
-    ) return;
-
-    // Only a real wheel/touch/keyboard scroll can reach this branch. Initial
-    // scroll restoration and synthetic layout scroll events stay lightweight.
-    scrollDelayId = window.setTimeout(runWhenIdle, TRACKING_RUNTIME_SCROLL_IDLE_MS);
+      // Only a real wheel/touch/keyboard scroll can reach this branch. Initial
+      // scroll restoration and synthetic layout scroll events stay lightweight.
+      if (scrollDelayId !== undefined) window.clearTimeout(scrollDelayId);
+      scrollDelayId = window.setTimeout(runWhenIdle, TRACKING_RUNTIME_SCROLL_IDLE_MS);
+    });
   };
   const scheduleAfterLoad = () => {
     loadListenerAttached = false;
@@ -273,7 +283,6 @@ function DocLinks({ onOpen, className = '' }: { onOpen: (doc: DocKey) => void; c
 }
 
 export default function CookieConsentManager() {
-  const location = useLocation();
   const [mode, setMode] = useState<BannerMode>('hidden');
   const [loadingGeo, setLoadingGeo] = useState(true);
   const [analytics, setAnalytics] = useState(false);
@@ -332,6 +341,9 @@ export default function CookieConsentManager() {
     [region],
   );
 
+  const applyRegionAutoRef = useRef(applyRegionAuto);
+  applyRegionAutoRef.current = applyRegionAuto;
+
   useEffect(() => {
     // Google Consent Mode v2: default-состояние должно быть выставлено раньше
     // любого решения по согласию — до того, как мы даже узнаем регион/выбор пользователя.
@@ -375,7 +387,7 @@ export default function CookieConsentManager() {
         if (requiresConsent) {
           setMode('banner');
         } else {
-          applyRegionAuto(resolvedRegion);
+          applyRegionAutoRef.current(resolvedRegion);
         }
       })
       .finally(() => {
@@ -507,43 +519,7 @@ export default function CookieConsentManager() {
     return () => window.cancelAnimationFrame(frame);
   }, [dialogRef, mode]);
 
-  useEffect(() => {
-    if (!isVisible) return;
-
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const previousPosition = document.body.style.position;
-    const previousTop = document.body.style.top;
-    const previousWidth = document.body.style.width;
-    const historyKeyWhenOpened = window.history.state?.key;
-    const hrefWhenOpened = window.location.href;
-    const scrollY = window.scrollY;
-    const hasStableScrollbarGutter = getComputedStyle(document.documentElement)
-      .scrollbarGutter.includes('stable');
-    const scrollbarCompensation = hasStableScrollbarGutter
-      ? 0
-      : window.innerWidth - document.documentElement.clientWidth;
-
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
-    if (scrollbarCompensation > 0) {
-      document.body.style.paddingRight = `${scrollbarCompensation}px`;
-    }
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
-      document.body.style.position = previousPosition;
-      document.body.style.top = previousTop;
-      document.body.style.width = previousWidth;
-      const sameHistoryEntry = historyKeyWhenOpened
-        ? window.history.state?.key === historyKeyWhenOpened
-        : window.location.href === hrefWhenOpened;
-      if (sameHistoryEntry) window.scrollTo({ top: scrollY, left: 0, behavior: 'auto' });
-    };
-  }, [isVisible, location.key]);
+  useDialogScrollLock(isVisible);
 
   const docDialog =
     docModal !== null ? (

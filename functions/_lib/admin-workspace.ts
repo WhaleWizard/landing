@@ -107,15 +107,33 @@ export async function hasWorkspace(db: D1Database): Promise<boolean> {
 }
 export async function readLedgerInvoices(
   db: D1Database,
+  since?: string,
 ): Promise<WorkInvoice[]> {
+  const hasWindow = Boolean(since && /^\d{4}-\d{2}-\d{2}$/.test(since));
+  const invoiceFilter = hasWindow
+    ? `WHERE (issued_at IS NULL OR issued_at >= ?)
+        OR (paid_at IS NOT NULL AND paid_at >= ?)
+        OR status IN ('draft', 'issued')
+        OR EXISTS (
+          SELECT 1 FROM invoice_payments p
+          WHERE p.invoice_id = invoices.id AND p.voided_at IS NULL AND p.paid_on IS NOT NULL AND p.paid_on >= ?
+        )`
+    : '';
+  const windowParams = hasWindow ? [since, since, since] : [];
   const [rows, receipts] = await Promise.all([
     db
       .prepare(
-        "SELECT * FROM invoices ORDER BY COALESCE(issued_at,created_at) DESC,id DESC",
+        `SELECT * FROM invoices ${invoiceFilter} ORDER BY COALESCE(issued_at,created_at) DESC,id DESC`,
       )
+      .bind(...windowParams)
       .all<WorkInvoice>(),
     db
-      .prepare("SELECT * FROM invoice_payments ORDER BY paid_on,id")
+      .prepare(
+        hasWindow
+          ? `SELECT * FROM invoice_payments WHERE invoice_id IN (SELECT id FROM invoices ${invoiceFilter}) ORDER BY paid_on,id`
+          : 'SELECT * FROM invoice_payments ORDER BY paid_on,id',
+      )
+      .bind(...windowParams)
       .all<WorkPayment>(),
   ]);
   const byId = new Map<number, WorkPayment[]>();
@@ -806,6 +824,9 @@ export async function workspaceMutation(
       })),
     ];
     const billable = entries.filter((e) => e.amount > 0);
+    const batchRequestKey = body.request_key !== undefined && body.request_key !== null && body.request_key !== ''
+      ? requestKey(body.request_key)
+      : crypto.randomUUID();
     const statements = billable
       .map((e) => {
         const issued = `${period}-${String(e.day).padStart(2, "0")}`;
@@ -831,7 +852,7 @@ export async function workspaceMutation(
             issued,
             due,
             e.title,
-            `month:${e.work ? "work:" + e.work : "client:" + e.client}:${period}:${body.request_key || crypto.randomUUID()}`,
+            `month:${e.work ? "work:" + e.work : "client:" + e.client}:${period}:${batchRequestKey}`,
             e.client,
             e.work,
             period,

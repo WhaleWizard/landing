@@ -360,8 +360,8 @@ async function sendMetaPageView(
         await recordMetaDiagnostics(env, { event_name: 'PageView', service: payload.service, event_id: eventId, event_time: eventTime, status: 'failed', error_message: message, events_received: result?.events_received, fbtrace_id: result?.fbtrace_id, page_path: payload.page_path, page_url: eventSourceUrl, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: isSha256Hex(payload.em), has_phone: isSha256Hex(payload.ph), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
         console.error('[Meta CAPI] PageView returned no delivery confirmation', result);
       } else {
-        await markMetaEventSent(env, 'PageView', eventId);
-        await markOutboxSent(env, outboxId);
+        const outboxPersisted = await markOutboxSent(env, outboxId);
+        await markMetaEventSent(env, 'PageView', eventId, { d1Persisted: outboxPersisted });
         await recordMetaDiagnostics(env, {
           event_name: 'PageView', service: payload.service,
           event_id: eventId,

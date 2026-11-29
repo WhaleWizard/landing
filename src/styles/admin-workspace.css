@@ -496,7 +496,8 @@
     var(--adm-glass-sheen),
     0 8px 35px color-mix(in srgb, var(--adm-primary) 12%, transparent);
 }
-.ws-project-card h3 {
+.ws-project-card h3,
+.ws-project-card__title {
   font-size: 18px;
   font-weight: 600;
   line-height: 1.45;

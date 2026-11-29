@@ -41,11 +41,21 @@ export const BOARD_STAGES: Array<{ value: PipelineStage; label: string; hint: st
 
 const CARD_TYPE = 'CRM_LEAD_CARD';
 
+function parseUtcDate(raw?: string | null): Date | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function formatDate(raw?: string | null): string {
   if (!raw) return '';
-  const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
-  const date = new Date(normalized);
-  return Number.isNaN(date.getTime())
+  const date = parseUtcDate(raw);
+  return !date
     ? raw
     : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
@@ -58,7 +68,8 @@ const MAX_PAGES = 20;
 
 /** Просрочено — только у открытой сделки: у закрытой срок шага остаётся историей, как и в счётчиках сервера. */
 function isOverdue(raw: string | null | undefined, stage: PipelineStage): boolean {
-  return Boolean(raw && OPEN_STAGES.includes(stage) && new Date(raw).getTime() < Date.now());
+  const date = parseUtcDate(raw);
+  return Boolean(date && OPEN_STAGES.includes(stage) && date.getTime() < Date.now());
 }
 
 interface BoardSummary {

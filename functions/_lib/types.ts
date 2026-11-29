@@ -68,6 +68,12 @@ export interface Env {
   JSONBIN_BACKUP_MASTER_KEY?: string;
   JSONBIN_BACKUP_ACCESS_KEY?: string;
   ADMIN_PASSWORD: string;
+  // Опциональные выделенные ключи для шифрования 2FA и ключа R2-снимка статей
+  // (+ _PREVIOUS для бесшовной ротации без потери данных при смене ADMIN_PASSWORD).
+  ADMIN_2FA_ENCRYPTION_KEY?: string;
+  ADMIN_2FA_ENCRYPTION_KEY_PREVIOUS?: string;
+  D1_SNAPSHOT_KEY_SECRET?: string;
+  D1_SNAPSHOT_KEY_SECRET_PREVIOUS?: string;
   // Ключ подписи ссылок предпросмотра закрытых страниц. Задавать не обязательно:
   // без него ключ выводится из ADMIN_PASSWORD, и смена пароля убивает все
   // ранее выданные ссылки.

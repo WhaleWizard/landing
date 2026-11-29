@@ -78,3 +78,80 @@ test('text and attribute values are escaped on output', () => {
   assert.equal(sanitizeArticleHtml(''), '');
   assert.equal(sanitizeArticleHtml('   '), '');
 });
+
+test('G-26: 40+ XSS, mXSS, SVG data URI, protocol-relative URL, DOM Clobbering and CSS injection vectors are neutralized while safe blocks survive', () => {
+  const attacks = [
+    '<a href="//evil.example/phish">rel</a>',
+    '<a href="/\\evil.example/backslash">bs</a>',
+    '<a href="java\tscript:alert(1)">tab</a>',
+    '<a href="java&#x0a;script:alert(1)">lf</a>',
+    '<a href="vbscript:msgbox(1)">vb</a>',
+    '<a href="data:text/html,<script>alert(1)</script>">dt</a>',
+    '<a href="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+">svg-link</a>',
+    '<img src="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+" alt="svg-img">',
+    '<img src="data:image/png;charset=utf-8,<script>alert(1)</script>" alt="bad-b64">',
+    '<img src="https://cdn.example.com/a.jpg" srcset="https://cdn.example.com/a.jpg 1x, //evil.example/b.jpg 2x" alt="ss1">',
+    '<img src="https://cdn.example.com/a.jpg" srcset="/\\evil.example/b.jpg 2x" alt="ss2">',
+    '<video poster="//evil.example/p.jpg" src="https://cdn.example.com/v.mp4"></video>',
+    '<svg><script>alert(1)</script></svg>',
+    '<svg onload="alert(1)"><path d="M0 0" onclick="alert(2)"/></svg>',
+    '<svg><foreignObject><body onload="alert(1)"></body></foreignObject></svg>',
+    '<svg><use href="https://evil.example/x.svg#y"/></svg>',
+    '<svg><animate attributeName="href" values="javascript:alert(1)"/></svg>',
+    '<style>@import url(https://evil.example/x.css); body{display:none}</style>',
+    '<template><img src="x" onerror="alert(1)"></template>',
+    '<noscript><img src="x" onerror="alert(1)"></noscript>',
+    '<math><mtext></mtext><img src="x" onerror="alert(1)"></math>',
+    '<iframe src="https://www.youtube.com/embed/abc" srcdoc="<script>alert(1)</script>"></iframe>',
+    '<form action="https://evil.example"><input name="cookie" formaction="https://evil.example"></form>',
+    '<base href="https://evil.example/">',
+    '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+    '<object data="https://evil.example/x.swf"></object>',
+    '<embed src="https://evil.example/x.swf">',
+    '<p id="location">clobber1</p>',
+    '<p id="cookie">clobber2</p>',
+    '<p id="window">clobber3</p>',
+    '<p id="document">clobber4</p>',
+    '<div id="root">clobber5</div>',
+    '<div id="ww-static-shell">clobber6</div>',
+    '<div id="ld-organization">clobber7</div>',
+    '<div id="constructor">clobber8</div>',
+    '<p id="__proto__">clobber9</p>',
+    '<div style="position:fixed;inset:0;z-index:99999;background:red">overlay1</div>',
+    '<div style="position:sticky;top:0;z-index:50">overlay2</div>',
+    '<div style="background:url(https://evil.example/track.png)">css-url</div>',
+    '<div style="background:/*comment*/url(https://evil.example/track2.png)">css-comment</div>',
+    '<div style="-moz-binding:url(https://evil.example/xbl)">xbl</div>',
+    '<div style="width:calc(100%);behavior:url(#default#time2)">beh</div>',
+    '<a href="   //evil.example/spaces">sp</a>',
+    '<p onclick=alert(1) onfocus=alert(1) onmouseover=alert(1)>evt</p>',
+  ];
+
+  for (const payload of attacks) {
+    const out = sanitizeArticleHtml(payload);
+    assert.equal(out.includes('evil.example'), false, `leaked evil.example for: ${payload} -> ${out}`);
+    assert.equal(out.includes('javascript:'), false, `leaked javascript: for: ${payload}`);
+    assert.equal(out.includes('vbscript:'), false, `leaked vbscript: for: ${payload}`);
+    assert.equal(out.includes('data:image/svg+xml'), false, `leaked svg data uri for: ${payload}`);
+    assert.equal(out.includes('onload'), false, `leaked onload for: ${payload}`);
+    assert.equal(out.includes('onerror'), false, `leaked onerror for: ${payload}`);
+    assert.equal(out.includes('onclick'), false, `leaked onclick for: ${payload}`);
+    assert.equal(out.includes('<script'), false, `leaked <script> for: ${payload}`);
+    assert.equal(out.includes('<style'), false, `leaked <style> for: ${payload}`);
+    assert.equal(out.includes('<foreignObject'), false, `leaked <foreignObject> for: ${payload}`);
+    assert.equal(out.includes('position:fixed'), false, `leaked fixed pos for: ${payload}`);
+    assert.equal(out.includes('position:sticky'), false, `leaked sticky pos for: ${payload}`);
+    assert.equal(out.includes('z-index'), false, `leaked z-index for: ${payload}`);
+    assert.equal(out.includes('url('), false, `leaked url() for: ${payload}`);
+    assert.equal(/id="(?:location|cookie|window|document|root|ww-static-shell|ld-organization|constructor|__proto__)"/i.test(out), false, `clobbered id for: ${payload} -> ${out}`);
+  }
+
+  // Безопасная разметка редактора (`ArticleEditor.tsx`) и кириллические/ASCII якоря обязаны выживать.
+  const editorMarkup = '<div data-ww-block="downloadButton" style="text-align:center;margin:1.5em 0;"><a href="https://t.me/white_rsh" target="_blank" style="display:inline-flex;position:relative;"><span style="position:absolute;inset:0;background:linear-gradient(to right,transparent,rgba(255,255,255,0.2),transparent);"></span><span style="position:relative;">Скачать</span></a></div><h2 id="razdel-1">Раздел</h2>';
+  const cleanEditor = sanitizeArticleHtml(editorMarkup);
+  assert.ok(cleanEditor.includes('data-ww-block="downloadButton"'));
+  assert.ok(cleanEditor.includes('position:relative'));
+  assert.ok(cleanEditor.includes('position:absolute'));
+  assert.ok(cleanEditor.includes('rel="noopener noreferrer"'));
+  assert.ok(cleanEditor.includes('id="razdel-1"'));
+});

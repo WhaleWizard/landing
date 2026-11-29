@@ -131,6 +131,29 @@ function installDom(route, html, { head = '', attributes = '', trailingSlash = t
   };
 }
 
+async function settleHydration(root, search = '', route = '', logged = []) {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  if (!search) return;
+  const queryKey = route === '/blog' ? 'search' : 'q';
+  const expected = new URLSearchParams(search).get(queryKey);
+  const selector = route === '/blog' ? 'input[placeholder^="Поиск по теме"]' : 'input[placeholder="Поиск по кейсам"]';
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    if (logged.some((line) => /hydrat|did not match|Warning: |mismatch|Uncaught|caught the following error/i.test(line))) {
+      return;
+    }
+    const field = root.querySelector(selector);
+    if (field && field.value === expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function unmountSafely(hydratedRoot) {
+  if (!hydratedRoot) return;
+  hydratedRoot.unmount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 const hydrationCases = [
   ...SSR_ROUTES.map(route => [route, '']),
   ['/', '#social'], ['/', '#contact'], ['/google-ads', '#contact'],
@@ -217,12 +240,12 @@ for (const [route, hash, search = ''] of hydrationCases) {
       const headingBefore = root.querySelector('h1');
       const imageBefore = root.querySelector('#hero img');
       const recoverable = [];
-      hydrateRoot(root, createElement(AppErrorBoundary, null, createElement(App)), {
+      window.__wwTestRoot = hydrateRoot(root, createElement(AppErrorBoundary, null, createElement(App)), {
         onRecoverableError(error) { recoverable.push(String(error)); },
       });
       // Гидратация асинхронна, а ленивые границы React гидратирует отдельными
       // проходами: ждём, пока закоммитится всё дерево и пройдут эффекты.
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await settleHydration(root, search, route, logged);
 
       // Сетевые запросы в Node не уходят (относительные адреса) — это шум окружения, а не ошибка разметки.
       const problems = logged.filter((line) => /hydrat|did not match|Warning: |mismatch|Uncaught|caught the following error/i.test(line) && !/Failed to parse URL/.test(line));
@@ -240,6 +263,7 @@ for (const [route, hash, search = ''] of hydrationCases) {
         assert.equal(new URLSearchParams(window.location.search).get(queryKey), query);
       }
     } finally {
+      await unmountSafely(window.__wwTestRoot);
       console.error = originalError;
       console.warn = originalWarn;
       restore();
@@ -280,7 +304,7 @@ for (const [label, article, section] of [['blog article', BLOG_ARTICLE, 'blog'],
       const bodyHtmlBefore = bodyBefore.innerHTML;
       assert.ok(bodyHtmlBefore.length > 200, `${route}: article body is suspiciously short`);
       const recoverable = [];
-      hydrateRoot(root, createElement(AppErrorBoundary, null, createElement(App)), {
+      window.__wwTestRoot = hydrateRoot(root, createElement(AppErrorBoundary, null, createElement(App)), {
         onRecoverableError(error) { recoverable.push(String(error)); },
       });
       await new Promise((resolve) => setTimeout(resolve, 400));
@@ -294,6 +318,7 @@ for (const [label, article, section] of [['blog article', BLOG_ARTICLE, 'blog'],
       assert.equal(bodyAfter, bodyBefore, `${route}: article body must be adopted, not recreated`);
       assert.equal(bodyAfter.innerHTML, bodyHtmlBefore, `${route}: hydration must not rewrite the sanitized article text`);
     } finally {
+      await unmountSafely(window.__wwTestRoot);
       console.error = originalError;
       console.warn = originalWarn;
       restore();

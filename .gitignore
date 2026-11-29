@@ -8,6 +8,7 @@ npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 .env
+.dev.vars*
 .local-roadmap.md
 
 # Локальные настройки Claude Code. Сценарии workflow — общие: по ним облачная

@@ -26,6 +26,10 @@ const SORT_COLUMNS = [
   ['ctr', 'CTR'],
 ] as const;
 
+function ruFixed1(value: number): string {
+  return value.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
 export default function AdminSearchConsole({ password }: AdminSearchConsoleProps) {
   const [snapshot, setData] = useState<SearchConsoleResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -44,12 +48,15 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
   const [metricView, setMetricView] = useState<'both' | 'clicks' | 'impressions'>('both');
 
   const requestSequence = useRef(0);
+  const requestController = useRef(null as AbortController | null);
 
   const loadData = useCallback(async (selectedDays: number) => {
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
     const requestId = ++requestSequence.current;
     setLoading(true);
     setError(null);
-    setData((current) => current?.days === selectedDays ? current : null);
     try {
       const res = await fetch(`/api/admin/search-console?days=${selectedDays}`, {
         headers: {
@@ -57,25 +64,33 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
         },
         credentials: 'same-origin',
         cache: 'no-store',
+        signal: controller.signal,
       });
 
       const json = await res.json().catch(() => null) as SearchConsoleResponse | null;
+      if (controller.signal.aborted) return;
       if (!res.ok || !json?.success || json.days !== selectedDays) {
         throw new Error(json?.error || `Не удалось загрузить данные Search Console (${res.status})`);
       }
       if (requestId === requestSequence.current) setData(json);
     } catch (err) {
+      if (controller.signal.aborted) return;
       if (requestId === requestSequence.current) {
         setError(err instanceof Error ? err.message : 'Ошибка соединения с API');
       }
     } finally {
+      if (requestController.current === controller) requestController.current = null;
       if (requestId === requestSequence.current) setLoading(false);
     }
   }, [password]);
 
   useEffect(() => {
     void loadData(days);
-    return () => { requestSequence.current += 1; };
+    return () => {
+      requestSequence.current += 1;
+      requestController.current?.abort();
+      requestController.current = null;
+    };
   }, [days, loadData]);
 
   const copyToClipboard = async (text: string, label: string) => {
@@ -238,13 +253,13 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
 
             <div className="admin-gsc-kpi-card">
               <div className="admin-gsc-kpi-label">Средний CTR</div>
-              <div className="admin-gsc-kpi-value">{summary.ctr.toFixed(1)}%</div>
+              <div className="admin-gsc-kpi-value">{ruFixed1(summary.ctr)}%</div>
               <div className="admin-gsc-kpi-subtext">Кликабельность сниппетов сайта</div>
             </div>
 
             <div className="admin-gsc-kpi-card">
               <div className="admin-gsc-kpi-label">Средняя позиция</div>
-              <div className="admin-gsc-kpi-value">#{summary.position.toFixed(1)}</div>
+              <div className="admin-gsc-kpi-value">#{ruFixed1(summary.position)}</div>
             </div>
           </div>
 
@@ -442,7 +457,7 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
                           <td>
                             <div className="admin-gsc-pos-cell">
                               <span className={`admin-gsc-pos-badge ${getPositionClass(item.position)}`}>
-                                #{item.position.toFixed(1)}
+                                #{ruFixed1(item.position)}
                               </span>
                             </div>
                           </td>
@@ -461,7 +476,7 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
                             </div>
                           </td>
                           <td className="admin-gsc-td-num">
-                            <span className="admin-gsc-ctr-tag">{item.ctr.toFixed(1)}%</span>
+                            <span className="admin-gsc-ctr-tag">{ruFixed1(item.ctr)}%</span>
                           </td>
                         </tr>
                       ))
@@ -515,11 +530,11 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
                           </div>
                         </td>
                         <td className="admin-gsc-td-num">
-                          <span className="admin-gsc-ctr-tag">{row.ctr.toFixed(1)}%</span>
+                          <span className="admin-gsc-ctr-tag">{ruFixed1(row.ctr)}%</span>
                         </td>
                         <td>
                           <span className={`admin-gsc-pos-badge ${getPositionClass(row.position)}`}>
-                            #{row.position.toFixed(1)}
+                            #{ruFixed1(row.position)}
                           </span>
                         </td>
                         <td className="admin-gsc-td-queries">
@@ -566,10 +581,10 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
                         </div>
                         <div className="admin-gsc-opp-metrics">
                           <div className="admin-gsc-opp-badge">
-                            Текущая позиция: <strong>#{opp.currentPosition.toFixed(1)}</strong>
+                            Текущая позиция: <strong>#{ruFixed1(opp.currentPosition)}</strong>
                           </div>
                           <div className="admin-gsc-opp-badge admin-gsc-opp-badge--gain">
-                            Показы: <strong>{opp.impressions}</strong> · CTR: <strong>{opp.ctr.toFixed(1)}%</strong>
+                            Показы: <strong>{opp.impressions}</strong> · CTR: <strong>{ruFixed1(opp.ctr)}%</strong>
                           </div>
                         </div>
                       </div>
@@ -607,7 +622,7 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
                           <div key={p.page} className="admin-gsc-cann-page-row">
                             <span className="admin-gsc-cann-url">{p.page}</span>
                             <div className="admin-gsc-cann-page-stats">
-                              <span>Позиция: <strong>#{p.position.toFixed(1)}</strong></span>
+                              <span>Позиция: <strong>#{ruFixed1(p.position)}</strong></span>
                               <span>Клики: <strong>{p.clicks}</strong></span>
                               <span>Показы: <strong>{p.impressions}</strong></span>
                             </div>
@@ -627,7 +642,7 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
         </>
       )}
 
-      {((data && (!data.configured || activeTab === 'setup')) || error) && (
+      {(data ? (!data.configured || activeTab === 'setup') : (!snapshot?.configured && Boolean(error))) && (
         <div className="admin-card admin-gsc-setup-card">
           <div className="admin-gsc-setup-header">
             <Key size={20} className="text-blue-400" aria-hidden="true" />
@@ -769,7 +784,7 @@ function GscSvgChart({
               y1={y}
               x2={width - padding.right}
               y2={y}
-              stroke="rgba(255, 255, 255, 0.06)"
+              stroke="var(--adm-chart-grid)"
               strokeDasharray="4 4"
             />
           );
@@ -922,11 +937,11 @@ function GscSvgChart({
           </div>
           <div className="admin-gsc-tooltip-row text-slate-300">
             <span>CTR:</span>
-            <strong>{hoveredPoint.ctr}%</strong>
+            <strong>{ruFixed1(hoveredPoint.ctr)}%</strong>
           </div>
           <div className="admin-gsc-tooltip-row text-emerald-400">
             <span>Позиция:</span>
-            <strong>#{hoveredPoint.position.toFixed(1)}</strong>
+            <strong>#{ruFixed1(hoveredPoint.position)}</strong>
           </div>
         </div>
       )}

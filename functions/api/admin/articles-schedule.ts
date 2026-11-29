@@ -2,6 +2,7 @@ import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import { json, readCappedJsonBody } from '../../_lib/http';
+import { isMissingSchemaError, migrationRequiredResponse } from '../../_lib/migration-guard';
 import { fetchArticlesFromJsonBin, writeArticlesToJsonBin } from '../../_lib/jsonbin';
 import { writeScheduleToD1 } from '../../_lib/d1';
 import { persistD1ArticlesSnapshot, shouldUseD1Articles } from '../../_lib/articles';
@@ -121,6 +122,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
 
     return json({ success: true, scheduled, skipped, skippedPast }, { headers: noStore });
   } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return migrationRequiredResponse(error, '0006_articles_status.sql', 'в таблице статей нет колонки статуса или запланированной даты');
+    }
     return json(
       { success: false, error: error instanceof Error ? error.message : 'Failed to save schedule' },
       { status: 502, headers: noStore },

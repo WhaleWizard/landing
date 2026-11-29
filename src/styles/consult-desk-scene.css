@@ -83,31 +83,6 @@
   to   { transform: rotate(-0.6deg) translateY(1px); }
 }
 
-/* ─── Свет лампы ──────────────────────────────────────────────────────── */
-
-.cds-glow {
-  position: absolute;
-  left: 40%;
-  top: -16%;
-  width: 46%;
-  aspect-ratio: 1;
-  background: url('/images/consult-proof/lamp-glow.webp') center / contain no-repeat;
-  mix-blend-mode: screen;
-  opacity: 0;
-  pointer-events: none;
-  animation: cds-glow-in 1.2s 200ms ease-out forwards, cds-breathe 9s 1.4s ease-in-out infinite alternate;
-}
-
-@keyframes cds-glow-in {
-  from { opacity: 0; }
-  to   { opacity: 0.5; }
-}
-
-@keyframes cds-breathe {
-  from { opacity: 0.38; }
-  to   { opacity: 0.64; }
-}
-
 /* ─── Пар над чашкой ──────────────────────────────────────────────────── */
 
 .cds-steam {
@@ -194,11 +169,7 @@
      трети, и половина дерева пропадала бы зря. */
   .cds-desk {
     inset: -2%;
-    /* Тот же кадр стола, но под плотность экрана: на телефонах с 2× экраном
-       браузер всё равно уменьшал бы 1200×1800 до 800×1200, а качал при этом
-       416 КБ. Вариант 800 px даёт тот же пиксельный результат за 246 КБ;
-       3× экраны (iPhone Pro) по-прежнему получают оригинал. Первая строка —
-       запас для браузеров без image-set. */
+    /* 2x экраны грузят облегчённый 800px вариант, 3x — полный вертикальный кадр. */
     background-image: url('/images/consult-proof/desk-v-800.webp');
     background-image: -webkit-image-set(url('/images/consult-proof/desk-v-800.webp') 2x, url('/images/consult-proof/desk-v.webp') 3x);
     background-image: image-set(url('/images/consult-proof/desk-v-800.webp') 2x, url('/images/consult-proof/desk-v.webp') 3x);

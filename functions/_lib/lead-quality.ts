@@ -1,6 +1,7 @@
 import type { Env } from './types';
 import { normalizeEmail, normalizeLocation, normalizeName, normalizePhone, sha256Hex } from './meta-pii';
 import { markMetaEventSent, recordMetaDiagnostics, wasMetaEventAlreadySent } from './meta-diagnostics';
+import { sanitizeUrlForMeta } from './meta-request';
 import {
   postMetaEvents,
   getMetaApiVersion,
@@ -58,16 +59,6 @@ const MAX_CONSENT_CLOCK_SKEW_MS = 5 * 60 * 1000;
 type ConsentReceiptValidation =
   | { valid: true; timestampMs: number }
   | { valid: false; code: 'consent_receipt_missing' | 'consent_receipt_invalid' | 'consent_receipt_expired' };
-
-function sanitizeSourceUrl(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return undefined;
-  }
-}
 
 function splitName(value: string | undefined): { firstName?: string; lastName?: string } {
   // Фамилия — последнее слово: «Иван Петрович Сидоров» давал «петровичсидоров»,
@@ -136,7 +127,7 @@ export async function sendLeadQualityEvent(env: Env, lead: LeadQualityRow, quali
     : `lq:${quality}:${originalLeadEventId}`;
   const eventTime = Math.floor(Date.now() / 1000);
   const originalEventTime = parseSqliteTimestamp(lead.last_submitted_at || lead.created_at) || eventTime;
-  const eventSourceUrl = sanitizeSourceUrl(lead.event_source_url);
+  const eventSourceUrl = sanitizeUrlForMeta(lead.event_source_url);
   const consentDiagnostics = {
     consent_version: lead.consent_version ?? undefined,
     consent_source: lead.consent_source || undefined,
@@ -320,8 +311,8 @@ export async function sendLeadQualityEvent(env: Env, lead: LeadQualityRow, quali
       };
     }
 
-    await markMetaEventSent(env, eventName, eventId);
-    if (outboxAvailable) await markOutboxSent(env, eventId);
+    const d1Persisted = outboxAvailable ? await markOutboxSent(env, eventId) : false;
+    await markMetaEventSent(env, eventName, eventId, { d1Persisted });
     await recordMetaDiagnostics(env, { ...diagnosticsBase, status: 'sent', events_received: receipt?.events_received, fbtrace_id: receipt?.fbtrace_id });
     return { status: 'sent', event_id: eventId, events_received: receipt?.events_received, fbtrace_id: receipt?.fbtrace_id };
   } catch (error) {

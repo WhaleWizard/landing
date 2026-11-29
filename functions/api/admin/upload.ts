@@ -7,6 +7,7 @@ import { dimensionSuffix, isValidImageDimension, variantKey, variantWidths } fro
 import type { Env } from '../../_lib/types';
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const MAX_MULTIPART_UPLOAD_BYTES = MAX_UPLOAD_BYTES * 2;
 
 const ALLOWED_UPLOAD_TYPES: Record<string, string[]> = {
   'image/jpeg': ['jpg', 'jpeg'],
@@ -78,6 +79,59 @@ function buildSafeName(filename: string): { safeName: string; ext: string } {
   const { base, ext } = splitFilename(filename);
   const safeBase = sanitizeBase(base);
   return { safeName: ext ? `${safeBase}.${ext}` : safeBase, ext };
+}
+
+function matchesPrefix(bytes: Uint8Array, prefix: number[]): boolean {
+  if (bytes.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i += 1) {
+    if (bytes[i] !== prefix[i]) return false;
+  }
+  return true;
+}
+
+function asciiSlice(bytes: Uint8Array, start: number, end: number): string {
+  const limit = Math.min(bytes.length, end);
+  let out = '';
+  for (let i = start; i < limit; i += 1) out += String.fromCharCode(bytes[i]);
+  return out;
+}
+
+function matchesMagicBytes(head: Uint8Array, mime: string): boolean {
+  switch (mime) {
+    case 'image/jpeg':
+      return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    case 'image/png':
+      return matchesPrefix(head, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case 'image/gif': {
+      const sig = asciiSlice(head, 0, 6);
+      return sig === 'GIF87a' || sig === 'GIF89a';
+    }
+    case 'image/webp':
+      return head.length >= 12 && asciiSlice(head, 0, 4) === 'RIFF' && asciiSlice(head, 8, 12) === 'WEBP';
+    case 'image/avif':
+      return head.length >= 12 && asciiSlice(head, 4, 8) === 'ftyp' && /(?:avif|avis)/i.test(asciiSlice(head, 8, 64));
+    case 'application/pdf':
+      return head.length >= 5 && asciiSlice(head, 0, 5) === '%PDF-';
+    case 'application/zip':
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+    case 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+      return head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && (
+        (head[2] === 0x03 && head[3] === 0x04)
+        || (head[2] === 0x05 && head[3] === 0x06)
+        || (head[2] === 0x07 && head[3] === 0x08)
+      );
+    default:
+      return false;
+  }
+}
+
+async function validateMagicBytes(file: File, mime: string): Promise<string | null> {
+  const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  if (!matchesMagicBytes(head, mime)) {
+    return `Содержимое файла не соответствует заявленному типу ${mime}`;
+  }
+  return null;
 }
 
 function validateUpload(file: File, ext: string): string | null {
@@ -166,12 +220,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     );
   }
 
-  // Объявленный размер отсекается до разбора тела: 15 МБ проверяются и после,
-  // по факту, но незачем принимать гигабайт, чтобы затем его отклонить.
+  // Объявленный размер отсекается до разбора тела: оригинал (до 15 МБ) плюс
+  // полный комплект WebP-копий в multipart-теле ограничены 30 МБ.
   const declaredLength = Number(request.headers.get('Content-Length') || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_MULTIPART_UPLOAD_BYTES) {
     return json(
-      { success: false, error: 'Файл слишком большой: можно до 15 МБ' },
+      { success: false, error: 'Файл слишком большой: запрос загрузки не должен превышать 30 МБ' },
       { status: 413, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );
   }
@@ -197,6 +251,28 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const plan = readVariantPlan(formData, file);
     if (typeof plan === 'string') {
       return json({ success: false, error: plan }, { status: 400, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
+    }
+
+    const totalUploadedBytes = file.size + (plan ? plan.files.reduce((sum, item) => sum + item.file.size, 0) : 0);
+    if (totalUploadedBytes > MAX_MULTIPART_UPLOAD_BYTES) {
+      return json(
+        { success: false, error: 'Суммарный размер файла и его копий превышает допустимые 30 МБ' },
+        { status: 413, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
+      );
+    }
+
+    const fileMime = String(file.type || '').toLowerCase();
+    const magicError = await validateMagicBytes(file, fileMime);
+    if (magicError) {
+      return json({ success: false, error: magicError }, { status: 400, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
+    }
+    if (plan) {
+      for (const item of plan.files) {
+        const variantMagicError = await validateMagicBytes(item.file, 'image/webp');
+        if (variantMagicError) {
+          return json({ success: false, error: `Копия ${item.width}px: ${variantMagicError}` }, { status: 400, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
+        }
+      }
     }
 
     // Папка выбирается в медиатеке; без неё раскладка остаётся прежней — по дате.

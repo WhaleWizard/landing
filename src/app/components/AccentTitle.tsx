@@ -1,5 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { typographText } from '../utils/typography';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /** Цветная часть заголовка по умолчанию — тот же градиент, что был в разметке разделов. */
 export const ACCENT_TITLE_GRADIENT = 'bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent';
@@ -164,7 +166,7 @@ export default function AccentTitle({
   const tail = match ? match[2] : '';
   const anchorRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const heading = anchorRef.current?.closest<HTMLElement>('h1, h2, h3');
     // Без медиазапросов (старый браузер, тесты) — обычная вёрстка, без подгонки.
     if (!heading || typeof window.matchMedia !== 'function') return undefined;
@@ -179,7 +181,7 @@ export default function AccentTitle({
       lastWidth = window.innerWidth;
       schedule();
     };
-    schedule();
+    fitHeading(heading);
     // Веб-шрифт мог доехать после первого замера — меряем ещё раз.
     void document.fonts?.ready.then(schedule);
     window.addEventListener('resize', onResize, { passive: true });

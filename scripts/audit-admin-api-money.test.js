@@ -2582,3 +2582,91 @@ test('DA-132: подпись размера кадра и экспорт счи�
   assert.deepEqual(cropOutputSize({ ratio: 4 / 5, targetW: 1080 }, { w: 180, h: 360 }), { w: 1080, h: 1350 }, 'заданное соотношение не зависит от картинки');
   assert.equal(cropOutputSize(original, null), null);
 });
+
+test('G-03: campaign-stats returns null summary metrics when a campaign has unknown spend or incomplete won revenue', async (t) => {
+  t.after(installMemoryCache());
+  const api = await harness('functions/api/admin/campaign-stats.ts');
+  t.after(() => api.sqlite.close());
+  const day = sqlDate(daysAgo(1));
+  const now = sqlDateTime(daysAgo(1));
+
+  api.sqlite.prepare(
+    `INSERT INTO campaign_stats(id, utm_source, utm_medium, utm_campaign, date, impressions, clicks, spend, currency, created_at, updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run('c-1', 'facebook', 'cpc', 'camp-paid', day, 1000, 50, 200, 'USD', now, now);
+  insertLead(api.sqlite, {
+    utm_source: 'facebook',
+    utm_campaign: 'camp-paid',
+    pipeline_stage: 'won',
+    deal_value: 1000,
+    deal_currency: 'USD',
+    closed_at: now,
+    created_at: now,
+  });
+  insertLead(api.sqlite, {
+    utm_source: 'google',
+    utm_campaign: 'camp-missing-spend',
+    pipeline_stage: 'won',
+    deal_value: null,
+    deal_currency: 'USD',
+    closed_at: now,
+    created_at: now,
+  });
+
+  const partial = await api.get({ days: 30 });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.payload.summary.spend, 200, 'без записи в campaign_stats известен расход первой кампании');
+  assert.equal(partial.payload.summary.cpl, null, 'цена заявки скрыта, т.к. у второй кампании с лидом расход не указан');
+  assert.equal(partial.payload.summary.cac, null, 'CAC скрыт при неполном расходе по выигранной сделке');
+  assert.equal(partial.payload.summary.revenue, null, 'итоговая выручка скрыта, т.к. у выигранной сделки нет суммы');
+  assert.equal(partial.payload.summary.revenueIncomplete, true);
+  assert.equal(partial.payload.summary.romi, null);
+
+  assert.equal((await api.post({
+    action: 'save_record',
+    utm_source: 'google',
+    utm_campaign: 'camp-missing-spend',
+    date: day,
+    clicks: 20,
+    spend: null,
+    currency: 'USD',
+  })).status, 200);
+
+  const res = await api.get({ days: 30 });
+  assert.equal(res.status, 200);
+  assert.equal(res.payload.summary.spend, null, 'итоговый расход скрыт, т.к. у второй кампании spendUnknown');
+  assert.equal(res.payload.summary.spendIncomplete, true);
+  assert.equal(res.payload.summary.cpc, null);
+  assert.equal(res.payload.summary.revenue, null, 'итоговая выручка скрыта, т.к. у выигранной сделки нет суммы');
+  assert.equal(res.payload.summary.romi, null);
+});
+
+test('G-33, G-54: Tashkent local day consistency and tags exclude trash', async (t) => {
+  t.after(installMemoryCache());
+  const sqlite = freshDatabase();
+  t.after(() => sqlite.close());
+  const env = { DB: new D1Database(sqlite), ADMIN_PASSWORD };
+
+  // Planner uses localTodayIso(request) even on default week lookup
+  const plannerApi = await loadModule('functions/api/admin/planner.ts');
+  const plannerRes = await invoke(plannerApi.onRequestGet, env, adminRequest('planner', { query: { timezone_offset: TASHKENT_OFFSET } }));
+  assert.equal(plannerRes.status, 200);
+
+  // lead-crm ?resource=tags excludes deleted leads
+  const crmApi = await loadModule('functions/api/admin/lead-crm.ts');
+  const activeId = Number(insertLead(sqlite, { name: 'Живой' }).lastInsertRowid ?? sqlite.prepare('SELECT MAX(id) AS id FROM leads').get().id);
+  sqlite.prepare("INSERT INTO leads(event_id, name, pipeline_stage, deal_currency, created_at, updated_at, deleted_at) VALUES(?, 'Удалён', 'new', 'USD', datetime('now'), datetime('now'), datetime('now'))").run(randomUUID());
+  const trashedId = Number(sqlite.prepare('SELECT MAX(id) AS id FROM leads').get().id);
+  const tagId = Number(sqlite.prepare("INSERT INTO crm_tags(name, slug, color) VALUES('VIP', 'vip', '#fff')").run().lastInsertRowid);
+  sqlite.prepare('INSERT INTO crm_lead_tags(lead_id, tag_id) VALUES(?, ?)').run(activeId, tagId);
+  sqlite.prepare('INSERT INTO crm_lead_tags(lead_id, tag_id) VALUES(?, ?)').run(trashedId, tagId);
+
+  const tagsRes = await invoke(crmApi.onRequestGet, env, adminRequest('lead-crm', { query: { resource: 'tags' } }));
+  assert.equal(tagsRes.status, 200);
+  assert.equal(tagsRes.payload.tags[0].leads_count, 1, 'корзина не попадает в счётчик тегов');
+
+  // attribution binds currency parameter safely
+  const attrApi = await loadModule('functions/api/admin/attribution.ts');
+  const attrRes = await invoke(attrApi.onRequestGet, env, adminRequest('attribution', { query: { days: 7, currency: 'USD', timezone_offset: TASHKENT_OFFSET } }));
+  assert.equal(attrRes.status, 200);
+});

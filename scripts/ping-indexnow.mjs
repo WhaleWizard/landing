@@ -13,39 +13,55 @@ const SITE_URL = `https://${HOST}`;
 
 const STATIC_ROUTES = [
   '/',
-  '/meta-ads',
-  '/meta-apps',
-  '/google-ads',
-  '/consult',
-  '/calculator',
-  '/roi-calculator',
-  '/blog',
-  '/cases',
-  '/about',
-  '/faq',
-  '/marketing-glossary',
+  '/meta-ads/',
+  '/meta-apps/',
+  '/google-ads/',
+  '/consult/',
+  '/calculator/',
+  '/roi-calculator/',
+  '/blog/',
+  '/cases/',
+  '/about/',
+  '/faq/',
+  '/marketing-glossary/',
 ];
 
-// Читаем статьи из сида
-let articleUrls = [];
-try {
-  const seedPath = resolve('public/articles.seed.json');
-  if (existsSync(seedPath)) {
-    const seed = JSON.parse(readFileSync(seedPath, 'utf8'));
-    const articles = seed.articles || [];
-    for (const a of articles) {
-      if (a.status === 'draft') continue;
-      const isCase = String(a.category || '').toLowerCase() === 'кейсы';
-      const section = isCase ? 'cases' : 'blog';
-      articleUrls.push(`/${section}/${a.slug}`);
+const DRY_RUN = process.argv.includes('--dry-run');
+
+function loadPublishedArticles() {
+  const candidates = [
+    resolve('data/articles.build.json'),
+    resolve('public/articles.seed.json'),
+  ];
+  for (const filePath of candidates) {
+    if (!existsSync(filePath)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+      const list = Array.isArray(parsed) ? parsed : parsed?.articles;
+      if (Array.isArray(list)) return { filePath, list };
+    } catch (err) {
+      console.warn(`[IndexNow] Не удалось прочитать ${filePath}:`, err.message);
     }
   }
-} catch (err) {
-  console.warn('[IndexNow] Не удалось прочитать статьи из сида:', err.message);
+  return { filePath: null, list: [] };
+}
+
+const nowMs = Date.now();
+const { filePath: articlesSource, list: rawArticles } = loadPublishedArticles();
+const articleUrls = [];
+for (const a of rawArticles) {
+  if (!a || a.status === 'draft') continue;
+  const publishedMs = a.publishedAt ? Date.parse(a.publishedAt) : NaN;
+  if (Number.isFinite(publishedMs) && publishedMs > nowMs) continue;
+  if (!a.slug) continue;
+  const isCase = String(a.category || '').toLowerCase() === 'кейсы';
+  const section = isCase ? 'cases' : 'blog';
+  articleUrls.push(`/${section}/${a.slug}`);
 }
 
 const allUrls = Array.from(new Set([...STATIC_ROUTES, ...articleUrls])).map((path) => `${SITE_URL}${path}`);
 
+console.log(`[IndexNow] Источник статей: ${articlesSource || 'нет'}`);
 console.log(`[IndexNow] Подготовка отправки ${allUrls.length} URL для ${HOST}...`);
 console.log(`[IndexNow] Ключ: ${INDEXNOW_KEY}`);
 console.log(`[IndexNow] Расположение ключа: ${SITE_URL}/${INDEXNOW_KEY}.txt`);
@@ -66,6 +82,7 @@ async function pingEndpoint(endpointUrl, name) {
         'Content-Type': 'application/json; charset=utf-8',
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
     });
 
     const status = res.status;
@@ -79,15 +96,22 @@ async function pingEndpoint(endpointUrl, name) {
 
     console.log(`Ответ ${name}: ${message}`);
     if (!res.ok && status !== 202) {
+      process.exitCode = 1;
       const text = await res.text().catch(() => '');
       if (text) console.log(`Детали: ${text}`);
     }
   } catch (err) {
+    process.exitCode = 1;
     console.error(`Ошибка при отправке в ${name}:`, err.message);
   }
 }
 
 async function run() {
+  if (DRY_RUN) {
+    console.log('\n[IndexNow] --dry-run режим, URL-список:');
+    for (const url of allUrls) console.log(`  ${url}`);
+    return;
+  }
   await pingEndpoint('https://api.indexnow.org/indexnow', 'IndexNow API Hub');
   await pingEndpoint('https://www.bing.com/indexnow', 'Bing IndexNow Direct');
 }

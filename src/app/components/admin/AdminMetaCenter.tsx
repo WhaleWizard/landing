@@ -281,10 +281,14 @@ export default function AdminMetaCenter({ password }: { password: string }) {
   const [testEvent, setTestEvent] = useState<TestEventChoice>('Lead');
   const [testDetail, setTestDetail] = useState<TestEventDetail[]>([]);
   const loadSequence = useRef(0);
+  const loadController = useRef(null as AbortController | null);
   const testPending = useRef(false);
   const queuePending = useRef(false);
 
   const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
     const requestId = ++loadSequence.current;
     setLoading(true);
     setError('');
@@ -293,22 +297,31 @@ export default function AdminMetaCenter({ password }: { password: string }) {
         headers: { 'X-Admin-Password': password },
         credentials: 'same-origin',
         cache: 'no-store',
+        signal: controller.signal,
       });
       const payload = await response.json().catch(() => null) as MetaCenterResponse | null;
-      if (requestId !== loadSequence.current) return;
+      if (requestId !== loadSequence.current || controller.signal.aborted) return;
       if (!response.ok || !payload?.success) {
         setData((current) => current?.success ? current : payload?.success ? null : payload);
         throw new Error(payload?.error || `HTTP ${response.status}`);
       }
       setData(payload);
     } catch (err) {
+      if (controller.signal.aborted) return;
       if (requestId === loadSequence.current) setError(err instanceof Error ? err.message : 'Не удалось загрузить центр Meta CAPI');
     } finally {
+      if (loadController.current === controller) loadController.current = null;
       if (requestId === loadSequence.current) setLoading(false);
     }
   }, [password]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => {
+      loadController.current?.abort();
+      loadController.current = null;
+    };
+  }, [load]);
 
   /**
    * Тестовое событие уходит с `test_event_code`: оно видно в Events Manager →
@@ -433,7 +446,7 @@ export default function AdminMetaCenter({ password }: { password: string }) {
             <h2 className="admin-title">Центр Meta CAPI</h2>
           </div>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--adm-fg)]/58">
-            Фактическое состояние D1, очереди повторных отправок и ответов Meta — без токенов, payload и персональных данных.
+            Фактическое состояние базы данных, очереди повторных отправок и ответов Meta — без токенов, технических деталей запросов и персональных данных.
           </p>
           {data?.checkedAt && <p className="admin-meta mt-1">Обновлено: {formatDate(data.checkedAt)}</p>}
         </div>
@@ -775,7 +788,7 @@ export default function AdminMetaCenter({ password }: { password: string }) {
               <div>
                 <h3 className="text-sm font-semibold">Как читать эту панель</h3>
                 <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-[var(--adm-fg)]/58">
-                  {data.limitations?.map((item, index) => <li key={index}>• {item}</li>)}
+                  {data.limitations?.map((item) => <li key={item}>• {item}</li>)}
                 </ul>
               </div>
             </div>

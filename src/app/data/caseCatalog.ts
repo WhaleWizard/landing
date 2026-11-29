@@ -157,8 +157,8 @@ export const FALLBACK_CASE_ARTICLES: Array<Pick<Article, 'id' | 'slug' | 'title'
 export function getCaseCatalogMeta(slug?: string): CaseCatalogMeta | undefined {
   if (!slug || typeof slug !== 'string') return undefined;
   if (Object.prototype.hasOwnProperty.call(CASE_CATALOG_META, slug)) return CASE_CATALOG_META[slug];
-  if (slug.includes('konserzh')) return CASE_CATALOG_META['keys-premium-concierge-meta-ads'];
-  if (slug.includes('premialnyh-nish') || slug.includes('b2c')) return CASE_CATALOG_META['keys-b2c-uslugi-google-meta'];
+  if (slug.includes('konserzh') || slug.includes('premialnyh-nish')) return CASE_CATALOG_META['keys-premium-concierge-meta-ads'];
+  if (slug.includes('b2c')) return CASE_CATALOG_META['keys-b2c-uslugi-google-meta'];
   if (slug.includes('ecommerce') || slug.includes('shopping')) return CASE_CATALOG_META['keys-ecommerce-google-shopping-meta'];
   if (slug.includes('infobiznes') || slug.includes('infoproduct')) return CASE_CATALOG_META['keys-infobiznes-google-meta'];
   return undefined;

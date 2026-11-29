@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "scripts/ssr-entry.tsx",
+    "scripts/content-entry.tsx",
+    "scripts/*.{js,mjs,cjs}",
+    "scripts/perf-lab/*.{js,mjs}",
+    "functions/**/*.{ts,js}"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "functions/**/*.ts",
+    "shared/**/*.ts",
+    "scripts/**/*.{js,mjs,cjs,ts,tsx}"
+  ],
+  "ignore": [
+    "scripts/audit/**",
+    "scripts/perf-audit-2026/**"
+  ],
+  "ignoreDependencies": [
+    "tailwindcss",
+    "tw-animate-css"
+  ],
+  "ignoreBinaries": [
+    "semgrep",
+    "lhci"
+  ]
+}

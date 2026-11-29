@@ -308,25 +308,33 @@ const ACTIVITY_LABELS: Record<string, string> = {
   lead_merged: 'Объединена с дублем',
 };
 
+function parseCrmDate(raw?: string | null): Date | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function formatDate(raw?: string | null): string {
   if (!raw) return '—';
-  const normalized = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
-  const date = new Date(normalized);
-  return Number.isNaN(date.getTime()) ? raw : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const date = parseCrmDate(raw);
+  return !date ? raw : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 function toDateTimeLocal(raw?: string | null): string {
-  if (!raw) return '';
-  const date = new Date(raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`);
-  if (Number.isNaN(date.getTime())) return '';
+  const date = parseCrmDate(raw);
+  if (!date) return '';
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
 }
 
 function toUtcIso(raw?: string | null): string | null {
-  if (!raw) return null;
-  const date = new Date(raw);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  const date = parseCrmDate(raw);
+  return date ? date.toISOString() : null;
 }
 
 function stageLabel(value: string): string {
@@ -338,7 +346,8 @@ function priorityLabel(value: string): string {
 }
 
 function isOverdue(raw?: string | null): boolean {
-  return Boolean(raw && new Date(raw).getTime() < Date.now());
+  const date = parseCrmDate(raw);
+  return Boolean(date && date.getTime() < Date.now());
 }
 
 /** Закрытая сделка не «просрочена»: срок шага у неё — история, как и в счётчиках сервера. */
@@ -491,7 +500,7 @@ export function exportLeadsToCsv(rows: LeadRow[]): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `leads-${toIsoDate(new Date())}.csv`;
   try {
     link.click();
   } catch {
@@ -963,7 +972,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
         <div className="min-w-0"><p className="admin-eyebrow">Сделка #{lead.id}</p><h2>{lead.name || 'Без имени'}</h2><p>{lead.service || 'Услуга не указана'} · заявка {formatDate(lead.last_submitted_at || lead.created_at)}</p></div>
         <div className="admin-crm-contact-actions">
           {lead.email ? <a className="admin-icon-button" href={`mailto:${lead.email}`} title={lead.email} aria-label="Написать на email"><Mail aria-hidden="true" /></a> : null}
-          {directContact ? <a className="admin-button admin-button--primary" href={directContact} target="_blank" rel="noreferrer"><Send aria-hidden="true" /> Связаться</a> : null}
+          {directContact ? <a className="admin-button admin-button--primary" href={directContact} target="_blank" rel="noopener noreferrer"><Send aria-hidden="true" /> Связаться</a> : null}
         </div>
       </div>
 
@@ -985,7 +994,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
             <a
               href={`https://wa.me/${formatWhatsAppPhone(lead.phone)}`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="admin-crm-quick-btn admin-crm-quick-btn--wa !w-5 !h-5"
               title="Написать в WhatsApp"
               aria-label="WhatsApp"
@@ -996,13 +1005,13 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
         ) : null}
         {lead.telegram_username ? (
           <span className="inline-flex items-center gap-1.5">
-            <a href={`https://t.me/${lead.telegram_username.replace(/^@/, '')}`} target="_blank" rel="noreferrer">
+            <a href={`https://t.me/${lead.telegram_username.replace(/^@/, '')}`} target="_blank" rel="noopener noreferrer">
               @{lead.telegram_username.replace(/^@/, '')}
             </a>
             <a
               href={`https://t.me/${lead.telegram_username.replace(/^@/, '')}`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="admin-crm-quick-btn admin-crm-quick-btn--tg !w-5 !h-5"
               title="Написать в Telegram"
               aria-label="Telegram"
@@ -1196,7 +1205,12 @@ const TRASH_IDS_PER_REQUEST = 100;
 
 type TrashConfirm = { kind: 'purge_selected'; ids: number[]; count: number } | { kind: 'purge_all'; count: number };
 
-function TrashPanel({ password, onChanged, refreshToken }: { password: string; onChanged: () => void; refreshToken: number }) {
+function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
+  password: string;
+  onChanged: () => void;
+  refreshToken: number;
+  inspectLead?: { query: string; nonce: number } | null;
+}) {
   const [open, setOpen] = useState(false);
   const [leads, setLeads] = useState<TrashedLead[]>([]);
   const [total, setTotal] = useState(0);
@@ -1213,6 +1227,14 @@ function TrashPanel({ password, onChanged, refreshToken }: { password: string; o
   const workingRef = useRef(false);
 
   const [confirming, setConfirming] = useState<TrashConfirm | null>(null);
+
+  useEffect(() => {
+    if (!inspectLead) return;
+    requestVersion.current += 1;
+    setOpen(true);
+    setConfirming(null);
+    setQuery(inspectLead.query);
+  }, [inspectLead]);
 
   const fetchPage = useCallback(async (offset: number): Promise<TrashListResponse> => {
     const params = new URLSearchParams({ limit: String(TRASH_PAGE_SIZE), offset: String(offset) });
@@ -1416,7 +1438,7 @@ function TrashPanel({ password, onChanged, refreshToken }: { password: string; o
               ) : null}
             </label>
             <button className="admin-button admin-button--quiet" type="button" onClick={() => void load()} disabled={loading || working}>
-              <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить
+              <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить корзину
             </button>
           </div>
           ) : null}
@@ -1645,6 +1667,8 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
   }, [checkedIds.length]);
 
   const [trashVersion, setTrashVersion] = useState(0);
+  const [trashedTarget, setTrashedTarget] = useState<{ id: number; name?: string | null } | null>(null);
+  const [trashInspect, setTrashInspect] = useState<{ query: string; nonce: number } | null>(null);
   const [view, setView] = useState<CrmView>(readStoredView);
   // На доске показывается больше сделок, чем на странице списка, поэтому
   // открытая с доски карточка хранится отдельно от постраничной выборки.
@@ -1676,7 +1700,25 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
   const mergePending = useRef(false);
   const mergeRequests = useRef(new Map<string, string>());
 
-  useEffect(() => { if (target?.section === 'leads' && target.leadId) { setQuery(String(target.leadId)); setStage('all'); setPriority('all'); setDue('all'); setView('list'); setSelectedId(target.leadId); } }, [target?.nonce, target?.leadId, target?.section]);
+  useEffect(() => {
+    if (target?.section !== 'leads') return;
+    if (target.leadId) {
+      setQuery(String(target.leadId));
+      setStage('all');
+      setPriority('all');
+      setDue('all');
+      setView('list');
+      setSelectedId(target.leadId);
+      return;
+    }
+    if (target.due || target.stage) {
+      setQuery('');
+      setStage(target.stage || 'all');
+      setPriority('all');
+      setDue(target.due || 'all');
+      setView('list');
+    }
+  }, [target?.nonce, target?.leadId, target?.due, target?.stage, target?.section]);
 
   const params = useMemo(() => {
     const value = new URLSearchParams({
@@ -1746,12 +1788,27 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
       setCorrectnessMigration(payload.capabilities?.requiredMigration || '');
       setMigration('');
       setSelectedId((current) => current && nextLeads.some((item) => item.id === current) ? current : nextLeads[0]?.id || null);
+      if (target?.section === 'leads' && target.leadId && query === String(target.leadId) && nextLeads.length === 0) {
+        try {
+          const trashRes = await fetch(`/api/admin/lead-trash?id=${target.leadId}&limit=1`, {
+            headers: { 'X-Admin-Password': password }, credentials: 'same-origin', cache: 'no-store',
+          });
+          const trashPayload = await trashRes.json().catch(() => null) as TrashListResponse | null;
+          if (!isLatest()) return;
+          const match = trashPayload?.success ? trashPayload.leads?.find((item) => item.id === target.leadId) : null;
+          setTrashedTarget(match ? { id: match.id, name: match.name } : null);
+        } catch {
+          if (isLatest()) setTrashedTarget(null);
+        }
+      } else {
+        setTrashedTarget(null);
+      }
     } catch (loadError) {
       if (isLatest()) setError(loadError instanceof Error ? loadError.message : 'Не удалось загрузить CRM');
     } finally {
       if (!quiet && isLatest()) setLoading(false);
     }
-  }, [offset, params, password]);
+  }, [offset, params, password, query, target?.leadId, target?.section]);
 
   useEffect(() => {
     setOffset(0);
@@ -1942,6 +1999,24 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
       <div className="admin-section-header"><div><p className="admin-eyebrow">CRM</p><h2 className="admin-title">Заявки и&nbsp;сделки</h2><p className="admin-subtitle">Единое рабочее место: приоритеты, задачи, заметки, деньги, качество лида и&nbsp;фактическая доставка событий в&nbsp;Meta.</p></div><button className="admin-button" type="button" onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить</button></div>
 
       {error ? <div className="admin-notice admin-notice--danger" role="alert">{error}</div> : null}
+      {trashedTarget ? (
+        <div className="admin-notice admin-notice--warning" role="status">
+          <span>
+            Заявка #{trashedTarget.id}
+            {trashedTarget.name ? ` (${trashedTarget.name})` : ''} находится в корзине.
+          </span>{' '}
+          <button
+            type="button"
+            className="admin-button admin-button--compact"
+            onClick={() => setTrashInspect((current) => ({
+              query: String(trashedTarget.id),
+              nonce: (current?.nonce || 0) + 1,
+            }))}
+          >
+            Показать в корзине
+          </button>
+        </div>
+      ) : null}
       {!editingReady ? <div className="admin-notice admin-notice--warning" role="status"><strong>Редактирование временно заблокировано.</strong> Просмотр CRM доступен, но для безопасного сохранения без дублей и потери изменений нужно применить миграцию <code>{correctnessMigration || '0017_crm_correctness.sql'}</code>.</div> : null}
 
       <div className="admin-crm-summary">
@@ -2320,47 +2395,9 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                     <p className="admin-crm-lead__service">{lead.service || lead.message}</p>
                   ) : null}
                   {cardFields.contact && (lead.phone || lead.telegram_username || lead.email) ? (
-                    <div className="admin-crm-lead__contact-row">
-                      <p className="admin-crm-lead__contact">
-                        {lead.phone || (lead.telegram_username ? `@${lead.telegram_username}` : lead.email)}
-                      </p>
-                      <div className="admin-crm-lead__quick-actions" onClick={(e) => e.stopPropagation()}>
-                        {lead.phone ? (
-                          <>
-                            <a
-                              href={`tel:${lead.phone}`}
-                              className="admin-crm-quick-btn admin-crm-quick-btn--call"
-                              title={`Позвонить ${lead.phone}`}
-                              aria-label={`Позвонить ${lead.phone}`}
-                            >
-                              <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                            </a>
-                            <a
-                              href={`https://wa.me/${formatWhatsAppPhone(lead.phone)}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="admin-crm-quick-btn admin-crm-quick-btn--wa"
-                              title="Написать в WhatsApp"
-                              aria-label="Написать в WhatsApp"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                            </a>
-                          </>
-                        ) : null}
-                        {lead.telegram_username ? (
-                          <a
-                            href={`https://t.me/${lead.telegram_username.replace(/^@/, '')}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="admin-crm-quick-btn admin-crm-quick-btn--tg"
-                            title={`Написать @${lead.telegram_username.replace(/^@/, '')}`}
-                            aria-label={`Написать в Telegram @${lead.telegram_username.replace(/^@/, '')}`}
-                          >
-                            <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                          </a>
-                        ) : null}
-                      </div>
-                    </div>
+                    <p className="admin-crm-lead__contact">
+                      {lead.phone || (lead.telegram_username ? `@${lead.telegram_username}` : lead.email)}
+                    </p>
                   ) : null}
                   <div className="admin-crm-lead__states">
                     <span>{stageLabel(lead.pipeline_stage)}</span>
@@ -2401,6 +2438,44 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                     </div>
                   ) : null}
                 </button>
+                {cardFields.contact && (lead.phone || lead.telegram_username) ? (
+                  <div className="admin-crm-lead__quick-actions admin-crm-lead__quick-bar">
+                    {lead.phone ? (
+                      <>
+                        <a
+                          href={`tel:${lead.phone}`}
+                          className="admin-crm-quick-btn admin-crm-quick-btn--call"
+                          title={`Позвонить ${lead.phone}`}
+                          aria-label={`Позвонить ${lead.phone}`}
+                        >
+                          <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                        </a>
+                        <a
+                          href={`https://wa.me/${formatWhatsAppPhone(lead.phone)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="admin-crm-quick-btn admin-crm-quick-btn--wa"
+                          title="Написать в WhatsApp"
+                          aria-label="Написать в WhatsApp"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        </a>
+                      </>
+                    ) : null}
+                    {lead.telegram_username ? (
+                      <a
+                        href={`https://t.me/${lead.telegram_username.replace(/^@/, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="admin-crm-quick-btn admin-crm-quick-btn--tg"
+                        title={`Написать @${lead.telegram_username.replace(/^@/, '')}`}
+                        aria-label={`Написать в Telegram @${lead.telegram_username.replace(/^@/, '')}`}
+                      >
+                        <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="admin-crm-mobile-actions" onClick={(e) => e.stopPropagation()}>
                   <div className="admin-crm-mobile-actions__row">
                     {lead.phone ? (
@@ -2417,7 +2492,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                         <a
                           href={`https://wa.me/${formatWhatsAppPhone(lead.phone)}`}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="admin-crm-mobile-btn admin-crm-mobile-btn--wa"
                           title="Написать в WhatsApp"
                           aria-label="Написать в WhatsApp"
@@ -2431,7 +2506,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                       <a
                         href={`https://t.me/${lead.telegram_username.replace(/^@/, '')}`}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="admin-crm-mobile-btn admin-crm-mobile-btn--tg"
                         title={`Telegram @${lead.telegram_username.replace(/^@/, '')}`}
                         aria-label={`Написать в Telegram @${lead.telegram_username.replace(/^@/, '')}`}
@@ -2569,7 +2644,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
           </div></AdminOverlay>
         ) : null}
 
-      <TrashPanel password={password} onChanged={() => void load(true)} refreshToken={trashVersion} />
+      <TrashPanel password={password} onChanged={() => void load(true)} refreshToken={trashVersion} inspectLead={trashInspect} />
       {facets?.services?.length ? <p className="admin-meta">Источники в текущей базе: {facets.services.slice(0, 5).map((item) => `${item.value} · ${item.count}`).join(', ')}</p> : null}
       </>
       ) : null}

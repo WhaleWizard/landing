@@ -13,11 +13,17 @@ import type { Article, Env } from '../_lib/types';
 export type PublicArticleSummary = Article & { _summary: true };
 
 export function toPublicArticleSummary(article: Article): PublicArticleSummary {
-  const { content: _content, ...summary } = article;
+  const {
+    content: _content,
+    faq: _faq,
+    seoTitle: _seoTitle,
+    seoDescription: _seoDescription,
+    ...summary
+  } = article;
   return {
     ...summary,
     // Keep one stable public shape so older clients remain compatible, but do
-    // not send every article body to listing pages and the home page.
+    // not send heavy article bodies or SEO/FAQ arrays to listing pages.
     content: '',
     _summary: true,
   };

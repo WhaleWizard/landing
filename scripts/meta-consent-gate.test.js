@@ -483,3 +483,87 @@ test('DA-33 and DA-147: one PageView event is one Meta send and one internal vie
     sqlite.close();
   }
 });
+
+test('G-22 and G-67: Telegram failure triggers LEAD_FALLBACK_WEBHOOK_URL, and D1-persisted CAPI events skip redundant KV writes', async () => {
+  const { d1, sqlite } = createProductionDatabase();
+  const leadEndpoint = await bundleEndpoint('functions/api/lead.ts');
+  const { wasMetaEventAlreadySent } = await bundleEndpoint('functions/_lib/meta-diagnostics.ts');
+  const originalFetch = globalThis.fetch;
+  const fallbackPayloads = [];
+  let telegramStatus = 500;
+
+  globalThis.fetch = async (url, options = {}) => {
+    const u = String(url);
+    if (u.includes('api.telegram.org')) {
+      return new Response('telegram down', { status: telegramStatus });
+    }
+    if (u.includes('fallback.example.test')) {
+      fallbackPayloads.push(JSON.parse(options.body));
+      return new Response('ok', { status: 200 });
+    }
+    if (u.includes('graph.facebook.com')) {
+      return new Response(JSON.stringify({ events_received: 1, fbtrace_id: 'fb-g67' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  const kvWrites = { diag: 0, idem: 0 };
+  const diagKv = { put: async () => { kvWrites.diag += 1; }, get: async () => null };
+  const idemKv = { put: async () => { kvWrites.idem += 1; }, get: async () => null };
+
+  const submitLead = async (eventId) => {
+    const pending = [];
+    const res = await leadEndpoint.onRequestPost({
+      request: makeTrustedRequest('https://www.whalewzrd.com/api/lead', {
+        event_id: eventId,
+        name: 'Fallback Check',
+        email: `${eventId}@example.com`,
+        marketing_consent: true,
+        consent_version: 1,
+        consent_source: 'user',
+        consent_region: 'UZ',
+      }),
+      env: {
+        DB: d1,
+        SITE_URL: 'https://www.whalewzrd.com',
+        TELEGRAM_BOT_TOKEN: 'bot-token',
+        TELEGRAM_CHAT_ID: '12345',
+        LEAD_FALLBACK_WEBHOOK_URL: 'https://fallback.example.test/hook',
+        META_CAPI_ACCESS_TOKEN: 'meta-token',
+        VITE_META_PIXEL_ID: '1234567890',
+        META_CAPI_DIAGNOSTICS: diagKv,
+        META_CAPI_IDEMPOTENCY: idemKv,
+      },
+      waitUntil: (p) => pending.push(p),
+    });
+    await Promise.allSettled(pending);
+    return res;
+  };
+
+  try {
+    // Telegram returns 500 -> LEAD_FALLBACK_WEBHOOK_URL must fire, and KV diag/idem stay untouched because D1 succeeded.
+    const r1 = await submitLead('g22-fail-tg');
+    assert.equal(r1.status, 200);
+    assert.equal(fallbackPayloads.length, 1, 'fallback webhook must be invoked when Telegram fails');
+    assert.equal(fallbackPayloads[0].event_id, 'g22-fail-tg');
+    assert.equal(kvWrites.diag, 0, 'G-67: D1 diagnostics write skips KV write');
+    assert.equal(kvWrites.idem, 0, 'G-67: D1 meta_outbox sent status skips KV idempotency write');
+    assert.equal(
+      await wasMetaEventAlreadySent({ DB: d1, META_CAPI_IDEMPOTENCY: idemKv }, 'Lead', 'g22-fail-tg'),
+      true,
+      'G-67: idempotency check reads sent state directly from meta_outbox in D1',
+    );
+
+    // Telegram recovers (200) -> fallback webhook must NOT fire.
+    telegramStatus = 200;
+    const r2 = await submitLead('g22-ok-tg');
+    assert.equal(r2.status, 200);
+    assert.equal(fallbackPayloads.length, 1, 'fallback webhook must not fire when Telegram succeeds');
+  } finally {
+    globalThis.fetch = originalFetch;
+    sqlite.close();
+  }
+});

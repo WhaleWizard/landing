@@ -1,5 +1,5 @@
 import { articleCollectionCacheControl, CACHE_CONTROL, matchCache, putCache } from './_lib/cache';
-import { fetchArticlesWithFallback, filterVisibleArticles } from './_lib/articles';
+import { fetchArticleSummariesWithFallback, filterVisibleArticles } from './_lib/articles';
 import { getArticlePath, renderLlmsTxt } from './_lib/seo';
 import { findPageLock, readPageLockSnapshot } from './_lib/page-locks';
 import { text } from './_lib/http';
@@ -21,13 +21,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const siteUrl = getSiteUrl(env, request);
     const staticRes = await next();
+    if (!staticRes.ok) throw new Error(`llms.txt static shell returned ${staticRes.status}`);
     const staticHeader = await staticRes.text();
 
     const { locks } = await readPageLockSnapshot(env, waitUntil);
     // Срок кэша — не дольше ближайшей запланированной публикации (DA-17), как
     // у карты сайта: иначе статья, вышедшая по расписанию, появлялась в своде
     // на пять минут позже.
-    const allArticles = await fetchArticlesWithFallback(env, request, waitUntil);
+    const allArticles = await fetchArticleSummariesWithFallback(env, request);
     const cacheControl = articleCollectionCacheControl(CACHE_CONTROL.sitemap, allArticles, Date.now());
     const articles = filterVisibleArticles(allArticles)
       .filter((article) => !findPageLock(locks, getArticlePath(article)));

@@ -245,7 +245,7 @@ export default function WorkspaceInvoice({
           <AdminButton
             disabled={busy}
             onClick={() => {
-              setDay(reminder?.due_at || data.today);
+              setDay(reminder?.due_at && reminder.due_at >= data.today ? reminder.due_at : data.today);
               setMode("reminder");
             }}
           >

@@ -445,11 +445,12 @@ interface DraggableBlockItemProps {
   onMoveArrow: (index: number, direction: -1 | 1) => void;
   onInsertAfter: (id: string, type?: BlockType, initial?: Partial<ContentBlock>) => void;
   onUpdate: (id: string, patch: Partial<ContentBlock>) => void;
+  onUpdateGalleryAppend: (id: string, newItems: MediaItem[]) => void;
   onUpload?: (file: File) => Promise<string | null>;
 }
 
 const DraggableBlockItem = memo(function DraggableBlockItem({
-  block, index, selected, onSelect, onMove, onDuplicate, onDelete, onMoveArrow, onInsertAfter, onUpdate, onUpload,
+  block, index, selected, onSelect, onMove, onDuplicate, onDelete, onMoveArrow, onInsertAfter, onUpdate, onUpdateGalleryAppend, onUpload,
 }: DraggableBlockItemProps) {
   const ref = useRef<HTMLDivElement>(null);
   const imageSelection = useRef(0);
@@ -609,16 +610,16 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'image' && (
         <div className="space-y-2">
-          <input aria-label="URL изображения" type="url" value={block.imageUrl || ''} onChange={(e) => {
+          <input aria-label="URL изображения" type="text" value={block.imageUrl || ''} onChange={(e) => {
             imageSelection.current += 1;
             onUpdate(block.id, { imageUrl: e.target.value });
-          }} placeholder="https://i.ibb.co/.../image.jpg" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+          }} placeholder="https://i.ibb.co/.../image.jpg или /uploads/..." className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
           <input aria-label="Альтернативный текст изображения" type="text" value={block.imageAlt || ''} onChange={(e) => onUpdate(block.id, { imageAlt: e.target.value })} placeholder="Alt текст изображения" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
           {onUpload && (
             <div className="admin-mobile-stack flex gap-2 items-end">
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">
                 <Upload className="w-4 h-4" />
-                <input type="file" accept="image/*" className="hidden" aria-label="Загрузить изображение" onChange={async (e) => {
+                <input type="file" accept="image/*" className="sr-only" aria-label="Загрузить изображение" onChange={async (e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
                   if (!file) return;
@@ -647,7 +648,8 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
             value={(block.items || []).map((item) => item.url).join('\n')}
             onChange={(e) => {
               const urls = e.target.value.split('\n').map((s) => s.trim()).filter(Boolean);
-              const items = urls.map((url) => ({ url, alt: '' }));
+              const altByUrl = new Map((block.items || []).map((item) => [item.url, item.alt]));
+              const items = urls.map((url) => ({ url, alt: altByUrl.get(url) || '' }));
               onUpdate(block.id, { items });
             }}
             rows={5}
@@ -658,16 +660,17 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
             <div className="admin-mobile-stack flex gap-2 items-end">
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">
                 <Upload className="w-4 h-4" />
-                <input type="file" accept="image/*" multiple className="hidden" aria-label="Загрузить изображения галереи" onChange={async (e) => {
-                  const files = e.target.files;
-                  if (!files?.length) return;
-                  const newItems: MediaItem[] = [];
-                  for (let i = 0; i < files.length; i++) {
-                    const url = await onUpload(files[i]);
-                    if (url) newItems.push({ url, alt: '' });
+                <input type="file" accept="image/*" multiple className="sr-only" aria-label="Загрузить изображения галереи" onChange={async (e) => {
+                  const files = e.target.files ? Array.from(e.target.files) : [];
+                  e.target.value = '';
+                  if (!files.length) return;
+                  const uploaded: MediaItem[] = [];
+                  for (const file of files) {
+                    const url = await onUpload(file);
+                    if (url) uploaded.push({ url, alt: '' });
                   }
-                  if (newItems.length > 0) {
-                    onUpdate(block.id, { items: [...(block.items || []), ...newItems] });
+                  if (uploaded.length > 0) {
+                    onUpdateGalleryAppend(block.id, uploaded);
                   }
                 }} />
               </label>
@@ -680,12 +683,13 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
         <div className="space-y-2">
           <input aria-label="Текст кнопки скачивания" type="text" value={block.downloadLabel || ''} onChange={(e) => onUpdate(block.id, { downloadLabel: e.target.value })} placeholder="Текст кнопки" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
           <div className="admin-mobile-stack flex gap-2">
-            <input aria-label="Ссылка на файл" type="url" value={block.downloadUrl || ''} onChange={(e) => onUpdate(block.id, { downloadUrl: e.target.value })} placeholder="Ссылка на файл" className="flex-1 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+            <input aria-label="Ссылка на файл" type="text" value={block.downloadUrl || ''} onChange={(e) => onUpdate(block.id, { downloadUrl: e.target.value })} placeholder="Ссылка на файл (https://... или /uploads/...)" className="flex-1 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
             {onUpload && (
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">
                 <Upload className="w-4 h-4" />
-                <input type="file" className="hidden" aria-label="Загрузить файл" onChange={async (e) => {
+                <input type="file" className="sr-only" aria-label="Загрузить файл" onChange={async (e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (!file) return;
                   const url = await onUpload(file);
                   if (url) onUpdate(block.id, { downloadUrl: url });
@@ -725,6 +729,10 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [markdownMode, setMarkdownMode] = useState(false);
   const [mdText, setMdText] = useState('');
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+  const historyRef = useRef(history);
+  historyRef.current = history;
 
   const [viewMode, setViewMode] = useState<'editor' | 'split' | 'preview'>(() => {
     try {
@@ -780,9 +788,12 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
     isExternalSyncRef.current = true;
     blocksTouchedRef.current = false;
     handedHtmlRef.current = null;
+    blocksRef.current = nextBlocks;
+    const emptyHistory = { past: [], future: [] };
+    historyRef.current = emptyHistory;
     setBlocks(nextBlocks);
     setHtmlOutput(serializeBlocks(nextBlocks));
-    setHistory({ past: [], future: [] });
+    setHistory(emptyHistory);
     // Другая статья или восстановленная версия: режим Markdown закрывается
     // вместе с чужим текстом. Иначе «Визуальный» применял бы к новой статье
     // markdown предыдущей и перезаписывал бы её.
@@ -822,20 +833,29 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
   }, [htmlOutput, content, onChange, readOnly]);
 
   const setBlocksWithHistory = useCallback((updater: ContentBlock[] | ((prev: ContentBlock[]) => ContentBlock[]), keepHistory = true) => {
-    setBlocks((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      // Все реальные операции редактора возвращают новый массив, а no-op — prev.
-      // Сравнение ссылок не сериализует всю статью на каждое нажатие клавиши.
-      if (next !== prev) blocksTouchedRef.current = true;
-      if (keepHistory && next !== prev) {
-        setHistory((current) => ({
-          past: [...current.past, prev].slice(-MAX_HISTORY),
-          future: [],
-        }));
-      }
-      return next;
-    });
+    const prev = blocksRef.current;
+    const next = typeof updater === 'function' ? updater(prev) : updater;
+    // Все реальные операции редактора возвращают новый массив, а no-op — prev.
+    // Сравнение ссылок не сериализует всю статью на каждое нажатие клавиши.
+    if (next === prev) return;
+    blocksTouchedRef.current = true;
+    blocksRef.current = next;
+    setBlocks(next);
+    if (keepHistory) {
+      const nextHistory = {
+        past: [...historyRef.current.past, prev].slice(-MAX_HISTORY),
+        future: [],
+      };
+      historyRef.current = nextHistory;
+      setHistory(nextHistory);
+    }
   }, []);
+
+  const appendGalleryItems = useCallback((id: string, newItems: MediaItem[]) => {
+    setBlocksWithHistory((prev) => prev.map((block) => (
+      block.id === id ? { ...block, items: [...(block.items || []), ...newItems] } : block
+    )));
+  }, [setBlocksWithHistory]);
 
   // Markdown при входе в режим, уже применённый к блокам markdown и блоки на
   // момент входа. Текст без правок в блоки не превращается: круг «блоки →
@@ -957,42 +977,45 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
   }, [blocks.length, setBlocksWithHistory]);
 
   const duplicateById = useCallback((id: string) => {
-    setBlocksWithHistory((prev) => {
-      const index = prev.findIndex((item) => item.id === id);
-      if (index < 0) return prev;
-      const copy = duplicateBlock(prev[index]);
-      const next = [...prev];
-      next.splice(index + 1, 0, copy);
-      setSelectedBlockId(copy.id);
-      return next;
-    });
+    const prev = blocksRef.current;
+    const index = prev.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    const copy = duplicateBlock(prev[index]);
+    const next = [...prev];
+    next.splice(index + 1, 0, copy);
+    setBlocksWithHistory(next);
+    setSelectedBlockId(copy.id);
   }, [setBlocksWithHistory]);
 
   const undo = useCallback(() => {
-    setHistory((current) => {
-      if (current.past.length === 0) return current;
-      const previous = current.past[current.past.length - 1];
-      blocksTouchedRef.current = true;
-      setBlocks(() => previous);
-      return {
-        past: current.past.slice(0, -1),
-        future: [blocks, ...current.future].slice(0, MAX_HISTORY),
-      };
-    });
-  }, [blocks]);
+    const current = historyRef.current;
+    if (current.past.length === 0) return;
+    const previous = current.past[current.past.length - 1];
+    const nextHistory = {
+      past: current.past.slice(0, -1),
+      future: [blocksRef.current, ...current.future].slice(0, MAX_HISTORY),
+    };
+    blocksTouchedRef.current = true;
+    blocksRef.current = previous;
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
+    setBlocks(previous);
+  }, []);
 
   const redo = useCallback(() => {
-    setHistory((current) => {
-      if (current.future.length === 0) return current;
-      const next = current.future[0];
-      blocksTouchedRef.current = true;
-      setBlocks(() => next);
-      return {
-        past: [...current.past, blocks].slice(-MAX_HISTORY),
-        future: current.future.slice(1),
-      };
-    });
-  }, [blocks]);
+    const current = historyRef.current;
+    if (current.future.length === 0) return;
+    const next = current.future[0];
+    const nextHistory = {
+      past: [...current.past, blocksRef.current].slice(-MAX_HISTORY),
+      future: current.future.slice(1),
+    };
+    blocksTouchedRef.current = true;
+    blocksRef.current = next;
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
+    setBlocks(next);
+  }, []);
 
   // Горячие клавиши из подсказки под палитрой. Клавиши сверяются по
   // `event.code`, а не по `event.key`: на русской раскладке Ctrl+Z даёт «я» (то
@@ -1023,7 +1046,7 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
         return;
       }
 
-      if (!event.ctrlKey || event.key !== 'Enter' || !target?.closest('.admin-article-editor')) return;
+      if (!withControl || event.altKey || (event.code !== 'Enter' && event.code !== 'NumpadEnter') || !target?.closest('.admin-article-editor')) return;
       const current = blocks.find((block) => block.id === selectedBlockId);
       if (!current) return;
       event.preventDefault();
@@ -1107,6 +1130,7 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
               onMoveArrow={moveBlockByArrow}
               onInsertAfter={insertBlockAfter}
               onUpdate={updateBlock}
+              onUpdateGalleryAppend={appendGalleryItems}
               onUpload={onUpload}
             />
           ))}

@@ -15,7 +15,7 @@ import '../../styles/admin-theme.css';
 import '../../styles/admin-workspace.css';
 import type { WorkspaceTarget } from '../../../shared/admin-workspace';
 import { WorkspaceGuardContext } from '../components/admin/workspace/useWorkspaceGuard';
-import { lazy, memo, Suspense, useEffect, useState, useMemo, useCallback, useDeferredValue, useRef, createContext, useContext } from 'react';
+import { Component, lazy, memo, Suspense, useEffect, useState, useMemo, useCallback, useDeferredValue, useRef, createContext, useContext, type ErrorInfo, type ReactNode } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
 import type { ArticleEditorHandle } from '../components/ArticleEditor';
 import { m, useReducedMotion } from 'motion/react';
@@ -76,6 +76,53 @@ const AdminLaunchpad = lazy(() => import('../components/admin/AdminLaunchpad'));
 const AdminUnitEconomics = lazy(() => import('../components/admin/AdminUnitEconomics'));
 const AdminAlerts = lazy(() => import('../components/admin/AdminAlerts'));
 const AdminAuditTrail = lazy(() => import('../components/admin/AdminAuditTrail'));
+
+const ARTICLE_PAGE_SIZE = 40;
+
+class AdminSectionErrorBoundary extends Component<
+  { children: ReactNode; sectionKey: string },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Непредвиденная ошибка' };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.warn(`[admin] section "${this.props.sectionKey}" crashed:`, error, info);
+  }
+
+  componentDidUpdate(prevProps: { sectionKey: string }) {
+    if (prevProps.sectionKey !== this.props.sectionKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="admin-panel admin-stack p-6" role="alert">
+          <div className="admin-notice admin-notice--danger">
+            <strong>Раздел временно не отображается</strong>
+            <br />
+            {this.state.message || 'Произошла ошибка при отрисовке раздела.'}
+          </div>
+          <div>
+            <button
+              type="button"
+              className="admin-button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+            >
+              Попробовать снова
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 type AdminView = 'dashboard' | 'planner' | 'articles' | 'leads' | 'clients' | 'projects' | 'finance' | 'media' | 'health' | 'access' | 'meta' | 'attribution' | 'content' | 'performance' | 'goals' | 'report' | 'events' | 'migrations' | 'seo' | 'launchpad' | 'unit_econ' | 'alerts' | 'audit';
 type AdminNavKey = AdminView | 'cases';
@@ -820,7 +867,7 @@ function AdminThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === '[') {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'BracketLeft' || e.key === '[')) {
         e.preventDefault();
         setSidebarCollapsedState((c) => !c);
       }
@@ -992,8 +1039,7 @@ function formatStaleAge(days: number): string {
   const months = Math.floor(days / 30);
   if (months < 12) return `${months} мес.`;
   const years = Math.floor(months / 12);
-  if (years === 1) return 'год';
-  return `${years} ${years < 5 ? 'года' : 'лет'}`;
+  return withPlural(years, ['год', 'года', 'лет']);
 }
 
 interface AdminArticleItemProps {
@@ -1331,6 +1377,11 @@ export default function Admin() {
     }
   });
   const [articleSort, setArticleSort] = useState<'date-desc' | 'date-asc' | 'title-asc' | 'title-desc' | 'stale'>('date-desc');
+  const [articleLimit, setArticleLimit] = useState(ARTICLE_PAGE_SIZE);
+
+  useEffect(() => {
+    setArticleLimit(ARTICLE_PAGE_SIZE);
+  }, [query, adminSectionFilter, articleSubFilter, articleSort]);
 
   const changeArticleViewMode = (mode: 'list' | 'grid') => {
     setArticleViewMode(mode);
@@ -1396,11 +1447,12 @@ export default function Admin() {
 
   const sortedArticles = useMemo(() => {
     const copy = [...filteredBySection];
+    const dateScore = (article: Article) => Date.parse(article.publishedAt || article.updatedAt || '') || 0;
     switch (articleSort) {
       case 'date-desc':
-        return copy.sort((a, b) => new Date(b.publishedAt || b.updatedAt || '').getTime() - new Date(a.publishedAt || a.updatedAt || '').getTime());
+        return copy.sort((a, b) => (dateScore(b) - dateScore(a)) || ((b.id || 0) - (a.id || 0)));
       case 'date-asc':
-        return copy.sort((a, b) => new Date(a.publishedAt || a.updatedAt || '').getTime() - new Date(b.publishedAt || b.updatedAt || '').getTime());
+        return copy.sort((a, b) => (dateScore(a) - dateScore(b)) || ((a.id || 0) - (b.id || 0)));
       case 'title-asc':
         return copy.sort((a, b) => a.title.localeCompare(b.title, 'ru'));
       case 'title-desc':
@@ -1411,6 +1463,7 @@ export default function Admin() {
         return copy;
     }
   }, [filteredBySection, articleSort]);
+  const visibleArticles = useMemo(() => sortedArticles.slice(0, articleLimit), [sortedArticles, articleLimit]);
   const articleStats = useMemo(() => {
     const drafts = articles.filter((article) => article.status === 'draft').length;
     const planned = articles.filter((article) => (
@@ -2074,6 +2127,13 @@ export default function Admin() {
     leaveGuardRef.current ? leaveGuardRef.current() : true
   ), []);
 
+  const isEditingArticleOpen = Boolean(editingArticle);
+  useEffect(() => {
+    if (adminView !== 'articles' || !isEditingArticleOpen) return undefined;
+    registerLeaveGuard(confirmLeaveEditor);
+    return () => registerLeaveGuard(null);
+  }, [adminView, confirmLeaveEditor, isEditingArticleOpen, registerLeaveGuard]);
+
   const navigateWorkspace = useCallback((target: WorkspaceTarget) => {
     void (async () => {
       if (!(await confirmLeaveSection())) return;
@@ -2284,7 +2344,7 @@ export default function Admin() {
           searchText: 'Просроченные сделки напоминания дедлайн',
           keywords: ['просроченные', 'дедлайн', 'overdue'],
           icon: <Clock3 />,
-          run: () => { void navigateToAdminSection('leads'); },
+          run: () => { navigateWorkspace({ section: 'leads', due: 'overdue' }); },
         },
         {
           id: 'crm-nostep',
@@ -2292,7 +2352,7 @@ export default function Admin() {
           searchText: 'Сделки без следующего шага зависшие касания',
           keywords: ['без шага', 'зависшие', 'касание'],
           icon: <AlertTriangle />,
-          run: () => { void navigateToAdminSection('leads'); },
+          run: () => { navigateWorkspace({ section: 'leads', due: 'none' }); },
         },
         {
           id: 'crm-won',
@@ -2300,7 +2360,7 @@ export default function Admin() {
           searchText: 'Выигранные сделки оплаченные клиенты успех',
           keywords: ['выиграно', 'успех', 'оплата', 'won'],
           icon: <CheckCircle2 />,
-          run: () => { void navigateToAdminSection('leads'); },
+          run: () => { navigateWorkspace({ section: 'leads', stage: 'won' }); },
         },
         {
           id: 'crm-clients',
@@ -2329,7 +2389,7 @@ export default function Admin() {
           searchText: 'Тяжёлые файлы медиатеки больше 500 КБ оптимизация',
           keywords: ['тяжелые', 'большие', 'вес', 'оптимизация'],
           icon: <Images />,
-          run: () => { void navigateToAdminSection('media'); },
+          run: () => { navigateWorkspace({ section: 'media', mediaFilter: 'heavy' }); },
         },
         {
           id: 'media-unused',
@@ -2337,7 +2397,7 @@ export default function Admin() {
           searchText: 'Неиспользуемые файлы кандидаты на удаление очистка',
           keywords: ['мусор', 'кандидаты', 'очистка', 'удалить'],
           icon: <Trash2 />,
-          run: () => { void navigateToAdminSection('media'); },
+          run: () => { navigateWorkspace({ section: 'media', mediaFilter: 'unused' }); },
         },
       ],
     },
@@ -2581,6 +2641,7 @@ export default function Admin() {
 
             <WorkspaceGuardContext.Provider value={registerLeaveGuard}>
             {workspaceTarget?.returnTo && <button type="button" className="admin-button admin-button--quiet ws-return" onClick={()=>navigateWorkspace(workspaceTarget.returnTo!)}>← Вернуться к предыдущему экрану</button>}
+            <AdminSectionErrorBoundary sectionKey={adminView}>
             <Suspense fallback={<AdminSectionSkeleton />}>
               <m.div
                 key={adminView}
@@ -2613,7 +2674,7 @@ export default function Admin() {
               {adminView === 'audit' && (
                 <AdminAuditTrail
                   password={password}
-                  onOpenLead={() => { void navigateToAdminSection('leads'); }}
+                  onOpenLead={(leadId) => { navigateWorkspace({ section: 'leads', leadId }); }}
                 />
               )}
               {adminView === 'alerts' && (
@@ -2663,7 +2724,7 @@ export default function Admin() {
                 <h2 className="admin-title">
                   {adminSectionFilter === 'cases' ? 'Кейсы' : adminSectionFilter === 'all' ? 'Все публикации' : 'Статьи'}
                 </h2>
-                <button onClick={() => {
+                <button type="button" onClick={() => {
                   // Раздел новой статьи подстраивается под активный фильтр:
                   // включён фильтр «Кейсы» — сразу создаём кейс
                   void createArticleDraft(adminSectionFilter === 'cases' ? CASES_CATEGORY : '');
@@ -2829,49 +2890,69 @@ export default function Admin() {
                   Ничего не найдено. Проверьте поиск или фильтр раздела.
                 </div>
               ) : articleViewMode === 'grid' ? (
-                <div className="admin-article-grid scrollbar-brand">
-                  {sortedArticles.map((article) => {
-                    const featuredIndex = featuredSlugs.indexOf(article.slug);
-                    return (
-                      <AdminArticleCard
-                        key={article.slug}
-                        article={article}
-                        featuredIndex={featuredIndex >= 0 ? featuredIndex : null}
-                        featuredCount={featuredSlugs.length}
-                        canFeature={!isCaseArticle(article)}
-                        featuredSaving={featuredSaving}
-                        onEdit={openArticleForEdit}
-                        onDuplicate={duplicateArticle}
-                        onDelete={handleDelete}
-                        onToggleFeatured={toggleFeatured}
-                        onMoveFeatured={moveFeatured}
-                        locked={isProtectedArticle(article)}
-                      />
-                    );
-                  })}
-                </div>
+                <>
+                  <div className="admin-article-grid scrollbar-brand">
+                    {visibleArticles.map((article) => {
+                      const featuredIndex = featuredSlugs.indexOf(article.slug);
+                      return (
+                        <AdminArticleCard
+                          key={article.slug}
+                          article={article}
+                          featuredIndex={featuredIndex >= 0 ? featuredIndex : null}
+                          featuredCount={featuredSlugs.length}
+                          canFeature={!isCaseArticle(article)}
+                          featuredSaving={featuredSaving}
+                          onEdit={openArticleForEdit}
+                          onDuplicate={duplicateArticle}
+                          onDelete={handleDelete}
+                          onToggleFeatured={toggleFeatured}
+                          onMoveFeatured={moveFeatured}
+                          locked={isProtectedArticle(article)}
+                        />
+                      );
+                    })}
+                  </div>
+                  {sortedArticles.length > visibleArticles.length && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--adm-fg)]/65">
+                      <span>Показано {visibleArticles.length} из {sortedArticles.length}</span>
+                      <button type="button" onClick={() => setArticleLimit((n) => n + ARTICLE_PAGE_SIZE)} className="admin-button admin-button--quiet">
+                        Показать ещё ({Math.min(ARTICLE_PAGE_SIZE, sortedArticles.length - visibleArticles.length)})
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
-                <div className="admin-article-list space-y-2 max-h-[600px] overflow-y-auto scrollbar-brand">
-                  {sortedArticles.map((article) => {
-                    const featuredIndex = featuredSlugs.indexOf(article.slug);
-                    return (
-                      <AdminArticleItem
-                        key={article.slug}
-                        article={article}
-                        featuredIndex={featuredIndex >= 0 ? featuredIndex : null}
-                        featuredCount={featuredSlugs.length}
-                        canFeature={!isCaseArticle(article)}
-                        featuredSaving={featuredSaving}
-                        onEdit={openArticleForEdit}
-                        onDuplicate={duplicateArticle}
-                        onDelete={handleDelete}
-                        onToggleFeatured={toggleFeatured}
-                        onMoveFeatured={moveFeatured}
-                        locked={isProtectedArticle(article)}
-                      />
-                    );
-                  })}
-                </div>
+                <>
+                  <div className="admin-article-list space-y-2 max-h-[600px] overflow-y-auto scrollbar-brand">
+                    {visibleArticles.map((article) => {
+                      const featuredIndex = featuredSlugs.indexOf(article.slug);
+                      return (
+                        <AdminArticleItem
+                          key={article.slug}
+                          article={article}
+                          featuredIndex={featuredIndex >= 0 ? featuredIndex : null}
+                          featuredCount={featuredSlugs.length}
+                          canFeature={!isCaseArticle(article)}
+                          featuredSaving={featuredSaving}
+                          onEdit={openArticleForEdit}
+                          onDuplicate={duplicateArticle}
+                          onDelete={handleDelete}
+                          onToggleFeatured={toggleFeatured}
+                          onMoveFeatured={moveFeatured}
+                          locked={isProtectedArticle(article)}
+                        />
+                      );
+                    })}
+                  </div>
+                  {sortedArticles.length > visibleArticles.length && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--adm-fg)]/65">
+                      <span>Показано {visibleArticles.length} из {sortedArticles.length}</span>
+                      <button type="button" onClick={() => setArticleLimit((n) => n + ARTICLE_PAGE_SIZE)} className="admin-button admin-button--quiet">
+                        Показать ещё ({Math.min(ARTICLE_PAGE_SIZE, sortedArticles.length - visibleArticles.length)})
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
 
               {/* Окупаемость и календарь стоят под списком и свёрнуты: раньше
@@ -3146,13 +3227,13 @@ export default function Admin() {
                         setEditingArticle({ ...editingArticle, image: e.target.value });
                       }} className="flex-1 w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
                       <label className="cursor-pointer px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] hover:bg-[var(--adm-muted)]/50 text-[var(--adm-fg)] transition-all flex items-center justify-center gap-2 whitespace-nowrap">
-                        <Upload className="w-4 h-4" />
+                        <Upload className="w-4 h-4" aria-hidden="true" />
                         <span className="sm:hidden">Загрузить файл</span>
                         <input
                           type="file"
                           aria-label="Загрузить обложку"
                           accept="image/*"
-                          className="hidden"
+                          className="sr-only"
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
                             // Сброс позволяет выбрать тот же файл повторно.
@@ -3186,8 +3267,12 @@ export default function Admin() {
 
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Slug (URL-адрес статьи)</label>
-                    <input aria-label="Slug публикации" type="text" value={editingArticle.slug} onChange={(e) => handleSlugChange(e.target.value)} onBlur={() => setEditingArticle((current) => current ? { ...current, slug: transliterate(current.slug) } : current)} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
-                    <p className="text-xs text-[var(--adm-fg)]/50 mt-1">Автоматически из заголовка (если не трогать вручную). Только латиница и дефисы.</p>
+                    <input aria-label="Slug публикации" type="text" value={editingArticle.slug} readOnly={Boolean(editingArticle.id)} onChange={(e) => { if (!editingArticle.id) handleSlugChange(e.target.value); }} onBlur={() => { if (!editingArticle.id) setEditingArticle((current) => current ? { ...current, slug: transliterate(current.slug) } : current); }} className={`w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all${editingArticle.id ? ' opacity-70 cursor-not-allowed' : ''}`} />
+                    <p className="text-xs text-[var(--adm-fg)]/50 mt-1">
+                      {editingArticle.id
+                        ? 'Адрес зафиксирован после создания публикации, чтобы не ломать существующие ссылки.'
+                        : 'Автоматически из заголовка (если не трогать вручную). Только латиница и дефисы.'}
+                    </p>
                   </div>
                   </section>
 
@@ -3215,13 +3300,13 @@ export default function Admin() {
                   )}
 
                   <div className="admin-editor-actions flex gap-3" aria-busy={isSavingArticle}>
-                    <button onClick={() => handleSave('published')} disabled={isEditingProtected || isSavingArticle || isUploadingCover} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[var(--adm-primary-solid)] to-[var(--adm-primary-solid-hover)] text-white font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
+                    <button type="button" onClick={() => handleSave('published')} disabled={isEditingProtected || isSavingArticle || isUploadingCover} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[var(--adm-primary-solid)] to-[var(--adm-primary-solid-hover)] text-white font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
                       <Save className="w-4 h-4" /> {isSavingArticle ? 'Сохраняю…' : 'Сохранить и опубликовать'}
                     </button>
-                    <button onClick={() => handleSave('draft')} disabled={isEditingProtected || isSavingArticle || isUploadingCover} className="px-6 py-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <button type="button" onClick={() => handleSave('draft')} disabled={isEditingProtected || isSavingArticle || isUploadingCover} className="px-6 py-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                       <EyeOff className="w-4 h-4" /> Черновик
                     </button>
-                    <button onClick={closeArticleEditor} className="px-6 py-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50 transition-all">Отмена</button>
+                    <button type="button" onClick={closeArticleEditor} className="px-6 py-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50 transition-all">Отмена</button>
                   </div>
                 </div>
               ) : null}
@@ -3230,6 +3315,7 @@ export default function Admin() {
               )}
               </m.div>
             </Suspense>
+            </AdminSectionErrorBoundary>
             </WorkspaceGuardContext.Provider>
             </div>
           </main>

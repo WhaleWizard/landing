@@ -89,11 +89,107 @@ export function queueLeadForRetry(endpoint: string, payload: unknown, retryAt?: 
  * `durable: true`. Исключение — `ignored: true`: так сервер отвечает ловушке
  * для ботов, и форма не должна выдавать боту, что его распознали.
  */
-export async function isLeadSaveConfirmed(res: Response): Promise<boolean> {
-  if (!res.ok) return false;
-  if (!(res.headers.get('content-type') || '').includes('application/json')) return false;
+type LeadConfirmation = {
+  confirmed: boolean;
+  ignored: boolean;
+};
+
+async function readLeadConfirmation(res: Response): Promise<LeadConfirmation> {
+  if (!res.ok) return { confirmed: false, ignored: false };
+  if (!(res.headers.get('content-type') || '').includes('application/json')) {
+    return { confirmed: false, ignored: false };
+  }
   const payload = await res.json().catch(() => null) as { success?: unknown; durable?: unknown; ignored?: unknown } | null;
-  return payload?.success === true && (payload.durable === true || payload.ignored === true);
+  if (payload?.success !== true) return { confirmed: false, ignored: false };
+  const ignored = payload.ignored === true;
+  return { confirmed: payload.durable === true || ignored, ignored };
+}
+
+export async function isLeadSaveConfirmed(res: Response): Promise<boolean> {
+  return (await readLeadConfirmation(res)).confirmed;
+}
+
+const NON_PII_EVENT_DATA_FIELDS = [
+  'service',
+  'service_slug',
+  'form_id',
+  'form_variant',
+  'website_domain',
+  'lead_source_page',
+  'page_path',
+  'page_title',
+  'page_location',
+  'referrer',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'utm_id',
+  'gclid',
+  'wbraid',
+  'gbraid',
+  'yclid',
+  'fbclid',
+  'fbp',
+  'fbc',
+  'external_id',
+  'session_id',
+  'first_touch_url',
+  'first_touch_at',
+  'last_touch_url',
+  'last_touch_at',
+  'consent_version',
+  'consent_source',
+  'consent_region',
+  'consent_timestamp',
+] as const;
+
+function asOptionalText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+async function trackConfirmedRetryLead(payload: unknown): Promise<void> {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+  const record = payload as Record<string, unknown>;
+  const consent = loadConsent();
+  const marketingGranted = consent?.categories.marketing === true && record.marketing_consent === true;
+  const analyticsGranted = consent?.categories.analytics === true;
+  if (!marketingGranted && !analyticsGranted) return;
+
+  try {
+    const { prepareTrackingQueues, rememberMetaLeadIdentifiers, trackLead } = await import('../consent/consent');
+    if (marketingGranted) {
+      await rememberMetaLeadIdentifiers({
+        email: asOptionalText(record.email),
+        phone: asOptionalText(record.phone),
+        name: asOptionalText(record.name),
+      }).catch(() => {});
+    }
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.location) {
+      try {
+        prepareTrackingQueues({ analytics: analyticsGranted, marketing: marketingGranted });
+      } catch {
+        // Queue initialization must not block lead tracking after confirmed delivery.
+      }
+    }
+
+    const eventData: Record<string, unknown> = {
+      marketing_consent: marketingGranted,
+    };
+    for (const field of NON_PII_EVENT_DATA_FIELDS) {
+      if (record[field] !== undefined) eventData[field] = record[field];
+    }
+    const contactMethod = asOptionalText(record.contact_method) || asOptionalText(record.contactMethod);
+    if (contactMethod) eventData.contact_method = contactMethod;
+    const phone = asOptionalText(record.phone);
+    if (phone !== undefined) eventData.phone_collected = Boolean(phone.trim());
+
+    trackLead(asOptionalText(record.event_id), eventData);
+  } catch {
+    // A browser analytics failure must never requeue a server-confirmed lead.
+  }
 }
 
 export function isRetryableLeadStatus(status: number): boolean {
@@ -137,8 +233,12 @@ async function sendQueuedLeads(): Promise<void> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...(payload as Record<string, unknown>), turnstile_token: freshToken }),
       });
-      if (await isLeadSaveConfirmed(res) || isPermanentRejection(res.status)) {
+      const confirmation = await readLeadConfirmation(res);
+      if (confirmation.confirmed || isPermanentRejection(res.status)) {
         await updateQueue((queue) => queue.filter((record) => record.id !== current.id));
+        if (confirmation.confirmed && !confirmation.ignored) {
+          await trackConfirmedRetryLead(payload);
+        }
       } else {
         const retryAt = readLeadRetryAfter(res.headers.get('Retry-After'));
         if (retryAt) {

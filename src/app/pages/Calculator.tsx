@@ -1,11 +1,8 @@
-import { lazy, Suspense } from 'react';
 import BudgetCalculator from '../components/BudgetCalculator';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import SEO from '../components/SEO';
-
-const Footer = lazy(() => import('../components/Footer'));
 
 export default function CalculatorPage() {
   return (
@@ -29,11 +26,7 @@ export default function CalculatorPage() {
         {/* Подвал — вне серверной разметки: страница приходит готовой из HTML и
             гидратируется, а ленивый модуль внутри renderToString отдавал бы
             границу «дорисовать с клиента» и ошибку гидратации. */}
-        <ClientOnly>
-          <Suspense fallback={null}>
-            <Footer />
-          </Suspense>
-        </ClientOnly>
+        <DeferredFooter />
       </main>
     </>
   );

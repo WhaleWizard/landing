@@ -1,10 +1,10 @@
 import { typographText } from '../utils/typography';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { m } from 'motion/react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { ArrowRight, BookOpenText, Filter, Layers3, Link2, Search, Smartphone } from 'lucide-react';
-import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import SEO from '../components/SEO';
@@ -26,16 +26,11 @@ import {
 import { hasGeneratedFirstScreen, isInitialEntry } from '../utils/firstScreen';
 import { preferredScrollBehavior } from '../utils/motionPreference';
 import { useManagedTitleFit } from '../utils/contentTypography';
-import { useIdleReady } from '../hooks/useIdleReady';
 
 /** Заголовок страницы на телефоне — не больше двух строк. */
 const STATIC_TITLE_LINES = { titleMaxLinesMobile: 2 } as const;
 const STATIC_TITLE_MIN_FONT_SIZE = 20;
 const CTA_TITLE_MIN_FONT_SIZE = 16;
-
-// Подвал — вне серверной разметки: React.lazy внутри renderToString отдаёт
-// границу «дорисовать с клиента», и гидратация перестраивала бы страницу.
-const Footer = lazy(() => import('../components/Footer'));
 
 /**
  * Содержимое термина — всегда в разметке (`forceMount`): определения лежат в
@@ -67,7 +62,8 @@ function GlossaryTermContent({ children }: { children: ReactNode }) {
 type CollectionFilter = 'all' | (typeof glossaryCollections)[number]['id'];
 type SectionFilter = 'all' | GlossarySectionId;
 
-const normalizeLabel = (value: string): string => value.toLowerCase().replace(/[^a-zа-яё0-9]+/giu, '');
+const normalizeLabel = (value: string): string => value.toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/giu, '');
+const foldYo = (value: string): string => value.toLowerCase().replace(/ё/g, 'е');
 const shouldShowAbbreviation = (item: MarketingGlossaryItem): boolean => (
   Boolean(item.abbreviation) && normalizeLabel(item.term) !== normalizeLabel(item.abbreviation || '')
 );
@@ -84,6 +80,7 @@ function glossaryTerm(id: string): MarketingGlossaryItem | undefined {
 
 function glossarySearchScore(item: MarketingGlossaryItem, query: string): number {
   const normalizedQuery = normalizeLabel(query);
+  const foldedQuery = foldYo(query);
   const aliases = (item.aliases || []).map((alias) => alias.value);
   const exactValues = [item.term, item.abbreviation, item.officialName, ...aliases].filter(Boolean) as string[];
 
@@ -97,7 +94,7 @@ function glossarySearchScore(item: MarketingGlossaryItem, query: string): number
     ...(item.platforms || []),
   ].filter(Boolean) as string[];
 
-  if (primaryValues.some((value) => value.toLowerCase().includes(query))) return 1;
+  if (primaryValues.some((value) => foldYo(value).includes(foldedQuery))) return 1;
 
   const explanatoryValues = [
     item.definition,
@@ -107,7 +104,7 @@ function glossarySearchScore(item: MarketingGlossaryItem, query: string): number
     ...(item.aliases || []).map((alias) => alias.scope),
   ].filter(Boolean) as string[];
 
-  return explanatoryValues.some((value) => value.toLowerCase().includes(query))
+  return explanatoryValues.some((value) => foldYo(value).includes(foldedQuery))
     ? 2
     : Number.POSITIVE_INFINITY;
 }
@@ -128,8 +125,6 @@ export default function MarketingGlossaryPage() {
   const [selectedSection, setSelectedSection] = useState<SectionFilter>('all');
   const [selectedCollection, setSelectedCollection] = useState<CollectionFilter>('all');
   const [openTermId, setOpenTermId] = useState('');
-  // Переход по ссылке на термин: все группы показываются после гидратации (DA-15).
-  const [termLinkOpened, setTermLinkOpened] = useState(false);
   const relatedScrollTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(relatedScrollTimerRef.current), []);
@@ -183,8 +178,6 @@ export default function MarketingGlossaryPage() {
       .map(({ item }) => item);
   }, [collectionOrder, query, selectedSection]);
 
-  const idleReady = useIdleReady(3500);
-
   const displayGroups = useMemo(() => {
     const filteredIds = new Set(filteredTerms.map((term) => term.id));
 
@@ -213,16 +206,8 @@ export default function MarketingGlossaryPage() {
         .filter((group) => group.terms.length > 0);
     }
 
-    // Ссылка на термин раскрывает все группы — но только после гидратации
-    // (DA-15): первый рендер в браузере обязан совпасть с серверным, где
-    // адреса с фрагментом нет. Раньше браузер сразу читал hash, рисовал все
-    // группы вместо двух, и React перестраивал разметку с ошибкой #418.
-    if (!idleReady && !query && !termLinkOpened && groups.length > 2) {
-      return groups.slice(0, 2);
-    }
-
     return groups;
-  }, [filteredTerms, selectedCollectionData, idleReady, query, termLinkOpened]);
+  }, [filteredTerms, selectedCollectionData]);
 
   const metaAppsTermCount = useMemo(() => (
     new Set(glossaryCollections.find((collection) => collection.id === 'meta-apps')?.groups.flatMap((group) => group.termIds) || []).size
@@ -238,7 +223,6 @@ export default function MarketingGlossaryPage() {
     setSelectedSection('all');
     setQuery('');
     setOpenTermId(termId);
-    setTermLinkOpened(true);
     const shouldAlignHash = navigationType !== 'POP' || location.key === 'default';
     const timer = window.setTimeout(() => {
       if (shouldAlignHash) {
@@ -475,7 +459,7 @@ export default function MarketingGlossaryPage() {
 
         <div className="space-y-8">
           {displayGroups.map((group, index) => (
-            <section key={group.id} style={index > 0 ? { contentVisibility: 'auto', containIntrinsicSize: '1px 500px' } : undefined} aria-labelledby={`glossary-group-${group.id}`}>
+            <section key={group.id} style={index > 0 ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 900px' } : undefined} aria-labelledby={`glossary-group-${group.id}`}>
               <div className="mb-3 flex items-end justify-between gap-4">
                 <h2 id={`glossary-group-${group.id}`} className="text-xl md:text-2xl font-semibold text-pretty">
                   {group.label}
@@ -655,11 +639,7 @@ export default function MarketingGlossaryPage() {
         </section>
       </div>
       </main>
-      <ClientOnly>
-        <Suspense fallback={null}>
-          <Footer />
-        </Suspense>
-      </ClientOnly>
+      <DeferredFooter />
     </div>
   );
 }

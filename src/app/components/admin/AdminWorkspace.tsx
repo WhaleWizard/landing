@@ -427,23 +427,24 @@ export default function AdminWorkspace({
                   ts = data.tasks.filter((t) => t.work_id === w.id);
                 return (
                   <button
+                    type="button"
                     className="admin-panel ws-project-card"
                     key={w.id}
                     onClick={() => beforeNavigate(()=>open(w.id))}
                   >
-                    <div className="ws-project-card__top">
+                    <span className="ws-project-card__top">
                       <span className="ws-project-icon">
                         <FolderOpen />
                       </span>
                       <span className="ws-badge">{WORK_STATUS[w.status]}</span>
                       <ArrowUpRight />
-                    </div>
+                    </span>
                     <span className="admin-meta">
                       {data.clients.find((c) => c.id === w.client_id)?.name}
                     </span>
-                    <h3>{w.title}</h3>
-                    <div className="ws-project-card__stats">
-                      <div>
+                    <span className="ws-project-card__title">{w.title}</span>
+                    <span className="ws-project-card__stats">
+                      <span className="block">
                         <span className="admin-meta">К оплате</span>
                         <MoneyTotal
                           items={inv.map((i) => ({
@@ -451,21 +452,21 @@ export default function AdminWorkspace({
                             amount: invoiceOutstanding(i),
                           }))}
                         />
-                      </div>
-                      <div>
+                      </span>
+                      <span className="block">
                         <span className="admin-meta">Задачи</span>
                         <strong>
                           {ts.filter((t) => t.done).length} / {ts.length}
                         </strong>
-                      </div>
-                    </div>
-                    <div className="ws-progress">
+                      </span>
+                    </span>
+                    <span className="ws-progress">
                       <span
                         style={{
                           width: `${ts.length ? (ts.filter((t) => t.done).length / ts.length) * 100 : 0}%`,
                         }}
                       />
-                    </div>
+                    </span>
                     <span className="admin-meta">
                       <CalendarDays />
                       {date(w.due_at)}

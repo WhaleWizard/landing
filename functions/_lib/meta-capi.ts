@@ -249,15 +249,9 @@ export async function postMetaEvents(
 }
 
 export function isTrustedTrackingRequest(request: Request, env: Env): boolean {
-  const siteUrl = env.SITE_URL;
-  if (!siteUrl) return true;
-
-  let siteHost = '';
-  try {
-    siteHost = new URL(siteUrl).host;
-  } catch {
-    return true;
-  }
+  const rawSiteUrl = String(env.SITE_URL || '').trim();
+  const siteHost = rawSiteUrl ? safeHost(rawSiteUrl) : safeHost(request.url);
+  if (!siteHost) return false;
 
   const origin = request.headers.get('Origin');
   const referer = request.headers.get('Referer');

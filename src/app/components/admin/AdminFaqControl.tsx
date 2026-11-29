@@ -46,6 +46,7 @@ export default function AdminFaqControl({ password, onRegisterLeaveGuard }: {
   const [loadedPassword, setLoadedPassword] = useState<string | null>(null);
   const ready = loadedPassword === password;
   const loadSequence = useRef(0);
+  const focusTimer = useRef<number | null>(null);
   const [notice, setNotice] = useState('');
   const [publishArmed, setPublishArmed] = useState(false);
   const itemsRef = useRef(items);
@@ -53,6 +54,13 @@ export default function AdminFaqControl({ password, onRegisterLeaveGuard }: {
   const seoRef = useRef(seo);
   seoRef.current = seo;
   const isDirty = faqSignature(items, seo) !== baseline;
+
+  useEffect(() => () => {
+    if (focusTimer.current !== null) {
+      window.clearTimeout(focusTimer.current);
+      focusTimer.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
@@ -164,7 +172,11 @@ export default function AdminFaqControl({ password, onRegisterLeaveGuard }: {
       details: ['Первое уточнение'],
     }]);
     setPublishArmed(false);
-    window.setTimeout(() => document.getElementById(`faq-${newIndex}-question`)?.focus(), 0);
+    if (focusTimer.current !== null) window.clearTimeout(focusTimer.current);
+    focusTimer.current = window.setTimeout(() => {
+      focusTimer.current = null;
+      document.getElementById(`faq-${newIndex}-question`)?.focus();
+    }, 0);
   };
 
   const removeItem = (index: number) => {
@@ -182,7 +194,9 @@ export default function AdminFaqControl({ password, onRegisterLeaveGuard }: {
     if (invalidIndex >= 0) {
       setQuery('');
       setNotice(`Заполните вопрос и короткий ответ в карточке №${invalidIndex + 1}. Неполная карточка не будет опубликована.`);
-      window.setTimeout(() => {
+      if (focusTimer.current !== null) window.clearTimeout(focusTimer.current);
+      focusTimer.current = window.setTimeout(() => {
+        focusTimer.current = null;
         const invalid = items[invalidIndex];
         const field = document.getElementById(`faq-${invalidIndex}-${invalid.question.trim() ? 'answer' : 'question'}`);
         field?.closest('details')?.setAttribute('open', '');
@@ -267,7 +281,7 @@ export default function AdminFaqControl({ password, onRegisterLeaveGuard }: {
           <h2 className="admin-title">FAQ</h2>
           <p className="admin-subtitle">Вопрос, короткий ответ и детали остаются структурированными — без HTML и риска сломать страницу.</p>
         </div>
-        <a className="admin-button admin-button--secondary" href="/faq" target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> Открыть FAQ</a>
+        <a className="admin-button admin-button--secondary" href="/faq" target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" /> Открыть FAQ</a>
       </div>
 
       <div className="admin-toolbar">

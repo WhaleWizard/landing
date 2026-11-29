@@ -7,7 +7,7 @@ import BrandLogo from './brand/BrandLogo';
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { withReturnTo } from '../utils/siteNavigation';
 import { preferredScrollBehavior } from '../utils/motionPreference';
-import { useDialogFocus } from './hooks/useDialogFocus';
+import { useDialogFocus, useDialogScrollLock } from './hooks/useDialogFocus';
 import { useLandingVisibility } from '../hooks/useLandingVisibility';
 
 type NavbarVariant = 'home' | 'service' | 'content';
@@ -109,22 +109,11 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
     };
   }, []);
 
+  useDialogScrollLock(isMobileMenuOpen);
+
   useEffect(() => {
     if (!isMobileMenuOpen) return;
 
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const previousPosition = document.body.style.position;
-    const previousTop = document.body.style.top;
-    const previousWidth = document.body.style.width;
-    const scrollY = window.scrollY;
-    const historyKeyWhenOpened = window.history.state?.key;
-    const hrefWhenOpened = window.location.href;
-    const hasStableScrollbarGutter = getComputedStyle(document.documentElement)
-      .scrollbarGutter.includes('stable');
-    const scrollbarCompensation = hasStableScrollbarGutter
-      ? 0
-      : window.innerWidth - document.documentElement.clientWidth;
     const desktopBreakpoint = window.matchMedia('(min-width: 1024px)');
     const handleBreakpointChange = (event: MediaQueryListEvent) => {
       if (event.matches) {
@@ -132,34 +121,8 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
       }
     };
 
-    // На мобильных Safari/Chromium одного overflow у body недостаточно: фон
-    // продолжает прокручиваться под панелью. Фиксируем документ на сохранённой
-    // позиции; якорные действия ниже сначала закрывают меню и только затем
-    // запускают прокрутку.
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
-    if (scrollbarCompensation > 0) {
-      document.body.style.paddingRight = `${scrollbarCompensation}px`;
-    }
     desktopBreakpoint.addEventListener('change', handleBreakpointChange);
-
     return () => {
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
-      document.body.style.position = previousPosition;
-      document.body.style.top = previousTop;
-      document.body.style.width = previousWidth;
-      // На переходе к другой странице позицию отдаём ScrollRestoration. Для
-      // обычного закрытия меню возвращаем ровно тот кадр, на котором оно было
-      // открыто.
-      const sameHistoryEntry = historyKeyWhenOpened
-        ? window.history.state?.key === historyKeyWhenOpened
-        : window.location.href === hrefWhenOpened;
-      if (sameHistoryEntry) {
-        window.scrollTo({ top: scrollY, left: 0, behavior: 'auto' });
-      }
       desktopBreakpoint.removeEventListener('change', handleBreakpointChange);
     };
   }, [isMobileMenuOpen]);
@@ -294,111 +257,65 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
             </div>
 
             {/* Десктопное меню */}
-            {variant === 'content' ? (
-              <ClientOnly>
+            {(() => {
+              const desktopMenu = (
                 <div className="hidden lg:flex items-center space-x-6 xl:space-x-8">
-              {navItems.map((item) => {
-                const className = `relative transition-[color,transform] duration-200 hover:-translate-y-0.5 group ${
-                  isContentItemActive(item.label)
-                    ? 'text-primary'
-                    : 'text-foreground/80 hover:text-primary'
-                }`;
-                const underline = (
-                  <span className={`absolute -bottom-1 left-0 h-0.5 bg-gradient-to-r from-primary to-accent transition-all duration-300 group-hover:w-full ${isContentItemActive(item.label) ? 'w-full' : 'w-0'}`} />
-                );
-                // Пункт, ведущий на другую страницу, — настоящая ссылка.
-                // Пункт, прокручивающий текущую страницу, остаётся кнопкой.
-                if (item.href) {
-                  return (
-                    <Link
-                      key={item.label}
-                      to={item.href}
-                      state={withReturnTo(location)}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      data-route-preload={item.preloadRoute}
-                      aria-current={isContentItemActive(item.label) ? 'page' : undefined}
-                      className={className}
+                  {navItems.map((item) => {
+                    const className = `relative transition-[color,transform] duration-200 hover:-translate-y-0.5 group ${
+                      isContentItemActive(item.label)
+                        ? 'text-primary'
+                        : 'text-foreground/80 hover:text-primary'
+                    }`;
+                    const underline = (
+                      <span aria-hidden="true" className={`absolute -bottom-1 left-0 h-0.5 bg-gradient-to-r from-primary to-accent transition-all duration-300 group-hover:w-full ${isContentItemActive(item.label) ? 'w-full' : 'w-0'}`} />
+                    );
+                    // Пункт, ведущий на другую страницу, — настоящая ссылка.
+                    // Пункт, прокручивающий текущую страницу, остаётся кнопкой.
+                    if (item.href) {
+                      return (
+                        <Link
+                          key={item.label}
+                          to={item.href}
+                          state={withReturnTo(location)}
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          data-route-preload={item.preloadRoute}
+                          aria-current={isContentItemActive(item.label) ? 'page' : undefined}
+                          className={className}
+                        >
+                          {item.label}
+                          {underline}
+                        </Link>
+                      );
+                    }
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={item.action}
+                        data-route-preload={item.preloadRoute}
+                        aria-current={isContentItemActive(item.label) ? 'page' : undefined}
+                        className={className}
+                      >
+                        {item.label}
+                        {underline}
+                      </button>
+                    );
+                  })}
+                  {visible.contact && (
+                    <Button
+                      type="button"
+                      onClick={() => scrollToSection('contact')}
+                      data-route-preload={undefined}
+                      className="bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
                     >
-                      {item.label}
-                      {underline}
-                    </Link>
-                  );
-                }
-                return (
-                  <button
-                    key={item.label}
-                    onClick={item.action}
-                    data-route-preload={item.preloadRoute}
-                    aria-current={isContentItemActive(item.label) ? 'page' : undefined}
-                    className={className}
-                  >
-                    {item.label}
-                    {underline}
-                  </button>
-                );
-              })}
-              {visible.contact && <Button
-                onClick={() => scrollToSection('contact')}
-                data-route-preload={undefined}
-                className="bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
-                <span className="relative">Обсудить проект</span>
-              </Button>}
-            </div>
-              </ClientOnly>
-            ) : (
-              <div className="hidden lg:flex items-center space-x-6 xl:space-x-8">
-              {navItems.map((item) => {
-                const className = `relative transition-[color,transform] duration-200 hover:-translate-y-0.5 group ${
-                  isContentItemActive(item.label)
-                    ? 'text-primary'
-                    : 'text-foreground/80 hover:text-primary'
-                }`;
-                const underline = (
-                  <span className={`absolute -bottom-1 left-0 h-0.5 bg-gradient-to-r from-primary to-accent transition-all duration-300 group-hover:w-full ${isContentItemActive(item.label) ? 'w-full' : 'w-0'}`} />
-                );
-                // Пункт, ведущий на другую страницу, — настоящая ссылка.
-                // Пункт, прокручивающий текущую страницу, остаётся кнопкой.
-                if (item.href) {
-                  return (
-                    <Link
-                      key={item.label}
-                      to={item.href}
-                      state={withReturnTo(location)}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      data-route-preload={item.preloadRoute}
-                      aria-current={isContentItemActive(item.label) ? 'page' : undefined}
-                      className={className}
-                    >
-                      {item.label}
-                      {underline}
-                    </Link>
-                  );
-                }
-                return (
-                  <button
-                    key={item.label}
-                    onClick={item.action}
-                    data-route-preload={item.preloadRoute}
-                    aria-current={isContentItemActive(item.label) ? 'page' : undefined}
-                    className={className}
-                  >
-                    {item.label}
-                    {underline}
-                  </button>
-                );
-              })}
-              {visible.contact && <Button
-                onClick={() => scrollToSection('contact')}
-                data-route-preload={undefined}
-                className="bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
-                <span className="relative">Обсудить проект</span>
-              </Button>}
-            </div>
-            )}
+                      <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
+                      <span className="relative">Обсудить проект</span>
+                    </Button>
+                  )}
+                </div>
+              );
+              return variant === 'content' ? <ClientOnly>{desktopMenu}</ClientOnly> : desktopMenu;
+            })()}
 
             {/* Мобильное меню */}
             <button
@@ -459,7 +376,7 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
                 </button>
               </div>
 
-              <nav className="flex-1 overflow-y-auto px-3 py-3">
+              <nav aria-label="Мобильная навигация" className="flex-1 overflow-y-auto px-3 py-3">
                 {navItems.map((item) => {
                   const Icon = NAV_ICONS[item.label] ?? Briefcase;
                   const className = `group flex w-full items-center gap-3 rounded-xl px-3 py-3.5 text-left transition-[background-color,transform] hover:bg-primary/10 active:scale-[0.98] active:bg-primary/15 ${isContentItemActive(item.label) ? 'bg-primary/10' : ''}`;
@@ -492,6 +409,7 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
                   return (
                     <button
                       key={item.label}
+                      type="button"
                       onClick={item.action}
                       data-route-preload={item.preloadRoute}
                       aria-current={isContentItemActive(item.label) ? 'page' : undefined}
@@ -505,6 +423,7 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
 
               {visible.contact && <div className="border-t border-border/60 p-4">
                 <Button
+                  type="button"
                   onClick={() => {
                     // scrollToSection сам сначала отпускает mobile-lock и
                     // только следующим тактом ищет секцию. Прокрутка прямо из
@@ -516,7 +435,7 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
                   size="lg"
                   className="w-full bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
                 >
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
+                  <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
                   <span className="relative">Обсудить проект</span>
                 </Button>
               </div>}

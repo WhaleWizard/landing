@@ -119,17 +119,22 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       }
       const id = Number(body.id);
       if (Number.isInteger(id) && id > 0) {
-        await db.prepare(
+        const result = await db.prepare(
           "UPDATE crm_templates SET title = ?, body = ?, updated_at = datetime('now') WHERE id = ?",
         ).bind(title, text, id).run();
+        if (!result.meta?.changes) {
+          return json({ success: false, error: 'Шаблон не найден или уже удалён' }, { status: 404, headers: noStore });
+        }
       } else {
-        const count = await db.prepare('SELECT COUNT(*) AS total FROM crm_templates').first<{ total: number }>();
-        if (Number(count?.total || 0) >= MAX_TEMPLATES) {
+        const result = await db.prepare(
+          `INSERT INTO crm_templates (title, body, sort_order)
+           SELECT ?, ?, COALESCE(MAX(sort_order) + 1, 0)
+           FROM crm_templates
+           WHERE (SELECT COUNT(*) FROM crm_templates) < ?`,
+        ).bind(title, text, MAX_TEMPLATES).run();
+        if (!result.meta?.changes) {
           return json({ success: false, error: `Больше ${MAX_TEMPLATES} шаблонов хранить не будем — это уже не быстрый доступ` }, { status: 400, headers: noStore });
         }
-        await db.prepare('INSERT INTO crm_templates (title, body, sort_order) VALUES (?, ?, ?)')
-          .bind(title, text, Number(count?.total || 0))
-          .run();
       }
       return json({ success: true, templates: await listTemplates(db) }, { headers: noStore });
     }
@@ -139,7 +144,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       if (!Number.isInteger(id) || id <= 0) {
         return json({ success: false, error: 'Некорректный идентификатор шаблона' }, { status: 400, headers: noStore });
       }
-      await db.prepare('DELETE FROM crm_templates WHERE id = ?').bind(id).run();
+      const result = await db.prepare('DELETE FROM crm_templates WHERE id = ?').bind(id).run();
+      if (!result.meta?.changes) {
+        return json({ success: false, error: 'Шаблон не найден или уже удалён' }, { status: 404, headers: noStore });
+      }
       return json({ success: true, templates: await listTemplates(db) }, { headers: noStore });
     }
 

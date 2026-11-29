@@ -317,8 +317,13 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
       articles = filterVisibleArticles(await fetchArticleCandidatesWithFallback(env, request, slug));
     } catch {
       // Хранилище недоступно. Человеку по-прежнему нужна рабочая страница:
-      // SPA догрузит статью сам, поэтому отдаём оболочку без своих мета-тегов.
-      if (!isBot) return next(assetRequest(request, `${sectionPath}/${slug}/index.html`));
+      // если готового HTML для статьи ещё нет (свежая публикация после сборки),
+      // отдаём оболочку раздела — SPA догрузит материал через API.
+      if (!isBot) {
+        const staticRes = await next(assetRequest(request, `${sectionPath}/${slug}/index.html`));
+        if (staticRes.status === 404) return next(assetRequest(request, `${sectionPath}/index.html`));
+        return staticRes;
+      }
       return htmlResponse(renderArticleNotFoundHtml(siteUrl, sectionPath), 503, CACHE_CONTROL.noStore);
     }
 

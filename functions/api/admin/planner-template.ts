@@ -1,6 +1,7 @@
 import { json, readRequestText } from '../../_lib/http';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
+import { isMissingSchemaError, migrationRequiredResponse } from '../../_lib/migration-guard';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import type { Env } from '../../_lib/types';
 
@@ -52,15 +53,8 @@ function isEmptyTemplate(template: PlannerTemplate): boolean {
   return template.goals.length === 0 && template.days.every((day) => day.length === 0);
 }
 
-function isMissingTableError(error: unknown): boolean {
-  return /no such table/i.test(error instanceof Error ? error.message : String(error));
-}
-
-function migrationResponse() {
-  return json(
-    { success: false, migrationRequired: true, migration: MIGRATION, error: `Примените миграцию ${MIGRATION} — до неё шаблон недели негде хранить.` },
-    { status: 503, headers: noStore },
-  );
+function migrationResponse(error: unknown) {
+  return migrationRequiredResponse(error, MIGRATION, 'таблица шаблона недели планера пока не создана');
 }
 
 function getPassword(request: Request, body?: { password?: string }): string {
@@ -99,7 +93,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       { headers: noStore },
     );
   } catch (error) {
-    if (isMissingTableError(error)) return migrationResponse();
+    if (isMissingSchemaError(error)) return migrationResponse(error);
     return json(
       { success: false, error: error instanceof Error ? error.message : 'Failed to load template' },
       { status: 500, headers: noStore },
@@ -191,7 +185,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     return json({ success: true, template, updatedAt }, { headers: noStore });
   } catch (error) {
-    if (isMissingTableError(error)) return migrationResponse();
+    if (isMissingSchemaError(error)) return migrationResponse(error);
     return json(
       { success: false, error: error instanceof Error ? error.message : 'Failed to save template' },
       { status: 500, headers: noStore },

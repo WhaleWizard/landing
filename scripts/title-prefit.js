@@ -22,6 +22,7 @@
  */
 (function () {
   var doc = document;
+  var win = window;
   var FIT_ATTR = 'data-ww-title-fit';
   var MIN_ATTR = 'data-ww-title-fit-min';
   var DONE_ATTR = 'data-ww-title-prefit';
@@ -116,12 +117,100 @@
     return true;
   }
 
+  var ACCENT_FIT_ATTR = 'data-ww-accent-fit';
+  var accentCtx = null;
+
+  function measureAccentWidth(text, font) {
+    if (!accentCtx && typeof doc.createElement === 'function') {
+      var canvas = doc.createElement('canvas');
+      accentCtx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    }
+    if (!accentCtx) return 0;
+    accentCtx.font = font;
+    return accentCtx.measureText(text).width;
+  }
+
+  function fitAccentOne(heading) {
+    var headNode = heading.querySelector('[data-ww-title-head]');
+    if (!headNode) return;
+    var mobile = win.innerWidth < DESKTOP_MIN_WIDTH;
+    heading.removeAttribute(ACCENT_FIT_ATTR);
+    heading.style.removeProperty('--ww-title-size');
+    heading.style.removeProperty('--ww-title-max');
+    var style = win.getComputedStyle(heading);
+    var designed = parseFloat(style.fontSize) || 26;
+    var padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    var box = mobile ? (heading.parentElement || heading) : heading;
+    var boxStyle = mobile ? win.getComputedStyle(box) : style;
+    var boxPadding = mobile
+      ? (parseFloat(boxStyle.paddingLeft) || 0) + (parseFloat(boxStyle.paddingRight) || 0)
+      : padding;
+    var width = box.clientWidth - boxPadding;
+    if (width <= 0) return;
+
+    var font = style.fontStyle + ' ' + style.fontWeight + ' 100px ' + style.fontFamily;
+    var spacingEm = style.letterSpacing === 'normal' ? 0 : (parseFloat(style.letterSpacing) || 0) / designed;
+    var measure = function (text) {
+      return measureAccentWidth(text, font) + spacingEm * 100 * text.length;
+    };
+
+    var head = (headNode.textContent || '').trim();
+    var groupNode = heading.querySelector('.ww-title-accent-group');
+    var group = (groupNode && groupNode.textContent ? groupNode.textContent : '').trim();
+    var full = [head, group].filter(Boolean).join(' ');
+    var cap = mobile ? Math.min(designed, 26) : designed;
+    var oneLineMin = mobile ? 20 : Math.max(20, designed * 0.72);
+    var sizeFor = function (widthAt100) {
+      return widthAt100 > 0 ? (width * 100 / widthAt100) * 0.97 : cap;
+    };
+
+    var oneLine = sizeFor(measure(full));
+    var nextMode;
+    var size;
+    if (oneLine >= oneLineMin) {
+      nextMode = 'one';
+      size = Math.min(cap, oneLine);
+    } else {
+      var words = full.split(' ');
+      var best = Infinity;
+      for (var i = 1; i < words.length; i += 1) {
+        best = Math.min(best, Math.max(measure(words.slice(0, i).join(' ')), measure(words.slice(i).join(' '))));
+      }
+      var boundary = head && group ? Math.max(measure(head), measure(group)) : Infinity;
+      var groupWords = group.split(/[\s\u00A0]+/).filter(Boolean).length;
+      if (groupWords > 1 && boundary <= best * 1.25) {
+        nextMode = 'split';
+        size = Math.min(cap, sizeFor(boundary));
+      } else {
+        nextMode = 'free';
+        size = Math.min(cap, sizeFor(best));
+      }
+    }
+    size = Math.min(cap, Math.max(Math.min(16, cap), Math.floor(size * 10) / 10));
+    heading.style.setProperty('--ww-title-size', size + 'px');
+    heading.style.setProperty('--ww-title-max', mobile ? 'none' : Math.round(width + padding) + 'px');
+    heading.setAttribute(ACCENT_FIT_ATTR, nextMode);
+  }
+
   var observer = null;
 
-  function run() {
+  function findPendingAccentHeadings() {
+    var anchors = doc.querySelectorAll('[data-ww-title-head]');
+    var headings = [];
+    for (var i = 0; i < anchors.length; i += 1) {
+      var heading = typeof anchors[i].closest === 'function' ? anchors[i].closest('h1, h2, h3') : null;
+      if (heading && !heading.hasAttribute(ACCENT_FIT_ATTR) && headings.indexOf(heading) === -1) {
+        headings.push(heading);
+      }
+    }
+    return headings;
+  }
+
+  function run(force) {
     var pending = doc.querySelectorAll('[' + FIT_ATTR + ']:not([' + DONE_ATTR + '])');
-    if (!pending.length) {
-      if (observer) {
+    var pendingAccents = findPendingAccentHeadings();
+    if (!pending.length && !pendingAccents.length) {
+      if (observer && doc.readyState !== 'loading') {
         observer.disconnect();
         observer = null;
       }
@@ -129,20 +218,34 @@
     }
     if (!stylesReady()) return;
     for (var i = 0; i < pending.length; i += 1) {
+      if (pending[i].querySelector('[data-ww-title-head]')) {
+        pending[i].setAttribute(DONE_ATTR, '');
+        continue;
+      }
       // Пока у заголовка нет соседа, разборщик ещё внутри него: текст неполный.
-      if (pending[i].nextSibling) fitOne(pending[i]);
+      if (force || pending[i].nextSibling) fitOne(pending[i]);
     }
-    if (!doc.querySelector('[' + FIT_ATTR + ']:not([' + DONE_ATTR + '])') && observer) {
+    for (var j = 0; j < pendingAccents.length; j += 1) {
+      if (force || pendingAccents[j].nextSibling) fitAccentOne(pendingAccents[j]);
+    }
+    if (
+      doc.readyState !== 'loading'
+      && !doc.querySelector('[' + FIT_ATTR + ']:not([' + DONE_ATTR + '])')
+      && !findPendingAccentHeadings().length
+      && observer
+    ) {
       observer.disconnect();
       observer = null;
     }
   }
 
+  try { win.__wwPrefit = run; } catch (_) {}
+
   if (typeof MutationObserver === 'function') {
-    observer = new MutationObserver(run);
+    observer = new MutationObserver(function () { run(false); });
     observer.observe(doc.documentElement, { childList: true, subtree: true });
     doc.addEventListener('DOMContentLoaded', function () {
-      run();
+      run(true);
       if (observer) {
         observer.disconnect();
         observer = null;

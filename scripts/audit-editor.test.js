@@ -626,3 +626,43 @@ test('CL-29: ссылка на видео — время YouTube в секунд
   assert.equal(toVideoEmbedUrl('https://vimeo.com/channels/staffpicks/123456789'), 'https://player.vimeo.com/video/123456789');
   assert.equal(toVideoEmbedUrl('https://player.vimeo.com/video/123456789?h=abc123'), 'https://player.vimeo.com/video/123456789?h=abc123');
 });
+
+test('G-36, G-38: галерея сохраняет alt при правке URL и разрешает повторную загрузку, downloadButton принимает /uploads/...', async () => {
+  const onChange = changeSpy();
+  const initial = '<div data-ww-block="gallery"><figure><img src="https://example.com/a.webp" alt="Первый альт" /></figure></div>'
+    + '<div data-ww-block="downloadButton"><a href="/uploads/doc.pdf">Скачать</a></div>';
+  let uploads = 0;
+  const view = await mount(editor.ArticleEditor, {
+    content: initial,
+    onChange,
+    onUpload: async () => `/uploads/img-${++uploads}.webp`,
+  });
+
+  const galleryInput = view.container.querySelector('textarea[aria-label="URL изображений галереи"]');
+  assert.ok(galleryInput, 'textarea галереи');
+  await type(galleryInput, 'https://example.com/a.webp\nhttps://example.com/b.webp');
+  await wait(260);
+  assert.match(onChange.last, /alt="Первый альт"/, 'существующий alt сохранён при редактировании URL');
+
+  const galleryFile = view.container.querySelector('input[type="file"][aria-label="Загрузить изображения галереи"]');
+  assert.ok(galleryFile);
+  let lastAssignedValue = 'preset.webp';
+  Object.defineProperty(galleryFile, 'value', {
+    configurable: true,
+    get: () => lastAssignedValue,
+    set: (v) => { lastAssignedValue = String(v); },
+  });
+  Object.defineProperty(galleryFile, 'files', {
+    configurable: true,
+    value: [new window.File(['x'], 'pic.webp', { type: 'image/webp' })],
+  });
+  await act(async () => { galleryFile.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  await wait(260);
+  assert.equal(lastAssignedValue, '', 'input.value сброшен для повторного выбора файла');
+  assert.match(onChange.last, /\/uploads\/img-1\.webp/);
+
+  const downloadInput = view.container.querySelector('input[aria-label="Ссылка на файл"]');
+  assert.ok(downloadInput);
+  assert.equal(downloadInput.getAttribute('type'), 'text', 'относительный /uploads/... не блокируется type="url"');
+  await view.unmount();
+});

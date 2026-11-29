@@ -131,7 +131,9 @@ export default function AdminMedia({ password, articles, target }: { password: s
     try {
       const saved = localStorage.getItem('ww_admin_media_grid_size');
       if (saved === 's' || saved === 'm' || saved === 'l') return saved;
-    } catch {}
+    } catch (error) {
+      console.warn('[admin-media] localStorage read failed:', error);
+    }
     return 'm';
   });
   const [heavyOnly, setHeavyOnly] = useState(false);
@@ -140,7 +142,9 @@ export default function AdminMedia({ password, articles, target }: { password: s
     setGridSize(size);
     try {
       localStorage.setItem('ww_admin_media_grid_size', size);
-    } catch {}
+    } catch (error) {
+      console.warn('[admin-media] localStorage write failed:', error);
+    }
   };
   // null — «все файлы», '' — файлы вне папок, иначе имя папки.
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
@@ -148,9 +152,9 @@ export default function AdminMedia({ password, articles, target }: { password: s
     if (target?.section !== 'media') return;
     setActiveFolder(target.folder || null);
     setQuery('');
-    setCollection('all');
-    setHeavyOnly(false);
-  }, [target?.nonce, target?.folder, target?.section]);
+    setCollection(target.mediaFilter === 'unused' ? 'unused' : 'all');
+    setHeavyOnly(target.mediaFilter === 'heavy');
+  }, [target?.nonce, target?.folder, target?.mediaFilter, target?.section]);
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<MediaFile | null>(null);
   const previewSession = useRef(0);
@@ -861,7 +865,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
                       aria-label={`Открыть ${file.name}`}
                     >
                       {isImage
-                        ? <img src={file.url} alt={file.alt || file.name} loading="lazy" />
+                        ? <img src={file.url} alt={file.alt || file.name} width={320} height={136} loading="lazy" decoding="async" />
                         : <FileText aria-hidden="true" />}
                       {/* Картинка без подписи невидима для поиска — помечаем прямо в сетке. */}
                       {isImage && !file.alt && !altMigration && (

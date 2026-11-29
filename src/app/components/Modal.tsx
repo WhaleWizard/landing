@@ -2,7 +2,7 @@ import { m, AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { useDialogFocus } from './hooks/useDialogFocus';
+import { useDialogFocus, useDialogScrollLock } from './hooks/useDialogFocus';
 import { useManagedTitleFit } from '../utils/contentTypography';
 
 // Заголовок окна умещается не больше чем в две строки целиком: «Политика
@@ -44,50 +44,7 @@ export default function Modal({
     setIsMounted(true);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const previousPosition = document.body.style.position;
-    const previousTop = document.body.style.top;
-    const previousWidth = document.body.style.width;
-    // Документы cookie открываются поверх баннера, который уже зафиксировал
-    // body. Вложенная блокировка сняла бы внешний top и вернула окно в (0, 0)
-    // при закрытии документа.
-    if (previousPosition === 'fixed' && previousOverflow === 'hidden') return undefined;
-    const scrollY = window.scrollY;
-    const historyKeyWhenOpened = window.history.state?.key;
-    const hrefWhenOpened = window.location.href;
-    const hasStableScrollbarGutter = getComputedStyle(document.documentElement)
-      .scrollbarGutter.includes('stable');
-    const scrollbarCompensation = hasStableScrollbarGutter
-      ? 0
-      : window.innerWidth - document.documentElement.clientWidth;
-
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
-
-    if (scrollbarCompensation > 0) {
-      document.body.style.paddingRight = `${scrollbarCompensation}px`;
-    }
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
-      document.body.style.position = previousPosition;
-      document.body.style.top = previousTop;
-      document.body.style.width = previousWidth;
-      const sameHistoryEntry = historyKeyWhenOpened
-        ? window.history.state?.key === historyKeyWhenOpened
-        : window.location.href === hrefWhenOpened;
-      if (sameHistoryEntry) {
-        window.scrollTo({ top: scrollY, left: 0, behavior: 'auto' });
-      }
-    };
-  }, [isOpen]);
+  useDialogScrollLock(isOpen);
 
   if (!isMounted) return null;
 

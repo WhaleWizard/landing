@@ -227,17 +227,10 @@ main h1[tabindex='-1']:focus {
 }
 
 /*
- * Пауза декоративных петель на время самой прокрутки. Скелетоны загрузки сюда
- * не входят: замерший шиммер читается как зависшая страница, а не как экономия.
+ * Локальная пауза декоративных blur-орбов во время прокрутки: ставится
+ * напрямую на .ww-ambient-motion без мутации <html> и селекторов с `*`.
  */
-html[data-ww-scrolling='true'] :is(.animate-pulse, .animate-ping, .ww-ambient-motion, .cosmic-stage *, .ths *, .cds *) {
-  animation-play-state: paused !important;
-}
-
-/* Pseudo-elements are not matched by `.ths *`, so the timeline beam kept
- * running while the page was being scrolled. Pause the source node explicitly
- * to avoid a detached gradient update competing with scroll work. */
-html[data-ww-scrolling='true'] .ths-line-item::before {
+.ww-ambient-motion[data-scroll-pause='true'] {
   animation-play-state: paused !important;
 }
 
@@ -261,7 +254,9 @@ html[data-ww-scrolling='true'] .ths-line-item::before {
 }
 
 [data-hero-ambient='off'] .ths-line-item::before,
-[data-ambient='off'] .ths-line-item::before {
+[data-ambient='off'] .ths-line-item::before,
+[data-hero-ambient='off'] .ths-card::before,
+[data-ambient='off'] .ths-card::before {
   animation-play-state: paused;
 }
 
@@ -327,8 +322,24 @@ html[data-ww-prehydrate] :is(.ww-ambient-motion, .cosmic-stage *:not(.cosmic-sky
   50% { scale: 1.5; }
 }
 
+@keyframes ww-swipe-hint {
+  0%, 100% { transform: translate3d(-4px, 0, 0); }
+  50% { transform: translate3d(4px, 0, 0); }
+}
+
+.ww-swipe-hint {
+  animation: ww-swipe-hint 1.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ww-reading-progress {
+  transform: scaleX(var(--ww-reading-progress, 0));
+  will-change: transform;
+}
+
 @supports (animation-timeline: scroll()) {
-  .ww-scroll-trail__progress {
+  .ww-scroll-trail__progress,
+  .ww-reading-progress {
     animation: ww-native-scroll-progress linear both;
     animation-timeline: scroll(root block);
   }
@@ -835,3 +846,29 @@ input[type='number']::-webkit-outer-spin-button {
 /* Самый ровный перенос на две строки: без этого браузер набивал первую строку
    до отказа и оставлял одно слово на второй («…перед запуском / рекламы»). */
 :is(h1, h2, h3)[data-ww-accent-fit='free'] { text-wrap: balance; }
+
+/* G-79 (#11, Вариант A): дымчатый акрил с верхней световой гранью на карточках услуг */
+.ww-service-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(16, 18, 32, 0.56) 38%,
+    rgba(11, 13, 24, 0.68) 100%
+  );
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 28px rgba(139, 92, 246, 0.08),
+    0 20px 50px rgba(3, 4, 12, 0.52);
+}
+
+.ww-service-glass:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, rgba(255, 255, 255, 0.22));
+}
+
+.ww-service-glass-feat {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.12);
+}

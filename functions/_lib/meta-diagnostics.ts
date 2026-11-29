@@ -209,18 +209,6 @@ export async function recordMetaDiagnostics(env: MetaDiagnosticsEnv, input: Meta
     console_fallback: false,
   };
 
-  const kv = env.META_CAPI_DIAGNOSTICS;
-  if (kv) {
-    result.kv.attempted = true;
-    try {
-      await kv.put(getDiagnosticId(input), JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 30 });
-      result.kv.ok = true;
-    } catch (error) {
-      result.kv.error = toErrorMessage(error);
-      console.warn('[Meta CAPI] Failed to write diagnostics to KV', error);
-    }
-  }
-
   if (env.DB) {
     result.d1.attempted = true;
     try {
@@ -244,7 +232,21 @@ export async function recordMetaDiagnostics(env: MetaDiagnosticsEnv, input: Meta
     }
   }
 
-  if (!kv && !env.DB) {
+  // KV остаётся аварийным буфером при отказе или отсутствии D1: писать туда
+  // каждое событие при бесплатном лимите 1 000 записей/сутки нельзя.
+  const kv = env.META_CAPI_DIAGNOSTICS;
+  if (kv && !result.d1.ok) {
+    result.kv.attempted = true;
+    try {
+      await kv.put(getDiagnosticId(input), JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 30 });
+      result.kv.ok = true;
+    } catch (error) {
+      result.kv.error = toErrorMessage(error);
+      console.warn('[Meta CAPI] Failed to write diagnostics to KV', error);
+    }
+  }
+
+  if (!result.d1.ok && !result.kv.ok) {
     result.console_fallback = true;
     console.info('[Meta CAPI diagnostics]', record);
   }
@@ -253,7 +255,18 @@ export async function recordMetaDiagnostics(env: MetaDiagnosticsEnv, input: Meta
 }
 
 export async function wasMetaEventAlreadySent(env: Env & { META_CAPI_IDEMPOTENCY?: KVNamespace }, eventName: string, eventId?: string): Promise<boolean> {
-  if (!eventId || !env.META_CAPI_IDEMPOTENCY) return false;
+  if (!eventId) return false;
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT 1 AS sent FROM meta_outbox WHERE event_name = ? AND event_id = ? AND status = 'sent' LIMIT 1",
+      ).bind(eventName, eventId).first<{ sent: number }>();
+      if (row?.sent) return true;
+    } catch {
+      // D1 недоступна или нет миграции 0005 — проверяем резервный KV ниже.
+    }
+  }
+  if (!env.META_CAPI_IDEMPOTENCY) return false;
   try {
     const key = `meta_capi_sent:${eventName}:${eventId}`;
     return Boolean(await env.META_CAPI_IDEMPOTENCY.get(key));
@@ -273,8 +286,25 @@ export async function wasMetaEventAlreadySent(env: Env & { META_CAPI_IDEMPOTENCY
  */
 const META_SENT_MARKER_TTL_SECONDS = 4 * 24 * 60 * 60;
 
-export async function markMetaEventSent(env: Env & { META_CAPI_IDEMPOTENCY?: KVNamespace }, eventName: string, eventId?: string): Promise<void> {
-  if (!eventId || !env.META_CAPI_IDEMPOTENCY) return;
+export async function markMetaEventSent(
+  env: Env & { META_CAPI_IDEMPOTENCY?: KVNamespace },
+  eventName: string,
+  eventId?: string,
+  options?: { d1Persisted?: boolean },
+): Promise<void> {
+  if (!eventId) return;
+  if (options?.d1Persisted) return;
+  if (options?.d1Persisted === undefined && env.DB) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT 1 AS sent FROM meta_outbox WHERE event_name = ? AND event_id = ? AND status = 'sent' LIMIT 1",
+      ).bind(eventName, eventId).first<{ sent: number }>();
+      if (row?.sent) return;
+    } catch {
+      // D1 недоступна — пишем маркер в резервный KV.
+    }
+  }
+  if (!env.META_CAPI_IDEMPOTENCY) return;
   try {
     const key = `meta_capi_sent:${eventName}:${eventId}`;
     await env.META_CAPI_IDEMPOTENCY.put(key, '1', { expirationTtl: META_SENT_MARKER_TTL_SECONDS });

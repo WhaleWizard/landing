@@ -243,8 +243,8 @@ export function buildArticleMeta(siteUrl: string, article: Article, sectionPath 
     title: `${buildSeoTitle(article)} | Whale Wizard`,
     description: buildSeoDescription(article),
     image: toAbsoluteUrl(siteUrl, article.image || '/og-image-v2.jpg'),
-    publishedTime: toIsoDate(article.publishedAt || article.date),
-    modifiedTime: toIsoDate(article.updatedAt || article.publishedAt || article.date),
+    publishedTime: toIsoDate(article.publishedAt) || toIsoDate(article.date),
+    modifiedTime: toIsoDate(article.updatedAt) || toIsoDate(article.publishedAt) || toIsoDate(article.date),
     section: article.category || '',
   };
 }
@@ -256,8 +256,8 @@ export function renderArticleHtml(siteUrl: string, article: Article, sectionPath
   const title = `${buildSeoTitle(article)} | Whale Wizard`;
   const description = buildSeoDescription(article);
   const faqJson = faqJsonLd(article);
-  const publishedTime = toIsoDate(article.publishedAt || article.date);
-  const modifiedTime = toIsoDate(article.updatedAt || article.publishedAt || article.date);
+  const publishedTime = toIsoDate(article.publishedAt) || toIsoDate(article.date);
+  const modifiedTime = toIsoDate(article.updatedAt) || toIsoDate(article.publishedAt) || toIsoDate(article.date);
   const keyTakeaways = (article.keyTakeaways || []).filter(Boolean);
   const faqItems = (article.faq || []).filter((item) => item?.question && item?.answer);
   const safeContent = sanitizeArticleHtml(article.content || '');
@@ -462,16 +462,25 @@ export function htmlToPlainText(html: string): string {
     .replace(/<h3\b[^>]*>([\s\S]*?)<\/h3>/gi, '\n\n#### $1\n\n')
     .replace(/<h[4-6]\b[^>]*>([\s\S]*?)<\/h[4-6]>/gi, '\n\n##### $1\n\n')
     .replace(/\s*<li\b[^>]*>([\s\S]*?)<\/li>/gi, '\n- $1')
+    .replace(/<\/t[hd]>\s*<t[hd]\b[^>]*>/gi, ' | ')
+    .replace(/<\/tr>/gi, '\n')
     .replace(/<\/(p|blockquote|ul|ol|figure|table)>/gi, '\n\n')
     .replace(/<hr\b[^>]*\/?>/gi, '\n\n')
     .replace(/<br\b[^>]*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#39|mdash|ndash|laquo|raquo|hellip);/g, (entity) => ({
+      '&nbsp;': ' ',
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&#39;': "'",
+      '&mdash;': '—',
+      '&ndash;': '–',
+      '&laquo;': '«',
+      '&raquo;': '»',
+      '&hellip;': '…',
+    }[entity] || entity))
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .join('\n')
@@ -484,7 +493,7 @@ export function renderLlmsFullArticle(article: Article, siteUrl: string): string
   const kind = isCaseArticle(article) ? 'Case study' : 'Blog article';
   const title = article.seoTitle || article.title;
   const summary = article.seoDescription || article.description || '';
-  const dateStr = String(article.publishedAt || '').slice(0, 10);
+  const dateStr = toIsoDate(article.publishedAt) || toIsoDate(article.date) || '';
 
   const parts: string[] = [
     `## ${title}`,

@@ -17,8 +17,8 @@ import {
   Users,
   WalletCards,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useMemo, type MouseEvent, type MutableRefObject, type Ref } from 'react';
-import ClientOnly from './ClientOnly';
+import { useCallback, useMemo, type MouseEvent, type MutableRefObject, type Ref } from 'react';
+import DeferredFooter from './DeferredFooter';
 import { getArticleServiceLink } from '../data/articleServiceLink';
 import type { Article } from './hooks/useArticlesApi';
 import Navbar from './Navbar';
@@ -35,8 +35,6 @@ import { useManagedTitleFit } from '../utils/contentTypography';
 import { smartTitleBreaks } from '../utils/smartTitle';
 import DeferredImage from './DeferredImage';
 import { articleDisplayDate } from '../utils/articleDate';
-
-const Footer = lazy(() => import('./Footer'));
 
 // Колонка заголовка кейса узкая — рядом обложка, поэтому потолок здесь три
 // строки и на десктопе, и на телефоне. Четвёртая строка недопустима.
@@ -120,29 +118,14 @@ export default function CaseArticleView({
       label: metric.label,
     })),
   ];
-  const takeawayItems = useMemo(() => {
-    if (Array.isArray(article.keyTakeaways) && article.keyTakeaways.length) return article.keyTakeaways;
-    if (typeof document !== 'undefined') {
-      const items = document.querySelectorAll('.case-article-takeaways ul > li');
-      if (items.length) {
-        return Array.from(items).map((li) => li.textContent?.trim() || '').filter(Boolean);
-      }
-    }
-    return [];
-  }, [article.keyTakeaways]);
-  const faqItems = useMemo(() => {
-    if (Array.isArray(article.faq) && article.faq.length) return article.faq;
-    if (typeof document !== 'undefined') {
-      const items = document.querySelectorAll('.case-article-faq details');
-      if (items.length) {
-        return Array.from(items).map((detail) => ({
-          question: (detail.querySelector('summary')?.textContent || '').replace(/\+$/, '').trim(),
-          answer: detail.querySelector('p')?.textContent?.trim() || '',
-        }));
-      }
-    }
-    return [];
-  }, [article.faq]);
+  const takeawayItems = useMemo(
+    () => (Array.isArray(article.keyTakeaways) && article.keyTakeaways.length ? article.keyTakeaways : []),
+    [article.keyTakeaways],
+  );
+  const faqItems = useMemo(
+    () => (Array.isArray(article.faq) && article.faq.length ? article.faq : []),
+    [article.faq],
+  );
 
   return (
     <>
@@ -165,7 +148,9 @@ export default function CaseArticleView({
                 <div className="case-article-lead">
                   <div className="case-article-meta">
                     <span className="case-article-category">Кейс</span>
-                    <span><Clock3 aria-hidden="true" /> {formatReadTime(article.readTime)}</span>
+                    {formatReadTime(article.readTime) ? (
+                      <span><Clock3 aria-hidden="true" /> {formatReadTime(article.readTime)}</span>
+                    ) : null}
                     <span><CalendarDays aria-hidden="true" /> {articleDisplayDate(article)}</span>
                   </div>
                   <h1 ref={setTitleRef} tabIndex={-1} data-ww-title-fit={`${CASE_TITLE_LINES.titleMaxLinesMobile}/${CASE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="19">{smartTitleBreaks(displayTitle)}</h1>
@@ -184,7 +169,9 @@ export default function CaseArticleView({
                 >
                 <div className="case-article-meta">
                   <span className="case-article-category">Кейс</span>
-                  <span><Clock3 aria-hidden="true" /> {formatReadTime(article.readTime)}</span>
+                  {formatReadTime(article.readTime) ? (
+                    <span><Clock3 aria-hidden="true" /> {formatReadTime(article.readTime)}</span>
+                  ) : null}
                   <span><CalendarDays aria-hidden="true" /> {articleDisplayDate(article)}</span>
                 </div>
                 <h1 ref={setTitleRef} tabIndex={-1} data-ww-title-fit={`${CASE_TITLE_LINES.titleMaxLinesMobile}/${CASE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="19">{smartTitleBreaks(displayTitle)}</h1>
@@ -208,8 +195,7 @@ export default function CaseArticleView({
               </figure>
               ) : null}
 
-              <ClientOnly>
-                <aside className="case-article-toc-desktop" aria-label="Оглавление">
+              <aside className="case-article-toc-desktop" aria-label="Оглавление">
                 <h2>В этой статье</h2>
                 {toc.length ? (
                   <ol>
@@ -224,7 +210,6 @@ export default function CaseArticleView({
                   <MessageCircle aria-hidden="true" /> Обсудить похожий проект
                 </button>
               </aside>
-              </ClientOnly>
             </div>
 
             {proofItems.length ? (
@@ -233,7 +218,7 @@ export default function CaseArticleView({
                   const Icon = getProofIcon(item.value, item.label);
                   return (
                     <div key={`${item.value}-${item.label}`}>
-                      <ClientOnly><span className="case-article-proof-icon"><Icon aria-hidden="true" /></span></ClientOnly>
+                      <span className="case-article-proof-icon"><Icon aria-hidden="true" /></span>
                       <p><strong>{item.value}</strong><span>{item.label}</span></p>
                     </div>
                   );
@@ -253,16 +238,14 @@ export default function CaseArticleView({
             ) : null}
 
             {toc.length >= 3 ? (
-              <ClientOnly>
-                <details className="case-article-toc-mobile">
-                  <summary><ListTree aria-hidden="true" /> Содержание <span aria-hidden="true">⌄</span></summary>
-                  <ol>
-                    {toc.map((item, index) => (
-                      <li key={item.id}><a href={`#${item.id}`}><span>{String(index + 1).padStart(2, '0')}</span>{item.text}</a></li>
-                    ))}
-                  </ol>
-                </details>
-              </ClientOnly>
+              <details className="case-article-toc-mobile">
+                <summary><ListTree aria-hidden="true" /> Содержание <span aria-hidden="true">⌄</span></summary>
+                <ol>
+                  {toc.map((item, index) => (
+                    <li key={item.id}><a href={`#${item.id}`}><span>{String(index + 1).padStart(2, '0')}</span>{item.text}</a></li>
+                  ))}
+                </ol>
+              </details>
             ) : null}
 
             {takeawayItems.length ? (
@@ -301,14 +284,12 @@ export default function CaseArticleView({
               </section>
             ) : null}
 
-            <ClientOnly>
-              <section className="case-article-cta">
-                <span><Sparkles aria-hidden="true" /> Разбор по вашему проекту</span>
-                <h2>Нужно применить это к вашему проекту?</h2>
-                <p>Пришлите ссылку и короткие вводные. Я посмотрю, какие данные нужны и с какого шага разумнее начать.</p>
-                <button type="button" onClick={onContact}>Обсудить проект <ArrowRight aria-hidden="true" /></button>
-              </section>
-            </ClientOnly>
+            <section className="case-article-cta">
+              <span><Sparkles aria-hidden="true" /> Разбор по вашему проекту</span>
+              <h2>Нужно применить это к вашему проекту?</h2>
+              <p>Пришлите ссылку и короткие вводные. Я посмотрю, какие данные нужны и с какого шага разумнее начать.</p>
+              <button type="button" onClick={onContact}>Обсудить проект <ArrowRight aria-hidden="true" /></button>
+            </section>
           </article>
 
           {relatedArticles.length ? (
@@ -337,11 +318,7 @@ export default function CaseArticleView({
             </aside>
           ) : null}
         </div>
-        <ClientOnly>
-          <Suspense fallback={null}>
-            <Footer />
-          </Suspense>
-        </ClientOnly>
+        <DeferredFooter />
       </main>
     </>
   );

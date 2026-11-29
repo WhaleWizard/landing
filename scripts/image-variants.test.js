@@ -106,17 +106,30 @@ const envWith = (bucket) => ({
   DB: new D1Database(freshDatabase()), USE_D1_ARTICLES: 'true',
 });
 
+function sampleBytesForMime(mime = 'image/webp', size = 64) {
+  const buf = new Uint8Array(Math.max(size, 16)).fill(7);
+  if (mime === 'image/webp') {
+    buf.set([0x52, 0x49, 0x46, 0x46]);
+    buf.set([0x57, 0x45, 0x42, 0x50], 8);
+  } else if (mime === 'image/gif') {
+    buf.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+  } else if (mime === 'application/pdf') {
+    buf.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
+  }
+  return buf;
+}
+
 function webp(bytes = 32) {
-  return new Uint8Array(bytes).fill(7);
+  return sampleBytesForMime('image/webp', bytes);
 }
 
 function uploadForm({ name = 'cover.webp', type = 'image/webp', width, height, variants, extra = {} } = {}) {
   const form = new FormData();
-  form.append('file', new File([webp(64)], name, { type }));
+  form.append('file', new File([sampleBytesForMime(type, 64)], name, { type }));
   if (width !== undefined) form.append('width', String(width));
   if (height !== undefined) form.append('height', String(height));
   for (const [variantWidth, variantType = 'image/webp'] of variants || []) {
-    form.append(`variant-${variantWidth}`, new File([webp(16)], `${variantWidth}.webp`, { type: variantType }), `${variantWidth}.webp`);
+    form.append(`variant-${variantWidth}`, new File([sampleBytesForMime(variantType, 16)], `${variantWidth}.webp`, { type: variantType }), `${variantWidth}.webp`);
   }
   for (const [key, value] of Object.entries(extra)) form.append(key, value);
   return form;

@@ -1,6 +1,6 @@
 // src/app/pages/BlogPage.tsx
 import { renamedArticleSlug } from '../../../shared/article-redirects';
-import { AnimatePresence, m, useReducedMotion, useScroll, useSpring } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { getArticleServiceLink } from '../data/articleServiceLink';
 import {
   AlertTriangle,
@@ -43,7 +43,7 @@ import { useManagedTitleFit } from '../utils/contentTypography';
 import { smartTitleBreaks } from '../utils/smartTitle';
 import { typographHtml, typographText } from '../utils/typography';
 import { useReturnTo, withReturnTo } from '../utils/siteNavigation';
-import { useDialogFocus } from '../components/hooks/useDialogFocus';
+import { useDialogFocus, useDialogScrollLock } from '../components/hooks/useDialogFocus';
 import { articleDisplayDate } from '../utils/articleDate';
 import { useIsomorphicLayoutEffect } from '../utils/isomorphicLayoutEffect';
 import { hasGeneratedFirstScreen, isInitialEntry } from '../utils/firstScreen';
@@ -51,11 +51,11 @@ import { useIsHydrating } from '../hooks/useIsHydrating';
 import { preloadable } from '../utils/preloadable';
 import { loadCaseArticleView } from '../utils/caseArticlePreload';
 import ClientOnly from '../components/ClientOnly';
+import DeferredFooter from '../components/DeferredFooter';
 import AccentTitle from '../components/AccentTitle';
 import '../../styles/article-extras.css';
 
 const PlexusBackdrop = lazy(() => import('../components/PlexusBackdrop'));
-const Footer = lazy(() => import('../components/Footer'));
 // Разметка кейса тянет за собой cases-finder.css (~36 КБ). Статический импорт
 // грузил его и на списке статей, где ни одного .case-article-* нет. Модуль
 // готовится вместе с маршрутом (routePreload), поэтому рисуется в первом
@@ -67,7 +67,6 @@ const SITE_URL = 'https://www.whalewzrd.com';
 // сколь угодно длинными: без потолка самый длинный разъезжался на семь строк.
 // Кегль подбирается вниз от заданного в вёрстке, вверх заголовок не растёт.
 const ARTICLE_TITLE_LINES = { titleMaxLinesDesktop: 2, titleMaxLinesMobile: 3 };
-const LIST_TITLE_LINES = { titleMaxLinesDesktop: 1, titleMaxLinesMobile: 2 };
 
 type BlogTopic = {
   id: string;
@@ -266,14 +265,47 @@ function extractRelatedArticles(allArticles: Article[], currentArticle: Article 
 }
 
 function ArticleReadingProgress({ isCase = false }: { isCase?: boolean }) {
-  const { scrollYProgress } = useScroll();
-  const reducedMotion = useReducedMotion();
-  const springProgress = useSpring(scrollYProgress, { stiffness: 140, damping: 28, mass: 0.4 });
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return undefined;
+    const supportsTimeline = typeof CSS !== 'undefined'
+      && typeof CSS.supports === 'function'
+      && CSS.supports('animation-timeline', 'scroll()');
+    if (supportsTimeline) return undefined;
+
+    let raf = 0;
+    const root = document.documentElement;
+    let cachedMax = Math.max(0, root.scrollHeight - window.innerHeight);
+    const update = () => {
+      raf = 0;
+      const ratio = cachedMax > 0 ? Math.min(1, Math.max(0, window.scrollY / cachedMax)) : 0;
+      bar.style.setProperty('--ww-reading-progress', ratio.toFixed(4));
+    };
+    const schedule = () => { if (!raf) raf = window.requestAnimationFrame(update); };
+    const refresh = () => {
+      cachedMax = Math.max(0, root.scrollHeight - window.innerHeight);
+      schedule();
+    };
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refresh) : null;
+    resizeObserver?.observe(root);
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', refresh, { passive: true });
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      resizeObserver?.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', refresh);
+    };
+  }, []);
+
   return (
-    <m.div
+    <div
+      ref={barRef}
       aria-hidden="true"
-      className={`fixed top-0 left-0 right-0 ${isCase ? 'z-[70]' : 'z-[60]'} h-1 origin-left bg-gradient-to-r from-primary via-accent to-secondary`}
-      style={{ scaleX: reducedMotion ? scrollYProgress : springProgress }}
+      className={`ww-reading-progress fixed top-0 left-0 right-0 ${isCase ? 'z-[70]' : 'z-[60]'} h-1 origin-left bg-gradient-to-r from-primary via-accent to-secondary`}
     />
   );
 }
@@ -361,40 +393,6 @@ interface ZipDownload {
   href: string;
   target: string;
   fileName: string;
-}
-
-function useZipDialogLock(isOpen: boolean): void {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const previousPosition = document.body.style.position;
-    const previousTop = document.body.style.top;
-    const previousWidth = document.body.style.width;
-    const historyKeyWhenOpened = window.history.state?.key;
-    const hrefWhenOpened = window.location.href;
-    const scrollY = window.scrollY;
-    const scrollbarCompensation = window.innerWidth - document.documentElement.clientWidth;
-
-    document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.top = `-${scrollY}px`;
-    document.body.style.width = '100%';
-    if (scrollbarCompensation > 0) document.body.style.paddingRight = `${scrollbarCompensation}px`;
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
-      document.body.style.position = previousPosition;
-      document.body.style.top = previousTop;
-      document.body.style.width = previousWidth;
-      const sameHistoryEntry = historyKeyWhenOpened
-        ? window.history.state?.key === historyKeyWhenOpened
-        : window.location.href === hrefWhenOpened;
-      if (sameHistoryEntry) window.scrollTo({ top: scrollY, left: 0, behavior: 'auto' });
-    };
-  }, [isOpen]);
 }
 
 function CaseZipWarning({ download, onClose, onConfirm, dialogRef }: {
@@ -565,7 +563,6 @@ function BlogPageComponent() {
     articleTitleRef.current = node;
     articleTitleFit(node);
   }, [articleTitleFit]);
-  const listTitleFit = useManagedTitleFit<HTMLHeadingElement>(LIST_TITLE_LINES, { minFontSize: 22 });
   // Санитизация + оглавление: проставляем id всем h2, чтобы работали якоря
   const { articleHtml, toc } = useMemo(() => {
     if (!selectedArticle || selectedArticle._summary) return { articleHtml: '', toc: [] };
@@ -786,7 +783,7 @@ function BlogPageComponent() {
   }, [pendingZipDownload]);
 
   const zipDialogRef = useDialogFocus<HTMLDivElement>(Boolean(pendingZipDownload), closeZipWarning);
-  useZipDialogLock(Boolean(pendingZipDownload));
+  useDialogScrollLock(Boolean(pendingZipDownload));
 
   // Сначала раздел (блог/кейсы), затем тема, затем поиск — раньше поиск
   // игнорировал раздел и на /cases находил статьи блога.
@@ -994,10 +991,10 @@ function BlogPageComponent() {
               <PageNav
                 crumbs={[
                   { label: 'Главная', to: '/' },
-                  { label: 'Блог', to: '/blog' },
+                  { label: 'Блог', to: '/blog/' },
                   { label: selectedArticle.title },
                 ]}
-                backFallback="/blog"
+                backFallback="/blog/"
                 className="mb-6"
               />
 
@@ -1187,10 +1184,11 @@ function BlogPageComponent() {
                   Пришлите ссылку и короткие вводные. Я посмотрю, с какого шага разумнее начать и какие данные подготовить.
                 </p>
                 <button
+                  type="button"
                   onClick={goToContact}
                   className="blog-touch-target group relative mt-6 inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-gradient-to-r from-primary to-accent px-7 py-3 font-semibold text-white shadow-xl shadow-primary/30 transition-all hover:scale-105 active:scale-95 cursor-pointer md:px-10 md:py-4"
                 >
-                  <div className="absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-1000 group-hover:translate-x-[120%]" />
+                  <span aria-hidden="true" className="block absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-1000 group-hover:translate-x-[120%]" />
                   <span className="relative text-sm md:text-base">Обсудить проект</span>
                   <ArrowRight className="relative h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </button>
@@ -1224,11 +1222,7 @@ function BlogPageComponent() {
             </div>
           </m.div>
         </main>
-        <ClientOnly>
-          <Suspense fallback={null}>
-            <Footer />
-          </Suspense>
-        </ClientOnly>
+        <DeferredFooter />
         <AnimatePresence>
           {pendingZipDownload && (
             <>
@@ -1322,8 +1316,8 @@ function BlogPageComponent() {
       />
       <main
         data-blog-ui="true"
-        className="marketing-typography blog-page blog-page--list relative min-h-screen overflow-hidden bg-background px-4 pb-16 pt-28 sm:px-6 md:pb-20 md:pt-32"
-        style={{ contain: 'layout style paint' }}
+        className="marketing-typography blog-page blog-page--list relative min-h-screen overflow-x-clip bg-background px-4 pb-16 pt-28 sm:px-6 md:pb-20 md:pt-32"
+        style={{ contain: 'layout style' }}
       >
         {/* Плексус-сеть на весь список: карточки почти непрозрачные, сеть видна в промежутках и не мешает чтению */}
         <InViewPlexus viewportBound />
@@ -1342,7 +1336,7 @@ function BlogPageComponent() {
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               {isCasesRoute ? `Кейсы · ${scopedArticles.length}` : `Практический блог · ${russianCountLabel(scopedArticles.length, ['статья', 'статьи', 'статей'])}`}
             </div>
-            <h1 ref={listTitleFit} data-ww-title-fit={`${LIST_TITLE_LINES.titleMaxLinesMobile}/${LIST_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="22" className="text-balance text-[clamp(1.9rem,9.6vw,2.6rem)] font-bold leading-[1.14] tracking-[-0.038em] md:text-[3.25rem]">
+            <h1 className="text-balance text-[clamp(1.9rem,9.6vw,2.6rem)] font-bold leading-[1.14] tracking-[-0.038em] md:text-[3.25rem]">
               <AccentTitle
                 prefix={isCasesRoute ? 'Кейсы и' : 'Решения для'}
                 accent={isCasesRoute ? 'разборы' : 'реальных задач'}
@@ -1475,6 +1469,7 @@ function BlogPageComponent() {
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <input
                   id="blog-search"
+                  name="search"
                   type="search"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
@@ -1653,11 +1648,7 @@ function BlogPageComponent() {
           </section>
         </div>
       </main>
-      <ClientOnly>
-        <Suspense fallback={null}>
-          <Footer />
-        </Suspense>
-      </ClientOnly>
+      <DeferredFooter />
     </>
   );
 }

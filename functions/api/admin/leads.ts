@@ -13,7 +13,7 @@ import {
   type AdminQualityDeliveryItem,
 } from '../../_lib/admin-lead-quality-status';
 import { enforceRateLimit } from '../../_lib/rate-limit';
-import { hasLeadSoftDelete } from '../../_lib/leads';
+import { getLeadsColumns, hasLeadSoftDelete } from '../../_lib/leads';
 import { sendLeadQualityEvent, type LeadQualityResult, type LeadQualityRow } from '../../_lib/lead-quality';
 import { recordMetaDiagnostics } from '../../_lib/meta-diagnostics';
 import type { Env } from '../../_lib/types';
@@ -163,15 +163,55 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     if (hasStatus) {
-      const columns = await env.DB.prepare('PRAGMA table_info(leads)').all<{ name: string }>();
-      const hasPipelineStage = (columns.results || []).some((column) => column.name === 'pipeline_stage');
+      const db = env.DB;
+      const columns = await getLeadsColumns(db);
+      const softDelete = columns.has('deleted_at') || await hasLeadSoftDelete(db);
+      const existing = await db.prepare('SELECT id, status, pipeline_stage, deleted_at, crm_revision FROM leads WHERE id = ?')
+        .bind(id)
+        .first<{ id: number; status?: string; pipeline_stage?: string; deleted_at?: string | null; crm_revision?: number }>()
+        .catch(async () => db.prepare('SELECT id, status FROM leads WHERE id = ?')
+          .bind(id)
+          .first<{ id: number; status?: string }>());
+      if (!existing) {
+        return json({ success: false, error: 'Заявка не найдена' }, { status: 404, headers: noStore });
+      }
+      if (softDelete && (existing as { deleted_at?: string | null }).deleted_at) {
+        return json({ success: false, code: 'LEAD_TRASHED', error: 'Заявка находится в корзине' }, { status: 409, headers: noStore });
+      }
+
+      const activeGuard = softDelete ? ' AND deleted_at IS NULL' : '';
+      const hasPipelineStage = columns.has('pipeline_stage');
+      const hasRevision = columns.has('crm_revision');
+      const hasPipelineChangedAt = columns.has('pipeline_changed_at');
+      const hasClosedAt = columns.has('closed_at');
+      const hasActivity = hasPipelineStage && Boolean(
+        await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lead_activity'").first(),
+      );
+
       if (hasPipelineStage) {
         const pipelineStage = PIPELINE_BY_LEGACY_STATUS[status as keyof typeof PIPELINE_BY_LEGACY_STATUS];
-        await env.DB.prepare(
-          "UPDATE leads SET status = ?, pipeline_stage = ?, updated_at = datetime('now') WHERE id = ?",
-        ).bind(status, pipelineStage, id).run();
+        const setParts = ['status = ?', 'pipeline_stage = ?', "updated_at = datetime('now')"];
+        const params: unknown[] = [status, pipelineStage];
+        if (hasRevision) setParts.push('crm_revision = crm_revision + 1');
+        if (hasPipelineChangedAt) setParts.push("pipeline_changed_at = datetime('now')");
+        if (hasClosedAt) setParts.push("closed_at = CASE WHEN ? IN ('won', 'lost') THEN COALESCE(closed_at, datetime('now')) ELSE NULL END"), params.push(pipelineStage);
+        params.push(id);
+
+        const statements: D1PreparedStatement[] = [
+          db.prepare(`UPDATE leads SET ${setParts.join(', ')} WHERE id = ?${activeGuard}`).bind(...params),
+        ];
+        if (hasActivity) {
+          const prevStage = String((existing as { pipeline_stage?: string }).pipeline_stage || existing.status || '');
+          statements.push(
+            db.prepare(
+              `INSERT INTO lead_activity (lead_id, type, "from", "to", note, actor, entity_type, entity_id)
+               VALUES (?, 'stage_changed', ?, ?, '', 'admin', 'lead', ?)`,
+            ).bind(id, prevStage, pipelineStage, id),
+          );
+        }
+        await db.batch(statements);
       } else {
-        await env.DB.prepare("UPDATE leads SET status = ?, updated_at = datetime('now') WHERE id = ?").bind(status, id).run();
+        await db.prepare(`UPDATE leads SET status = ?, updated_at = datetime('now') WHERE id = ?${activeGuard}`).bind(status, id).run();
       }
     }
     let meta: LeadQualityResult | undefined;

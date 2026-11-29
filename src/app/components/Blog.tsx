@@ -78,7 +78,7 @@ function Blog() {
     card.focus({ preventScroll: true });
   }, [blogArticles.length, location.key, navigationType]);
 
-  if (loading) return <div className="py-16 text-center text-muted-foreground">Загружаю материалы...</div>;
+  if (loading) return <div className="py-16 min-h-[640px] flex items-center justify-center text-muted-foreground">Загружаю материалы...</div>;
   if (articlesError && articles.length === 0) {
     return <ArticlesLoadError onRetry={refreshArticles} className="mx-auto my-16 max-w-3xl" />;
   }
@@ -110,11 +110,7 @@ function Blog() {
         >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/20 bg-background/40 backdrop-blur-sm">
             <MoveHorizontal className="w-3.5 h-3.5 text-primary" />
-            <m.div
-              className="h-1.5 w-10 rounded-full bg-gradient-to-r from-primary/30 via-primary/80 to-primary/30"
-              animate={{ x: [-4, 4, -4] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-            />
+            <div className="h-1.5 w-10 rounded-full bg-gradient-to-r from-primary/30 via-primary/80 to-primary/30 ww-ambient-motion ww-swipe-hint" />
           </div>
         </m.div>
         <div className="absolute left-0 top-0 bottom-0 w-16 md:w-48 bg-gradient-to-r from-background via-background/70 to-transparent z-10 pointer-events-none" />
@@ -158,8 +154,13 @@ function Blog() {
                 </div>
                 <div className="p-4 md:p-6 space-y-3 md:space-y-4">
                   <div className="flex items-center gap-3 md:gap-4 text-xs md:text-sm text-white/70">
-                    <div className="flex items-center gap-1"><Clock className="w-3 h-3 md:w-4 md:h-4" /><span>{formatReadTime(article.readTime)}</span></div>
-                    <div className="h-1 w-1 rounded-full bg-white/30" /><span>{articleDisplayDate(article)}</span>
+                    {formatReadTime(article.readTime) ? (
+                      <>
+                        <div className="flex items-center gap-1"><Clock className="w-3 h-3 md:w-4 md:h-4" /><span>{formatReadTime(article.readTime)}</span></div>
+                        <div className="h-1 w-1 rounded-full bg-white/30" />
+                      </>
+                    ) : null}
+                    <span>{articleDisplayDate(article)}</span>
                   </div>
                   <h3 className="text-balance text-base md:text-lg lg:text-xl font-bold text-white group-hover:text-primary transition-colors">{typographText(article.title)}</h3>
                   <p className="text-xs md:text-sm text-white/60 leading-relaxed line-clamp-2">{typographText(article.description)}</p>

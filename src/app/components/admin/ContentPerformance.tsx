@@ -20,6 +20,10 @@ interface StatsResponse {
   notes?: string[];
 }
 
+const CONTENT_STATS_TTL_MS = 60_000;
+const statsCache = new Map<string, { fetchedAt: number; payload: StatsResponse }>();
+const statsPending = new Map<string, Promise<StatsResponse | null>>();
+
 export default function ContentPerformance({
   password,
   articles,
@@ -35,35 +39,59 @@ export default function ContentPerformance({
   const [expanded, setExpanded] = useState(false);
   const activeRequest = useRef(null as AbortController | null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
+    const tzOffset = new Date().getTimezoneOffset();
+    const cacheKey = `${password.length}:${tzOffset}`;
+    if (!force) {
+      const cached = statsCache.get(cacheKey);
+      if (cached && Date.now() - cached.fetchedAt < CONTENT_STATS_TTL_MS) {
+        setData(cached.payload);
+        setLoading(false);
+        setError('');
+        return;
+      }
+    }
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`/api/admin/content-stats?days=90&timezone_offset=${new Date().getTimezoneOffset()}`, {
-        headers: { 'X-Admin-Password': password },
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      const payload = await response.json().catch(() => null) as StatsResponse | null;
-      if (controller.signal.aborted) return;
-      if (!response.ok || !payload?.success) {
-        setError(payload?.error || 'Не удалось загрузить статистику публикаций');
-        return;
+      let pending = !force ? statsPending.get(cacheKey) : undefined;
+      if (!pending) {
+        pending = fetch(`/api/admin/content-stats?days=90&timezone_offset=${tzOffset}`, {
+          headers: { 'X-Admin-Password': password },
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+          .then(async (response) => {
+            const payload = await response.json().catch(() => null) as StatsResponse | null;
+            if (!response.ok || !payload?.success) {
+              throw new Error(payload?.error || 'Не удалось загрузить статистику публикаций');
+            }
+            statsCache.set(cacheKey, { fetchedAt: Date.now(), payload });
+            return payload;
+          })
+          .finally(() => {
+            statsPending.delete(cacheKey);
+          });
+        statsPending.set(cacheKey, pending);
       }
-      setData(payload);
-    } catch {
-      if (!controller.signal.aborted) setError('Не удалось загрузить статистику публикаций');
+      const payload = await pending;
+      if (controller.signal.aborted) return;
+      if (payload) setData(payload);
+    } catch (loadError) {
+      if (!controller.signal.aborted) {
+        setError(loadError instanceof Error ? loadError.message : 'Не удалось загрузить статистику публикаций');
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
   }, [password]);
 
   useEffect(() => {
-    void load();
+    void load(false);
     return () => activeRequest.current?.abort();
   }, [load]);
 
@@ -98,7 +126,7 @@ export default function ContentPerformance({
           <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Статистика публикаций</h3>
           <p className="admin-hint">Просмотры, заявки и конверсия за последние {data?.days ?? 90} дней.</p>
         </div>
-        <button type="button" className="admin-button admin-button--quiet admin-button--compact" aria-label="Обновить статистику публикаций" title="Обновить статистику публикаций" onClick={() => void load()} disabled={loading}>
+        <button type="button" className="admin-button admin-button--quiet admin-button--compact" aria-label="Обновить статистику публикаций" title="Обновить статистику публикаций" onClick={() => void load(true)} disabled={loading}>
           <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
         </button>
       </header>

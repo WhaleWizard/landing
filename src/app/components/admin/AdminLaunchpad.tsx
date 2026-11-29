@@ -789,39 +789,42 @@ export default function AdminLaunchpad() {
             return (
               <div
                 key={item.id}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('button, a')) return;
+                  toggleItem(item.id);
+                }}
                 className={`admin-launchpad-item ${isDone ? 'done' : ''} ${
                   item.priority === 'critical' && !isDone ? 'critical-pending' : ''
                 }`}
-                onClick={() => toggleItem(item.id)}
-                role="button"
-                aria-pressed={isDone}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) {
-                    e.preventDefault();
-                    toggleItem(item.id);
-                  }
-                }}
               >
                 {/* Checkbox */}
-                <div className="admin-launchpad-item-check-col">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isDone}
+                  aria-label={item.title}
+                  onClick={() => toggleItem(item.id)}
+                  className="admin-launchpad-item-check-col bg-transparent border-0 p-0 cursor-pointer text-left"
+                >
                   {isDone ? (
-                    <CheckCircle2 className="h-6 w-6 text-emerald-400 flex-shrink-0 animate-scale-in" />
+                    <CheckCircle2 className="h-6 w-6 text-emerald-400 flex-shrink-0 animate-scale-in" aria-hidden="true" />
                   ) : (
-                    <Circle className="h-6 w-6 text-slate-600 flex-shrink-0 hover:text-slate-400 transition-colors" />
+                    <Circle className="h-6 w-6 text-slate-600 flex-shrink-0 hover:text-slate-400 transition-colors" aria-hidden="true" />
                   )}
-                </div>
+                </button>
 
                 {/* Content */}
                 <div className="admin-launchpad-item-content">
                   <div className="admin-launchpad-item-header">
-                    <span
-                      className={`admin-launchpad-item-title ${isDone ? 'line-through text-slate-500' : ''}`}
+                    <button
+                      type="button"
+                      onClick={() => toggleItem(item.id)}
+                      className={`admin-launchpad-item-title bg-transparent border-0 p-0 text-left cursor-pointer ${isDone ? 'line-through text-slate-500' : ''}`}
                     >
                       {item.title}
-                    </span>
+                    </button>
 
-                    <div className="admin-launchpad-item-badges" onClick={(e) => e.stopPropagation()}>
+                    <div className="admin-launchpad-item-badges">
                       {item.priority === 'critical' && (
                         <span className="admin-launchpad-badge-crit">
                           <AlertTriangle className="h-3 w-3 inline mr-1" />
@@ -836,9 +839,10 @@ export default function AdminLaunchpad() {
                           type="button"
                           className="admin-launchpad-btn-del"
                           title="Удалить пользовательский пункт"
+                          aria-label={`Удалить «${item.title}»`}
                           onClick={() => handleRemoveCustomItem(item.id)}
                         >
-                          <Trash2 className="h-3.5 w-3.5 text-slate-500 hover:text-red-400" />
+                          <Trash2 className="h-3.5 w-3.5 text-slate-500 hover:text-red-400" aria-hidden="true" />
                         </button>
                       )}
                     </div>
@@ -854,7 +858,6 @@ export default function AdminLaunchpad() {
                   {(item.tip || item.checkUrl) && (
                     <div
                       className="admin-launchpad-item-footer"
-                      onClick={(e) => e.stopPropagation()}
                     >
                       {item.tip && (
                         <span className="admin-launchpad-item-tip">
@@ -869,7 +872,7 @@ export default function AdminLaunchpad() {
                           className="admin-launchpad-item-link"
                         >
                           Открыть инструмент проверки
-                          <ExternalLink className="h-3 w-3 ml-1" />
+                          <ExternalLink className="h-3 w-3 ml-1" aria-hidden="true" />
                         </a>
                       )}
                     </div>

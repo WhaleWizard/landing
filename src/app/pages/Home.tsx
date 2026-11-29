@@ -147,7 +147,7 @@ function DeferredSection({
       if (precedesDeferredHashTarget(section)) mount();
     };
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const rootMargin = isMobile ? '120px 0px' : '800px 0px';
+    const rootMargin = isMobile ? '450px 0px' : '800px 0px';
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;
@@ -210,7 +210,7 @@ export default function Home() {
   // Порядок совпадает с порядком секций на странице: первой греется ближайшая.
   useWarmSections(HOME_SECTION_LOADERS);
   const page = (
-    <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-hidden">
+    <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-clip">
       <SEO
         title={seo.title}
         description={seo.description}
@@ -218,6 +218,7 @@ export default function Home() {
       />
       <Navbar />
       <Hero contentKey="site:home" visual="cosmic" settledEntrance={hasGeneratedFirstScreen(location.pathname, location.key)} />
+      <span id="ww-hero-end" hidden aria-hidden="true" />
 
       {applyLandingLayout<ReactNode>([
         ['services', <DeferredSection key="services" anchorId="services" heights={{ mobile: 1000, tablet: 1674, desktop: 1596 }}>
@@ -256,7 +257,7 @@ export default function Home() {
           <ContactForm contentKey="site:home" />
         </DeferredSection>],
       ], layout)}
-      <DeferredSection heights={{ mobile: 1049, tablet: 515, desktop: 429 }}>
+      <DeferredSection heights={{ mobile: 1058, tablet: 515, desktop: 483 }}>
         <Footer />
       </DeferredSection>
     </main>

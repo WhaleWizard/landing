@@ -107,13 +107,13 @@ async function getLeadColumns(db: D1Database): Promise<Set<string>> {
 }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+
   const password = request.headers.get('X-Admin-Password') || '';
   if (!verifyAdminPassword(password, env)) {
     return json({ success: false, error: 'Unauthorized' }, { status: 401, headers: noStore });
   }
-
-  const rateLimited = await enforceRateLimit(request, 'admin');
-  if (rateLimited) return rateLimited;
 
   if (!env.DB) {
     return json({
@@ -424,25 +424,37 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     totalRev += c.revenue ?? 0;
   }
 
-  const currency = singleCurrency(new Set([...spendCurrenciesByCampaign.values()].flatMap((values) => [...values])));
-  const revenueCurrency = singleCurrency(new Set([...leadGroups.values()].flatMap((group) => [...group.revenueCurrencies])));
+  const spendCurrencies = new Set([...spendCurrenciesByCampaign.values()].flatMap((values) => [...values]));
+  const revenueCurrencies = new Set([...leadGroups.values()].flatMap((group) => [...group.revenueCurrencies]));
+  const currency = singleCurrency(spendCurrencies);
+  const revenueCurrency = singleCurrency(revenueCurrencies);
+  const hasUnknownSpend = campaigns.some((c) => c.spendUnknown);
+  const hasIncompleteRevenue = campaigns.some((c) => c.revenueIncomplete || (c.won > 0 && c.revenue === null));
+  const hasAllClickSpend = campaigns.every((c) => !c.clicks || c.spend !== null);
+  const hasAllLeadSpend = campaigns.every((c) => !c.leads || c.spend !== null);
+  const hasAllQualSpend = campaigns.every((c) => !c.qualified || c.spend !== null);
+  const hasAllWonSpend = campaigns.every((c) => !c.won || c.spend !== null);
 
   const summary = {
     impressions: totalImp,
     clicks: totalClicks,
     ctr: totalImp > 0 ? round((totalClicks / totalImp) * 100) : null,
-    spend: currency ? round(totalSpend) : null,
+    spend: currency && !hasUnknownSpend ? round(totalSpend) : null,
     currency,
-    cpc: totalClicks > 0 && currency ? round(totalSpend / totalClicks) : null,
+    spendIncomplete: hasUnknownSpend,
+    spendMixedCurrency: spendCurrencies.size > 1,
+    cpc: totalClicks > 0 && currency && !hasUnknownSpend && hasAllClickSpend ? round(totalSpend / totalClicks) : null,
     leads: totalLeads,
-    cpl: totalLeads > 0 && currency && campaigns.every((c) => !c.leads || c.spend !== null) ? round(totalSpend / totalLeads) : null,
+    cpl: totalLeads > 0 && currency && !hasUnknownSpend && hasAllLeadSpend ? round(totalSpend / totalLeads) : null,
     qualified: totalQual,
-    cpq: totalQual > 0 && currency && campaigns.every((c) => !c.qualified || c.spend !== null) ? round(totalSpend / totalQual) : null,
+    cpq: totalQual > 0 && currency && !hasUnknownSpend && hasAllQualSpend ? round(totalSpend / totalQual) : null,
     won: totalWon,
-    cac: totalWon > 0 && currency && campaigns.every((c) => !c.won || c.spend !== null) ? round(totalSpend / totalWon) : null,
-    revenue: revenueCurrency ? round(totalRev) : null,
+    cac: totalWon > 0 && currency && !hasUnknownSpend && hasAllWonSpend ? round(totalSpend / totalWon) : null,
+    revenue: revenueCurrency && !hasIncompleteRevenue ? round(totalRev) : null,
     revenueCurrency,
-    romi: totalSpend > 0 && currency && currency === revenueCurrency && campaigns.every((c) => !c.won || c.spend !== null)
+    revenueIncomplete: hasIncompleteRevenue,
+    revenueMixedCurrency: revenueCurrencies.size > 1,
+    romi: totalSpend > 0 && currency && !hasUnknownSpend && currency === revenueCurrency && !hasIncompleteRevenue && hasAllWonSpend
       ? round(((totalRev - totalSpend) / totalSpend) * 100) : null,
   };
 
@@ -458,13 +470,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+
   const password = request.headers.get('X-Admin-Password') || '';
   if (!verifyAdminPassword(password, env)) {
     return json({ success: false, error: 'Unauthorized' }, { status: 401, headers: noStore });
   }
-
-  const rateLimited = await enforceRateLimit(request, 'admin');
-  if (rateLimited) return rateLimited;
 
   if (!env.DB) {
     return json({ success: false, error: 'База данных D1 не подключена' }, { status: 503, headers: noStore });

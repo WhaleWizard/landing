@@ -16,7 +16,7 @@ const REQUIRED_SCHEMA: Record<string, string[]> = {
   ],
   meta_capi_diagnostics: [
     'id', 'event_name', 'event_id', 'status', 'events_received', 'error_code',
-    'error_message', 'marketing_consent', 'created_at',
+    'error_message', 'service', 'marketing_consent', 'created_at',
   ],
   leads: [
     'event_id', 'quality', 'fbp', 'fbc', 'event_source_url', 'external_id',
@@ -46,6 +46,8 @@ interface DedupeState {
   duplicateEventIds: number;
 }
 
+const EXCLUDE_TEST_SERVICE_SQL = "COALESCE(service, '') NOT IN ('meta_capi_test_event', 'meta_capi_diagnostics_health')";
+
 /**
  * Качество совпадений по дням. Падение матчинга напрямую поднимает цену
  * заявки, но заметить его можно было только в Events Manager.
@@ -60,6 +62,7 @@ async function readQualityTrend(db: D1Database, columns: Set<string>, days: numb
       SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
     FROM meta_capi_diagnostics
     WHERE created_at >= ?
+      AND ${EXCLUDE_TEST_SERVICE_SQL}
     GROUP BY day ORDER BY day ASC
   `).bind(isoSince(days)).all<{ day: string; events: number; average_score: number | null; sent: number; failed: number }>();
 
@@ -92,6 +95,7 @@ async function readDedupeState(db: D1Database, days: number): Promise<DedupeStat
       SUM(CASE WHEN TRIM(COALESCE(event_id, '')) != '' THEN 1 ELSE 0 END) AS with_event_id
     FROM meta_capi_diagnostics
     WHERE created_at >= ?
+      AND ${EXCLUDE_TEST_SERVICE_SQL}
   `).bind(isoSince(days)).first<{ events: number; with_event_id: number }>();
 
   const duplicates = await db.prepare(`
@@ -515,7 +519,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   } catch (error) {
     return json({
       success: false,
-      error: error instanceof Error ? error.message : 'Не удалось прочитать состояние Meta CAPI',
+      error: redactSensitiveText(error instanceof Error ? error.message : 'Не удалось прочитать состояние Meta CAPI'),
     }, { status: 500, headers: noStore });
   }
 };
@@ -554,7 +558,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   } catch (error) {
     return json({
       success: false,
-      error: error instanceof Error ? error.message : 'Не удалось обработать очередь',
+      error: redactSensitiveText(error instanceof Error ? error.message : 'Не удалось обработать очередь'),
     }, { status: 500, headers: noStore });
   }
 };

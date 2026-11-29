@@ -308,7 +308,7 @@ const LeftContent = memo(({
   const isHiddenInNav = useIsPathHiddenInNav();
   const visible = useLandingVisibility();
   const showCases = visible.cases && !isHiddenInNav('/cases');
-  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 14 });
+  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 12 });
   const titleAnimation = content.titleAnimation || {};
   return (
   <m.div
@@ -345,7 +345,7 @@ const LeftContent = memo(({
             <h1
               ref={titleRef}
               data-ww-title-fit="2/0"
-              data-ww-title-fit-min="14"
+              data-ww-title-fit-min="12"
               aria-label={displayLines.filter((line) => line.tone !== 'supporting').map((line) => line.text).join(' ')}
               className={`w-full max-w-none text-[19px] min-[360px]:text-[21px] sm:text-[25px] md:text-[32px] lg:text-[32px] xl:text-[35px] font-semibold md:font-bold leading-[1.12] tracking-[-0.025em] md:tracking-[-0.03em] ${managedTitleClasses(content.typography, 'hero')}`}
               style={managedTitleStyle(content.typography)}
@@ -407,9 +407,15 @@ const LeftContent = memo(({
         ];
         const resolvedFallback = resolveHeroTitleLines(fallbackLines, titleAnimation, { display: 'block' });
         return (
-          <h1 ref={titleRef} style={managedTitleStyle(content.typography)} className={`max-w-[24ch] text-balance text-[clamp(1.3rem,5.9vw,2.75rem)] lg:text-[29px] xl:text-[38px] font-semibold md:font-bold leading-[1.16] tracking-[-0.025em] md:tracking-[-0.03em] ${managedTitleClasses(content.typography, 'hero')}`}>
-            <HeroTitleEffect as="span" className="block" style={{ display: 'block' }} text={String(content.titlePrefix || '')} effect={resolvedFallback[0].effect} speed={resolvedFallback[0].speed} delayMs={resolvedFallback[0].delayMs}>{content.titlePrefix}</HeroTitleEffect>{' '}
-            <HeroTitleEffect as="span" className="block bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]" style={{ display: 'block' }} text={String(content.titleAccent || '')} effect={resolvedFallback[1].effect} speed={resolvedFallback[1].speed} delayMs={resolvedFallback[1].delayMs}>
+          <h1
+            ref={titleRef}
+            data-ww-title-fit="2/0"
+            data-ww-title-fit-min="12"
+            style={managedTitleStyle(content.typography)}
+            className={`w-full max-w-none text-[clamp(1.06rem,5.4vw,2.75rem)] lg:text-[29px] xl:text-[38px] font-semibold md:font-bold leading-[1.16] tracking-[-0.025em] md:tracking-[-0.03em] ${managedTitleClasses(content.typography, 'hero')}`}
+          >
+            <HeroTitleEffect as="span" className="block text-nowrap" style={{ display: 'block' }} text={String(content.titlePrefix || '')} effect={resolvedFallback[0].effect} speed={resolvedFallback[0].speed} delayMs={resolvedFallback[0].delayMs}>{content.titlePrefix}</HeroTitleEffect>{' '}
+            <HeroTitleEffect as="span" className="block text-nowrap bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]" style={{ display: 'block' }} text={String(content.titleAccent || '')} effect={resolvedFallback[1].effect} speed={resolvedFallback[1].speed} delayMs={resolvedFallback[1].delayMs}>
               {content.titleAccent}
             </HeroTitleEffect>
           </h1>

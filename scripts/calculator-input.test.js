@@ -100,3 +100,10 @@ test('DA-28: отрицательная сумма остаётся отрица
   assert.equal(parseNumberInput('USD 300'), 300);
 });
 
+test('G-75: scientific notation is parsed instead of stripping "e" and overflowing strings return null', () => {
+  assert.equal(parseNumberInput('1e9'), 1_000_000_000);
+  assert.equal(parseNumberInput('1,5e3'), 1_500);
+  assert.equal(parseNumberInput('1e308'), 1e308);
+  assert.equal(parseNumberInput('1e309'), null);
+});
+

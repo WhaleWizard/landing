@@ -205,7 +205,7 @@ export default function AdminSecurity() {
           продолжает работать.
         </p>
       ) : state?.enabled ? (
-        <div className="admin-security-form">
+        <form className="admin-security-form" onSubmit={(e) => { e.preventDefault(); void disable(); }}>
           <p className="admin-meta admin-security-status">
             <ShieldCheck aria-hidden="true" /> Защита включена. Резервных кодов осталось: {state.backupCodesLeft}.
           </p>
@@ -218,12 +218,12 @@ export default function AdminSecurity() {
             {/* Не numeric: резервный код из букв и дефиса на цифровой клавиатуре iPhone не набрать. */}
             <input id="sec-code" type="text" inputMode="text" autoComplete="one-time-code" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="admin-input" value={code} onChange={(e) => setCode(e.target.value)} />
           </div>
-          <AdminButton tone="danger" disabled={busy} onClick={() => { void disable(); }}>
+          <AdminButton type="submit" tone="danger" disabled={busy}>
             <ShieldOff aria-hidden="true" /> Выключить защиту
           </AdminButton>
-        </div>
+        </form>
       ) : setup ? (
-        <div className="admin-stack">
+        <form className="admin-stack" onSubmit={(e) => { e.preventDefault(); void confirmSetup(); }}>
           <p className="admin-meta">
             Откройте Google Authenticator → «Добавить» → <b>«Ввести ключ настройки»</b>. Название — {setup.account},
             тип ключа — «По времени».
@@ -241,12 +241,12 @@ export default function AdminSecurity() {
             <p className="admin-meta">Введите текущий код — так проверяется, что приложение настроено верно.</p>
           </div>
           <div className="admin-row-actions">
-            <AdminButton tone="primary" disabled={busy} onClick={() => { void confirmSetup(); }}>Включить защиту</AdminButton>
+            <AdminButton type="submit" tone="primary" disabled={busy}>Включить защиту</AdminButton>
             <AdminButton tone="quiet" disabled={busy} onClick={() => { setSetup(null); setCode(''); }}>Отмена</AdminButton>
           </div>
-        </div>
+        </form>
       ) : (
-        <div className="admin-stack">
+        <form className="admin-stack" onSubmit={(e) => { e.preventDefault(); void startSetup(); }}>
           <p className="admin-meta">
             Сейчас админка открывается одним паролем. Второй фактор закрывает случай, когда пароль утёк: без телефона
             войти всё равно нельзя.
@@ -255,10 +255,10 @@ export default function AdminSecurity() {
             <label htmlFor="sec-start-password" className="admin-label">Пароль от админки</label>
             <input id="sec-start-password" type="password" autoComplete="current-password" className="admin-input" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
-          <AdminButton tone="primary" disabled={busy} onClick={() => { void startSetup(); }}>
+          <AdminButton type="submit" tone="primary" disabled={busy}>
             <KeyRound aria-hidden="true" /> Настроить код на телефоне
           </AdminButton>
-        </div>
+        </form>
       )}
     </AdminPanel>
   );

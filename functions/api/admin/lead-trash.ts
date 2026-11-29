@@ -241,18 +241,29 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       .filter((column) => columns.has(column));
     const selected = ['id', 'name', 'email', 'phone', 'telegram_username', 'created_at', 'deleted_at', 'deleted_reason', ...optional];
 
-    // Поиск по корзине: те же поля, что видны в карточке строки.
+    // Поиск по корзине: id или те же поля, что видны в карточке строки.
+    const idFilter = Number(url.searchParams.get('id') || 0);
     const query = String(url.searchParams.get('q') || '').trim().slice(0, 120);
     const where = ['deleted_at IS NOT NULL'];
     const values: Array<string | number> = [];
+    if (Number.isInteger(idFilter) && idFilter > 0) {
+      where.push('id = ?');
+      values.push(idFilter);
+    }
     if (query) {
       // Регистр кириллицы сводится с обеих сторон, как в поиске по CRM:
       // иначе «анна» не находила «Анна» в корзине.
       const pattern = `%${escapeLike(foldSearchQuery(query))}%`;
       const searchable = ['name', 'email', 'phone', 'telegram_username', 'deleted_reason']
         .concat(['service', 'message'].filter((column) => columns.has(column)));
-      where.push(`(${searchable.map((column) => `${foldSearchSql(column)} LIKE ? ESCAPE '\\'`).join(' OR ')})`);
-      values.push(...searchable.map(() => pattern));
+      const parts = searchable.map((column) => `${foldSearchSql(column)} LIKE ? ESCAPE '\\'`);
+      const textValues: Array<string | number> = searchable.map(() => pattern);
+      if (/^\d{1,10}$/.test(query)) {
+        parts.unshift('id = ?');
+        textValues.unshift(Number(query));
+      }
+      where.push(`(${parts.join(' OR ')})`);
+      values.push(...textValues);
     }
     const whereSql = where.join(' AND ');
 

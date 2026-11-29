@@ -298,26 +298,27 @@ export async function syncAlerts(env: Env, drafts: AlertDraft[]): Promise<{ crea
   const dismissed = new Set((hidden.results || []).map((row) => row.fingerprint));
   const active = new Set(drafts.map((draft) => draft.fingerprint));
 
+  const statements: D1PreparedStatement[] = [];
   let created = 0;
   for (const draft of drafts) {
     if (openByFingerprint.has(draft.fingerprint)) {
-      await db.prepare(`
+      statements.push(db.prepare(`
         UPDATE admin_alerts SET title = ?, detail = ?, severity = ?, updated_at = datetime('now')
         WHERE fingerprint = ? AND resolved_at IS NULL
-      `).bind(draft.title, draft.detail, draft.severity, draft.fingerprint).run();
+      `).bind(draft.title, draft.detail, draft.severity, draft.fingerprint));
       continue;
     }
     if (dismissed.has(draft.fingerprint)) {
       // Скрыто владельцем, а повод всё ещё есть: текст обновляется, запись
       // остаётся скрытой, отметка об отправке не сбрасывается.
-      await db.prepare(`
+      statements.push(db.prepare(`
         UPDATE admin_alerts SET title = ?, detail = ?, severity = ?, updated_at = datetime('now')
         WHERE fingerprint = ?
-      `).bind(draft.title, draft.detail, draft.severity, draft.fingerprint).run();
+      `).bind(draft.title, draft.detail, draft.severity, draft.fingerprint));
       continue;
     }
     // Повод мог быть закрыт раньше и вернуться — тогда запись оживает.
-    await db.prepare(`
+    statements.push(db.prepare(`
       INSERT INTO admin_alerts (fingerprint, kind, severity, title, detail, destination)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(fingerprint) DO UPDATE SET
@@ -328,16 +329,15 @@ export async function syncAlerts(env: Env, drafts: AlertDraft[]): Promise<{ crea
         updated_at = datetime('now'),
         resolved_at = NULL,
         notified_at = NULL${dismissible ? ',\n        dismissed_at = NULL' : ''}
-    `).bind(draft.fingerprint, draft.kind, draft.severity, draft.title, draft.detail, draft.destination).run();
+    `).bind(draft.fingerprint, draft.kind, draft.severity, draft.title, draft.detail, draft.destination));
     created += 1;
   }
 
   let resolved = 0;
   for (const [fingerprint] of openByFingerprint) {
     if (active.has(fingerprint)) continue;
-    await db.prepare("UPDATE admin_alerts SET resolved_at = datetime('now') WHERE fingerprint = ? AND resolved_at IS NULL")
-      .bind(fingerprint)
-      .run();
+    statements.push(db.prepare("UPDATE admin_alerts SET resolved_at = datetime('now') WHERE fingerprint = ? AND resolved_at IS NULL")
+      .bind(fingerprint));
     resolved += 1;
   }
 
@@ -345,7 +345,11 @@ export async function syncAlerts(env: Env, drafts: AlertDraft[]): Promise<{ crea
   // возникнет снова, запись оживёт и один раз уйдёт в Telegram.
   for (const fingerprint of dismissed) {
     if (active.has(fingerprint)) continue;
-    await db.prepare('UPDATE admin_alerts SET dismissed_at = NULL WHERE fingerprint = ?').bind(fingerprint).run();
+    statements.push(db.prepare('UPDATE admin_alerts SET dismissed_at = NULL WHERE fingerprint = ?').bind(fingerprint));
+  }
+
+  if (statements.length > 0) {
+    await db.batch(statements);
   }
 
   return { created, resolved };

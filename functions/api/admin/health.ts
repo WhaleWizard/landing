@@ -390,8 +390,16 @@ async function runChecks(env: Env, request: Request): Promise<HealthCheck[]> {
           ? await env.DB.prepare('SELECT COUNT(*) AS count FROM leads WHERE deleted_at IS NOT NULL').first<{ count: number }>()
           : null;
         const inTrash = Number(trashed?.count || 0);
+        const trashWord = (() => {
+          const mod100 = inTrash % 100;
+          const mod10 = inTrash % 10;
+          if (mod100 >= 11 && mod100 <= 14) return 'заявок лежат';
+          if (mod10 === 1) return 'заявка лежит';
+          if (mod10 >= 2 && mod10 <= 4) return 'заявки лежат';
+          return 'заявок лежат';
+        })();
         checks.push(inTrash > 0
-          ? check('leads', 'Приём заявок', 'ok', `Заявок в работе нет: все ${inTrash} лежат в корзине. Приём при этом рабочий — заявки доходили до базы`)
+          ? check('leads', 'Приём заявок', 'ok', `Заявок в работе нет: ${inTrash === 1 ? 'эта 1' : `все ${inTrash}`} ${trashWord} в корзине. Приём при этом рабочий — заявки доходили до базы`)
           : check('leads', 'Приём заявок', 'warn', 'В базе пока нет ни одной заявки — оставьте тестовую с сайта'));
       } else {
         checks.push(check('leads', 'Приём заявок', 'ok', `Последняя заявка: ${lastLead.created_at} UTC${lastLead.telegram_delivered === 1 ? ', Telegram-уведомление доставлено' : ', Telegram-уведомление не подтверждено'}`));
@@ -521,7 +529,10 @@ async function runChecks(env: Env, request: Request): Promise<HealthCheck[]> {
     ['page-feed', '/feed.xml', 'RSS-лента'],
   ] as const) {
     try {
-      const res = await fetch(`${origin}${path}`, { headers: { 'User-Agent': 'ww-admin-health-check' } });
+      const res = await fetch(`${origin}${path}`, {
+        headers: { 'User-Agent': 'ww-admin-health-check' },
+        signal: AbortSignal.timeout(8_000),
+      });
       if (!res.ok) {
         checks.push(check(id, title, 'fail', `HTTP ${res.status}`));
         continue;
@@ -624,6 +635,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         chat_id: env.TELEGRAM_CHAT_ID,
         text: `✅ Тест уведомлений из админки whalewzrd.com — всё работает (${localTime} ${zoneLabel})`,
       }),
+      signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => '');

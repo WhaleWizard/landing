@@ -1,5 +1,5 @@
 import { articleCollectionCacheControl, CACHE_CONTROL, matchCache, putCache } from './_lib/cache';
-import { fetchArticlesWithFallback, filterVisibleArticles } from './_lib/articles';
+import { fetchArticleSummariesWithFallback, filterVisibleArticles } from './_lib/articles';
 import { getArticlePath, renderFeedXml } from './_lib/seo';
 import { findPageLock, readPageLockSnapshot } from './_lib/page-locks';
 import { xml } from './_lib/http';
@@ -23,7 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     const siteUrl = getSiteUrl(env, request);
     const { locks } = await readPageLockSnapshot(env, waitUntil);
     // Материал закрытого раздела в ленте вёл бы подписчика на заглушку.
-    const allArticles = await fetchArticlesWithFallback(env, request, waitUntil);
+    const allArticles = await fetchArticleSummariesWithFallback(env, request);
     const now = new Date();
     const cacheControl = articleCollectionCacheControl(CACHE_CONTROL.feed, allArticles, now.getTime());
     const articles = filterVisibleArticles(allArticles, now.toISOString())

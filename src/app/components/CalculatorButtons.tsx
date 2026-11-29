@@ -43,6 +43,7 @@ export default function CalculatorButtons() {
         {/* Десктопная версия */}
         <div className="hidden md:flex items-stretch gap-0 max-w-4xl mx-auto">
           <m.button
+            type="button"
             onClick={() => setIsBudgetModalOpen(true)}
             initial={{ opacity: 0, x: -30 }}
             whileInView={{ opacity: 1, x: 0 }}
@@ -68,6 +69,7 @@ export default function CalculatorButtons() {
           <div className="relative w-px bg-gradient-to-b from-transparent via-primary/50 to-transparent mx-2" />
 
           <m.button
+            type="button"
             onClick={() => setIsRoiModalOpen(true)}
             initial={{ opacity: 0, x: 30 }}
             whileInView={{ opacity: 1, x: 0 }}
@@ -94,6 +96,7 @@ export default function CalculatorButtons() {
         {/* Мобильная версия: обе задачи сразу видны, вертикальный скролл не перехватывается. */}
         <div className="relative grid gap-3 md:hidden">
             <m.button
+              type="button"
               onClick={() => setIsBudgetModalOpen(true)}
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -112,7 +115,7 @@ export default function CalculatorButtons() {
                     Объём работ, бюджет, площадки и рынки
                   </p>
                   <div className="mt-3 flex items-center gap-1 text-xs font-medium text-primary">
-                    <span>Открыть дашборд</span>
+                    <span>Открыть расчёт</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </div>
                 </div>
@@ -120,6 +123,7 @@ export default function CalculatorButtons() {
             </m.button>
 
             <m.button
+              type="button"
               onClick={() => setIsRoiModalOpen(true)}
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -138,7 +142,7 @@ export default function CalculatorButtons() {
                     Выручка, маржа, все расходы и безубыточность
                   </p>
                   <div className="mt-3 flex items-center gap-1 text-xs font-medium text-primary">
-                    <span>Открыть дашборд</span>
+                    <span>Открыть расчёт</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </div>
                 </div>

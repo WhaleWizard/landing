@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check, Copy, FileText, MessageSquare, PhoneCall, Plus, Send, Trash2, Zap,
 } from 'lucide-react';
@@ -123,6 +123,14 @@ export default function CrmQuickActions({
   // Запись идёт: «Создать стандартные» и «Сохранить» заперты до ответа —
   // второе нажатие удваивало шаблоны.
   const [saving, setSaving] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -174,7 +182,11 @@ export default function CrmQuickActions({
     try {
       await navigator.clipboard.writeText(text);
       setCopied(template.id);
-      window.setTimeout(() => setCopied(0), 1600);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => {
+        setCopied(0);
+        copyTimer.current = null;
+      }, 1600);
       notify.success('Текст скопирован', 'Имя и услуга уже подставлены');
     } catch {
       notify.error('Не удалось скопировать', 'Скопируйте текст вручную из поля ниже');

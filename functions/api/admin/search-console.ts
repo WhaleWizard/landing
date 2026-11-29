@@ -2,6 +2,7 @@ import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { json } from '../../_lib/http';
 import { enforceRateLimit } from '../../_lib/rate-limit';
+import { redactSensitiveText } from '../../_lib/redact';
 import type { Env } from '../../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -98,18 +99,14 @@ async function getGoogleToken(credentials: string): Promise<string> {
   }
 
   let account: { client_email?: string; private_key?: string } = {};
-  if (raw.startsWith('{')) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      account = (typeof parsed === 'string' ? JSON.parse(parsed) : parsed) as { client_email?: string; private_key?: string };
-    } catch {
-      throw new Error('Invalid JSON in credentials');
-    }
-  } else if (raw.includes('-----BEGIN PRIVATE KEY-----')) {
-    account = {
-      client_email: 'gsc-reader@whale-wzrd-analytics.iam.gserviceaccount.com',
-      private_key: raw,
-    };
+  if (!raw.startsWith('{')) {
+    throw new Error('GSC credentials must be a service account JSON with client_email and private_key');
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    account = (typeof parsed === 'string' ? JSON.parse(parsed) : parsed) as { client_email?: string; private_key?: string };
+  } catch {
+    throw new Error('Invalid JSON in credentials');
   }
 
   if (!account.client_email || !account.private_key) throw new Error('Invalid account');
@@ -264,10 +261,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     } satisfies SearchConsoleResponse, { headers: noStore });
   } catch (err: unknown) {
     const rawMsg = err instanceof Error ? err.message : String(err);
-    const sanitizedMsg = rawMsg
-      .replace(/broken-json/g, '[sanitized]')
-      .replace(/-----BEGIN[\s\S]+?-----END[^\n]+/g, '[KEY]')
-      .slice(0, 200);
+    const sanitizedMsg = redactSensitiveText(
+      rawMsg.replace(/-----BEGIN[\s\S]+?-----END[^\n]+/g, '[KEY]'),
+      { maxLength: 200, stripUrlQuery: true },
+    );
     return json({
       success: false,
       error: 'Google Search Console не вернул отчёт (' + sanitizedMsg + '). Проверьте ключ, включение API и доступ сервисного аккаунта к ресурсу.',

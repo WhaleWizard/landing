@@ -188,7 +188,7 @@ async function plannerStreak(db: D1Database, weekStart: string, todayIndex: numb
  * вручную и в одной валюте: курсов в системе нет, складывать разные валюты
  * нельзя, а выдумывать расход — тем более.
  */
-async function topSources(db: D1Database, schema: SchemaCache): Promise<Array<{
+async function topSources(db: D1Database, schema: SchemaCache, timezoneOffset = 0): Promise<Array<{
   source: string;
   leads: number;
   spend: number | null;
@@ -196,21 +196,24 @@ async function topSources(db: D1Database, schema: SchemaCache): Promise<Array<{
   costPerLead: number | null;
 }>> {
   if (!(await schema.tableExists('leads'))) return [];
-  const [hasUtm, hasCreatedAt, hasSoftDelete] = await Promise.all([
+  const [hasUtm, hasCreatedAt, hasLastSubmittedAt, hasSoftDelete] = await Promise.all([
     schema.columnExists('leads', 'utm_source'),
     schema.columnExists('leads', 'created_at'),
+    schema.columnExists('leads', 'last_submitted_at'),
     schema.columnExists('leads', 'deleted_at'),
   ]);
   if (!hasUtm || !hasCreatedAt) return [];
 
+  const localModifier = sqliteLocalModifier(timezoneOffset);
+  const leadTime = hasLastSubmittedAt ? 'COALESCE(last_submitted_at, created_at)' : 'created_at';
   const rows = await db.prepare(
     // Источник без учёта регистра (DA-84): «Meta» и «meta» — один источник,
     // и общий расход делится на все его заявки, а не показывается дважды.
     `SELECT LOWER(COALESCE(NULLIF(TRIM(utm_source), ''), '')) AS source, COUNT(*) AS leads
      FROM leads
-     WHERE created_at >= date('now', '-29 day')${hasSoftDelete ? ' AND deleted_at IS NULL' : ''}
+     WHERE date(${leadTime}, ?) >= date('now', ?, '-29 day')${hasSoftDelete ? ' AND deleted_at IS NULL' : ''}
      GROUP BY source ORDER BY leads DESC, source ASC LIMIT 3`,
-  ).all<{ source: string; leads: number }>();
+  ).bind(localModifier, localModifier).all<{ source: string; leads: number }>();
 
   const sources = rows.results || [];
   if (!sources.length) return [];
@@ -219,8 +222,8 @@ async function topSources(db: D1Database, schema: SchemaCache): Promise<Array<{
   if (await schema.tableExists('ad_spend')) {
     const spend = await db.prepare(
       `SELECT source, currency, SUM(amount) AS amount FROM ad_spend
-       WHERE day >= date('now', '-29 day') GROUP BY source, currency`,
-    ).all<{ source: string; currency: string; amount: number }>();
+       WHERE day >= date('now', ?, '-29 day') GROUP BY source, currency`,
+    ).bind(localModifier).all<{ source: string; currency: string; amount: number }>();
     for (const row of spend.results || []) {
       const key = String(row.source || '').trim().toLowerCase();
       const entry = spendBySource.get(key) || { amount: 0, currencies: new Set<string>() };
@@ -610,7 +613,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     // План на сегодня показывается отдельным списком с отметками, поэтому
     // в «Фокус дня» он больше не дублируется.
     const planner = hasPlanner ? await plannerToday(db, timezoneOffset) : null;
-    const sources = await topSources(db, schema);
+    const sources = await topSources(db, schema, timezoneOffset);
 
     const priority = { critical: 0, attention: 1, info: 2 } as const;
     items.sort((a, b) => priority[a.level] - priority[b.level] || b.count - a.count);

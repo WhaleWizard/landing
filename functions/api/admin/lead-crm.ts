@@ -1,6 +1,6 @@
 import { verifyAdminPassword } from '../../_lib/auth';
 import { CACHE_CONTROL } from '../../_lib/cache';
-import { getLeadsColumns } from '../../_lib/leads';
+import { getLeadsColumns, hasLeadSoftDelete } from '../../_lib/leads';
 import {
   ADMIN_CRM_PRIORITIES,
   ADMIN_CRM_STAGES,
@@ -1204,9 +1204,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const resource = url.searchParams.get('resource') || 'lead';
     if (resource === 'tags') {
       await assertAdminCrmSchema(env.DB, 'workspace');
+      const activeCond = (await hasLeadSoftDelete(env.DB)) ? 'l.deleted_at IS NULL' : '1=1';
       const result = await env.DB.prepare(
-        `SELECT t.id, t.name, t.slug, t.color, t.created_at, t.updated_at, COUNT(lt.lead_id) AS leads_count
-         FROM crm_tags t LEFT JOIN crm_lead_tags lt ON lt.tag_id = t.id
+        `SELECT t.id, t.name, t.slug, t.color, t.created_at, t.updated_at, COUNT(l.id) AS leads_count
+         FROM crm_tags t
+         LEFT JOIN crm_lead_tags lt ON lt.tag_id = t.id
+         LEFT JOIN leads l ON l.id = lt.lead_id AND ${activeCond}
          GROUP BY t.id ORDER BY lower(t.name), t.id`,
       ).all<CrmTagRow>();
       return json({ success: true, capabilities, tags: result.results || [] }, { headers: noStore });

@@ -253,15 +253,19 @@ function formatMetric(metric: AuditMetric | null, fallback = '—'): string {
   return String(Math.round(metric.value * 100) / 100);
 }
 
+function formatRuFixed(value: number, digits: number): string {
+  return value.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
 function formatField(metric: FieldMetric | null, unit: 'ms' | 'score'): string {
   if (!metric) return '—';
-  if (unit === 'score') return metric.value.toFixed(2);
-  return metric.value >= 1000 ? `${(metric.value / 1000).toFixed(1)} с` : `${Math.round(metric.value)} мс`;
+  if (unit === 'score') return formatRuFixed(metric.value, 2);
+  return metric.value >= 1000 ? `${formatRuFixed(metric.value / 1000, 1)} с` : `${Math.round(metric.value)} мс`;
 }
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '';
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+  if (bytes >= 1024 * 1024) return `${formatRuFixed(bytes / 1024 / 1024, 1)} МБ`;
   return `${Math.round(bytes / 1024)} КБ`;
 }
 
@@ -414,6 +418,7 @@ export default function AdminPerformance({ password }: { password: string }) {
   const [rows, setRows] = useState<PageRow[]>([]);
   const [loadingPages, setLoadingPages] = useState(true);
   const [running, setRunning] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const runPending = useRef(false);
   const pagesRequest = useRef(null as AbortController | null);
   const [notice, setNotice] = useState('');
@@ -659,6 +664,7 @@ export default function AdminPerformance({ password }: { password: string }) {
     if (runPending.current || pagesRequest.current || rows.length === 0) return;
     runPending.current = true;
     stopRequested.current = false;
+    setStopping(false);
     setRunning(true);
     setNotice('Проверка идёт по очереди: Mobile, затем Desktop для каждой страницы.');
     setRows((current) => current.map((row) => ({
@@ -693,6 +699,7 @@ export default function AdminPerformance({ password }: { password: string }) {
       setNotice(error instanceof Error ? error.message : 'Проверка неожиданно прервалась.');
     } finally {
       runPending.current = false;
+      setStopping(false);
       setRunning(false);
     }
   };
@@ -701,6 +708,7 @@ export default function AdminPerformance({ password }: { password: string }) {
     if (runPending.current || pagesRequest.current) return;
     runPending.current = true;
     stopRequested.current = false;
+    setStopping(false);
     setRunning(true);
     setNotice('Перепроверяю страницу без использования кэша…');
     try {
@@ -716,6 +724,7 @@ export default function AdminPerformance({ password }: { password: string }) {
       setNotice(error instanceof Error ? error.message : 'Перепроверка неожиданно прервалась.');
     } finally {
       runPending.current = false;
+      setStopping(false);
       setRunning(false);
     }
   };
@@ -734,8 +743,13 @@ export default function AdminPerformance({ password }: { password: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {running ? (
-            <button type="button" className="admin-button admin-button--danger" onClick={() => { stopRequested.current = true; }}>
-              <Square className="h-4 w-4" aria-hidden="true" /> Остановить
+            <button
+              type="button"
+              className="admin-button admin-button--danger"
+              disabled={stopping}
+              onClick={() => { stopRequested.current = true; setStopping(true); }}
+            >
+              <Square className="h-4 w-4" aria-hidden="true" /> {stopping ? 'Останавливаю…' : 'Остановить'}
             </button>
           ) : (
             <button type="button" className="admin-button admin-button--primary" disabled={loadingPages || rows.length === 0 || auditDisabled} onClick={() => void runAll()}>
@@ -762,7 +776,7 @@ export default function AdminPerformance({ password }: { password: string }) {
                 className="admin-touch-link mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--adm-primary)]"
                 href="https://developers.google.com/speed/docs/insights/v5/get-started"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 Официальная инструкция Google <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
@@ -787,7 +801,7 @@ export default function AdminPerformance({ password }: { password: string }) {
                   className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--adm-primary)]"
                   href="https://console.cloud.google.com/apis/api/pagespeedonline.googleapis.com/quotas"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                 >
                   Открыть настройки Google Cloud <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
@@ -828,7 +842,7 @@ export default function AdminPerformance({ password }: { password: string }) {
             </button>
           )}
           {sitemapUrl && (
-            <a className="admin-touch-link inline-flex items-center gap-1 text-xs text-[var(--adm-primary)]" href={sitemapUrl} target="_blank" rel="noreferrer">
+            <a className="admin-touch-link inline-flex items-center gap-1 text-xs text-[var(--adm-primary)]" href={sitemapUrl} target="_blank" rel="noopener noreferrer">
               Открыть sitemap.xml <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           )}
@@ -922,7 +936,7 @@ export default function AdminPerformance({ password }: { password: string }) {
                   <div className="perf-row__body admin-grid-pair">
                     <AuditPanel strategy="mobile" result={row.mobile} status={row.mobileStatus} error={row.mobileError} />
                     <AuditPanel strategy="desktop" result={row.desktop} status={row.desktopStatus} error={row.desktopError} />
-                    <a className="perf-row__link" href={row.url} target="_blank" rel="noreferrer">
+                    <a className="perf-row__link" href={row.url} target="_blank" rel="noopener noreferrer">
                       <span>{row.url}</span> <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     </a>
                   </div>

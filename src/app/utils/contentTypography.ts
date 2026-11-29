@@ -93,8 +93,8 @@ export function fontFamilyForContent(
   if (font.id === 'auto' || (role === 'body' && !font.bodySafe)) {
     return role === 'body' ? BODY_AUTO_FAMILY : TITLE_AUTO_FAMILY;
   }
-  if (font.id !== 'inter') {
-    ensureFontLibraryLoaded();
+  if (font.id !== 'inter' && typeof window !== 'undefined') {
+    queueMicrotask(ensureFontLibraryLoaded);
   }
 
   const fallback = font.category === 'mono'

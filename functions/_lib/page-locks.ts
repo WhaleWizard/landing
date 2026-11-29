@@ -161,7 +161,6 @@ export async function readSubscriberFields(env: Env): Promise<SubscriberFields> 
   try {
     return await readSubscriberFieldsStrict(env);
   } catch {
-    fieldsCache = { fields: NO_CONTACT_FIELDS, expiresAt: Date.now() + FIELDS_TTL_MS };
     return NO_CONTACT_FIELDS;
   }
 }

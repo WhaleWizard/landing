@@ -29,7 +29,6 @@ import {
   type ScenarioId,
   type ServiceGoal,
 } from '../calculator/engine';
-import { useManagedTitleFit } from '../utils/contentTypography';
 import {
   Select,
   SelectContent,
@@ -92,11 +91,6 @@ type CalculatorSelectProps = {
   options: Array<{ value: string; label: string }>;
   className?: string;
 };
-
-/** Заголовок страницы на телефоне — не больше двух строк; на десктопе лимита нет. */
-const STATIC_TITLE_LINES = { titleMaxLinesMobile: 2 } as const;
-/** Ниже этого кегля подгонка заголовок не ужимает — то же число уходит в `data-ww-title-fit-min`. */
-const STATIC_TITLE_MIN_FONT_SIZE = 20;
 
 const modeOptions: Array<{
   id: CalculatorMode;
@@ -385,7 +379,7 @@ export default function MarketingCalculator({
       return new Intl.NumberFormat('ru-RU', {
         style: 'currency',
         currency: forceCurrency,
-        maximumFractionDigits: 0,
+        maximumFractionDigits: forceCurrency === 'UZS' ? 0 : 2,
       }).format(value);
     }
     return formatter.format(value);
@@ -585,7 +579,7 @@ export default function MarketingCalculator({
             type="checkbox"
             checked={costsConfirmed}
             onChange={(event) => setCostsConfirmed(event.target.checked)}
-            className="mt-0.5 h-5 w-5 rounded border-border accent-primary"
+            className="mt-0.5 h-6 w-6 shrink-0 rounded border-border accent-primary"
           />
           <span className="text-xs leading-relaxed text-muted-foreground">
             Я включил все переменные расходы этого периода. Иначе ROMI будет помечен как предварительный.
@@ -865,12 +859,14 @@ export default function MarketingCalculator({
             hint="До 4 ТЗ/адаптаций учтено в базе."
           />
         </div>
-        <label className="mt-4 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border/70 bg-background/45 p-3">
+        <label htmlFor="quote-first-month" className="mt-4 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border/70 bg-background/45 p-3">
           <input
+            id="quote-first-month"
+            name="quote-first-month"
             type="checkbox"
             checked={firstMonth}
             onChange={(event) => setFirstMonth(event.target.checked)}
-            className="h-5 w-5 rounded border-border accent-primary"
+            className="h-6 w-6 shrink-0 rounded border-border accent-primary"
           />
           <span className="text-xs leading-relaxed text-muted-foreground">
             Первый месяц: аудит, структура, события и первичная сборка
@@ -917,7 +913,9 @@ export default function MarketingCalculator({
           <div>
             <p className="text-muted-foreground">Вклад после маркетинга</p>
             <p className={`mt-1 font-semibold tabular-nums ${
-              result.netContributionAfterMarketing >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              result.netContributionAfterMarketing === null
+                ? 'text-muted-foreground'
+                : result.netContributionAfterMarketing >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}>
               {formatMoney(result.netContributionAfterMarketing)}
             </p>
@@ -982,7 +980,7 @@ export default function MarketingCalculator({
             <MetricCard label="Лиды" value={formatNumber(selectedForecast.leads, 1)} />
             <MetricCard
               label="Полный CAC"
-              value={selectedForecast.customers > 0
+              value={selectedForecast.customers !== null && selectedForecast.customers > 0 && selectedForecast.marketingInvestment !== null
                 ? formatMoney(selectedForecast.marketingInvestment / selectedForecast.customers)
                 : '—'}
             />
@@ -1010,11 +1008,11 @@ export default function MarketingCalculator({
           <div className="mt-3 grid grid-cols-2 gap-2.5">
             <MetricCard
               label="Media CPA"
-              value={formatMoney(actualResult.mediaSpend / actualUnits)}
+              value={actualResult.mediaSpend !== null ? formatMoney(actualResult.mediaSpend / actualUnits) : '—'}
             />
             <MetricCard
               label="Полный CAC"
-              value={formatMoney(actualResult.marketingInvestment / actualUnits)}
+              value={actualResult.marketingInvestment !== null ? formatMoney(actualResult.marketingInvestment / actualUnits) : '—'}
             />
           </div>
         )}
@@ -1064,13 +1062,12 @@ export default function MarketingCalculator({
     );
   };
 
-  const staticTitleFit = useManagedTitleFit<HTMLHeadingElement>(STATIC_TITLE_LINES, { minFontSize: STATIC_TITLE_MIN_FONT_SIZE });
   const currentMode = modeOptions.find((item) => item.id === mode) ?? modeOptions[0];
 
   return (
     <section
       id="calculator"
-      className={`relative overflow-hidden ${
+      className={`relative overflow-x-clip ${
         variant === 'page' ? 'px-4 py-10 sm:px-6 md:py-16' : 'bg-background/20'
       }`}
     >
@@ -1087,17 +1084,7 @@ export default function MarketingCalculator({
               <Calculator className="h-4 w-4" />
               {pageCopy.badge}
             </div>
-            {/* data-ww-title-fit: страница приходит готовой из HTML, и лимит
-                строк до первого кадра выполняет встроенный скрипт генератора
-                (scripts/title-prefit.js) — иначе длинный заголовок ужимался
-                бы уже после JavaScript и сдвигал всё под собой. Формат и
-                минимум те же, что у хука ниже. */}
-            <h1
-              ref={staticTitleFit}
-              data-ww-title-fit={`${STATIC_TITLE_LINES.titleMaxLinesMobile}/0`}
-              data-ww-title-fit-min={String(STATIC_TITLE_MIN_FONT_SIZE)}
-              className="text-balance text-3xl font-bold leading-tight sm:text-4xl md:text-5xl"
-            >
+            <h1 className="text-balance text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
               <AccentTitle prefix={pageCopy.titlePrefix} accent={pageCopy.titleAccent} />
             </h1>
             <p className="mx-auto mt-3 max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -1106,7 +1093,7 @@ export default function MarketingCalculator({
           </header>
         )}
 
-        <div className={`overflow-hidden border border-primary/20 bg-card/75 shadow-2xl shadow-primary/[0.07] backdrop-blur-md ${
+        <div className={`overflow-x-clip border border-primary/20 bg-card/75 shadow-2xl shadow-primary/[0.07] backdrop-blur-md ${
           variant === 'page' ? 'rounded-3xl' : 'sm:rounded-2xl'
         }`}>
           <div className="border-b border-border/70 p-3 sm:p-4">
@@ -1142,7 +1129,6 @@ export default function MarketingCalculator({
 
             <aside
               className="border-t border-border/70 bg-background/20 p-3 sm:p-5 lg:sticky lg:top-20 lg:border-t-0 lg:p-6"
-              style={{ willChange: 'transform' }}
             >
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
@@ -1177,7 +1163,7 @@ export default function MarketingCalculator({
                   type="button"
                   onClick={() => {
                     onClose?.();
-                    navigate(mode === 'actual' ? '/roi-calculator' : '/calculator', {
+                    navigate(mode === 'actual' ? '/roi-calculator/' : '/calculator/', {
                       state: withReturnTo(location),
                     });
                   }}

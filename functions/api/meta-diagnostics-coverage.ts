@@ -1,6 +1,8 @@
 import { CACHE_CONTROL } from '../_lib/cache';
 import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
+import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
+import { enforceRateLimit } from '../_lib/rate-limit';
 import type { Env } from '../_lib/types';
 
 const CORE_EVENTS = ['PageView', 'ViewContent', 'LeadFormView', 'FormStart', 'Lead', 'EngagedView', 'Contact'] as const;
@@ -39,6 +41,9 @@ function emptyEvent(): CoverageEvent {
 }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+
   const providedSecret = getProvidedSecret(request);
 
   if (!verifyDebugSecret(providedSecret, env)) {
@@ -114,6 +119,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       { headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );
   } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return migrationRequiredResponse(
+        error,
+        '0002_meta_capi_diagnostics.sql',
+        'диагностика Meta CAPI (meta_capi_diagnostics) пока не развёрнута в D1',
+      );
+    }
     return json(
       { success: false, error: error instanceof Error ? error.message : String(error), since, lookback_hours: hours },
       { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },

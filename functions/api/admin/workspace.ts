@@ -35,6 +35,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         { status: 503, headers },
       );
     const db = env.DB;
+    const today = localTodayIso(request);
+    const [todayYear, todayMonth] = today.split('-').map(Number);
+    const historySince = new Date(Date.UTC(todayYear, todayMonth - 12, 1)).toISOString().slice(0, 10);
     const [
       clients,
       work,
@@ -57,14 +60,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       db
         .prepare("SELECT * FROM client_work ORDER BY updated_at DESC,id DESC")
         .all(),
-      readLedgerInvoices(db),
+      readLedgerInvoices(db, historySince),
       db
         .prepare(
           "SELECT * FROM client_tasks ORDER BY done,COALESCE(due_at,'9999'),id",
         )
         .all(),
       db.prepare("SELECT * FROM client_work_resources ORDER BY id DESC").all(),
-      db.prepare("SELECT * FROM client_work_months ORDER BY month DESC").all(),
+      db.prepare("SELECT * FROM client_work_months ORDER BY month DESC LIMIT 1000").all(),
       db
         .prepare(
           "SELECT * FROM client_work_activity ORDER BY id DESC LIMIT 300",
@@ -74,7 +77,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       db
         .prepare("SELECT * FROM client_notes ORDER BY pinned DESC,id DESC")
         .all(),
-      db.prepare("SELECT * FROM client_months ORDER BY month DESC").all(),
+      db.prepare("SELECT * FROM client_months ORDER BY month DESC LIMIT 1000").all(),
       db
         .prepare(
           // Задачи сделки из корзины в карточке клиента не показываются — то же
@@ -83,12 +86,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           "SELECT t.id,t.lead_id,t.title,t.status,t.due_at FROM crm_tasks t JOIN clients c ON c.lead_id=t.lead_id JOIN leads l ON l.id=t.lead_id AND l.deleted_at IS NULL ORDER BY t.id DESC",
         )
         .all(),
-      db.prepare('SELECT * FROM time_entries ORDER BY day DESC,id DESC').all(),
+      db.prepare('SELECT * FROM time_entries WHERE day >= ? ORDER BY day DESC,id DESC LIMIT 1000').bind(historySince).all(),
     ]);
     return json(
       {
         success: true,
-        today: localTodayIso(request),
+        today,
         clients: clients.results,
         work: work.results,
         invoices,

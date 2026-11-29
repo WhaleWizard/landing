@@ -957,3 +957,55 @@ test('DA-43: a delayed older snapshot never overwrites a newer one, so a deleted
   const fallback = await fetchArticlesWithFallback({ ...env, DB: failingDb }, request);
   assert.deepEqual(fallback.map((article) => article.slug), ['kept']);
 });
+
+test('G-28: смена ADMIN_PASSWORD и ротация D1_SNAPSHOT_KEY_SECRET сохраняют доступность R2-снимка статей', { concurrency: false }, async (t) => {
+  blockNetwork(t);
+  const bucket = new FakeBucket();
+  const failingDb = {
+    prepare: () => ({
+      bind() { return this; },
+      all: async () => { throw new Error('D1 down'); },
+      first: async () => { throw new Error('D1 down'); },
+    }),
+  };
+
+  // 1. Старый снимок был записан по старому ADMIN_PASSWORD (без выделенного ключа).
+  const initialEnv = makeEnv({ db: new FakeD1([d1Row('kept', 1)]), bucket });
+  const initialWait = [];
+  scheduleD1ArticlesSnapshot(initialEnv, [snapshotArticle('kept', 1)], (p) => initialWait.push(p));
+  await Promise.all(initialWait);
+
+  // Владелец перешёл на выделенный D1_SNAPSHOT_KEY_SECRET + сменил ADMIN_PASSWORD, оставив _PREVIOUS.
+  const migratedFallback = await fetchArticlesWithFallback(
+    {
+      ...initialEnv,
+      DB: failingDb,
+      ADMIN_PASSWORD: 'new-password',
+      D1_SNAPSHOT_KEY_SECRET: 'snap-secret-v2',
+      D1_SNAPSHOT_KEY_SECRET_PREVIOUS: initialEnv.ADMIN_PASSWORD,
+    },
+    new Request('https://www.whalewzrd.com/api/articles'),
+  );
+  assert.deepEqual(migratedFallback.map((a) => a.slug), ['kept']);
+
+  // 2. Новый снимок записывается уже под snap-secret-v2 и переживает следующую ротацию через _PREVIOUS.
+  const pending = [];
+  scheduleD1ArticlesSnapshot(
+    { ...initialEnv, ADMIN_PASSWORD: 'new-password', D1_SNAPSHOT_KEY_SECRET: 'snap-secret-v2' },
+    [snapshotArticle('v2-article', 2)],
+    (p) => pending.push(p),
+  );
+  await Promise.all(pending);
+
+  const rotatedV3Fallback = await fetchArticlesWithFallback(
+    {
+      ...initialEnv,
+      DB: failingDb,
+      ADMIN_PASSWORD: 'newer-password',
+      D1_SNAPSHOT_KEY_SECRET: 'snap-secret-v3',
+      D1_SNAPSHOT_KEY_SECRET_PREVIOUS: 'snap-secret-v2',
+    },
+    new Request('https://www.whalewzrd.com/api/articles'),
+  );
+  assert.deepEqual(rotatedV3Fallback.map((a) => a.slug), ['v2-article']);
+});

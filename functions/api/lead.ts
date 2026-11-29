@@ -417,8 +417,8 @@ async function sendMetaConversionEvent(
         await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'failed', error_message: message, events_received: result?.events_received, fbtrace_id: result?.fbtrace_id, page_path: payload.page_path, page_url: sanitizedEventSourceUrl, service: payload.service, ...getLeadDiagnosticsContext(payload), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: Boolean(hashedEmail), has_phone: Boolean(hashedPhone), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
         console.error('[Meta CAPI] Lead event returned no delivery confirmation', result);
       } else {
-        await markMetaEventSent(env, 'Lead', payload.event_id);
-        await markOutboxSent(env, outboxId);
+        const outboxPersisted = await markOutboxSent(env, outboxId);
+        await markMetaEventSent(env, 'Lead', payload.event_id, { d1Persisted: outboxPersisted });
         await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'sent', events_received: result?.events_received, fbtrace_id: result?.fbtrace_id, page_path: payload.page_path, page_url: sanitizedEventSourceUrl, service: payload.service, ...getLeadDiagnosticsContext(payload), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: Boolean(hashedEmail), has_phone: Boolean(hashedPhone), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
         console.log('[Meta CAPI] Lead server event sent successfully', {
           fbtrace_id: result?.fbtrace_id,
@@ -437,16 +437,16 @@ async function sendMetaConversionEvent(
 async function deliverLeadNotification(env: Env, normalized: LeadPayload, stored: StoreLeadResult): Promise<void> {
   if (!(await claimLeadNotification(env, stored.eventId))) return;
   let delivered = false;
+  const telegramConfigured = isTelegramConfigured(env);
   try {
-    if (isTelegramConfigured(env)) {
+    if (telegramConfigured) {
       const result = await sendLeadToTelegram(env, normalized, stored);
       if (result.ok) {
         await markLeadTelegramDelivered(env, stored.eventId);
         delivered = true;
-      } else {
-        console.error('[Lead CRM] Telegram delivery failed:', result.error);
+        return;
       }
-      return;
+      console.error('[Lead CRM] Telegram delivery failed:', result.error);
     }
     const fallbackEndpoint = env.LEAD_FALLBACK_WEBHOOK_URL;
     if (fallbackEndpoint) {
@@ -455,6 +455,7 @@ async function deliverLeadNotification(env: Env, normalized: LeadPayload, stored
           method: 'POST',
           headers: { 'Content-Type': 'application/json; charset=utf-8' },
           body: JSON.stringify(normalized),
+          signal: AbortSignal.timeout(8_000),
           cf: { cacheEverything: false, cacheTtl: 0 },
         });
         if (response.ok) {
@@ -466,7 +467,7 @@ async function deliverLeadNotification(env: Env, normalized: LeadPayload, stored
       } catch (error) {
         console.error('[Lead CRM] Fallback webhook network error:', error);
       }
-    } else {
+    } else if (!telegramConfigured) {
       console.warn('[Lead CRM] Telegram is not configured and no fallback webhook is provided. Lead stored in D1 only.');
     }
   } finally {
@@ -577,6 +578,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       { success: false, error: 'name and at least one contact field are required' },
       { status: 400, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );
+  }
+
+  if (normalized.marketing_consent) {
+    const fbp = normalized.fbp || getMetaCookies(request).fbp;
+    if (fbp && !normalized.fbp) normalized.fbp = fbp;
+    const resolvedExternalId = buildExternalIdSeed(normalized, fbp);
+    if (resolvedExternalId) normalized.external_id = resolvedExternalId;
   }
 
   // A real lead gets a 2xx only after the D1 write is durably confirmed.

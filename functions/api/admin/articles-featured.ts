@@ -58,7 +58,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
   }
   const slugs = payload.slugs.map((value) => String(value || '').trim());
   if (slugs.length > LEGACY_FEATURED_LIMIT) {
-    return json({ success: false, error: `На главной можно закрепить до ${HOME_ARTICLES_LIMIT} статей.` }, { status: 400, headers: noStore });
+    return json({ success: false, error: `Закреплённых статей на сервере не может быть больше ${LEGACY_FEATURED_LIMIT}.` }, { status: 400, headers: noStore });
   }
   if (new Set(slugs).size !== slugs.length || !slugs.every(isValidSlug)) {
     return json({ success: false, error: 'В списке закреплённых статей повтор или некорректный адрес' }, { status: 400, headers: noStore });

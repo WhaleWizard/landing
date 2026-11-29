@@ -21,6 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const siteUrl = getSiteUrl(env, request);
     const staticRes = await next();
+    if (!staticRes.ok) throw new Error(`llms-full.txt static shell returned ${staticRes.status}`);
     const staticContent = await staticRes.text();
 
     const { locks } = await readPageLockSnapshot(env, waitUntil);

@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
+import { build } from 'esbuild';
 import { createArticleSanitizer } from './article-sanitizer.js';
+
+async function loadBrowserSanitizer() {
+  const result = await build({
+    entryPoints: ['src/app/utils/sanitizeHtml.ts'],
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    platform: 'node',
+    write: false,
+  });
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+  const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+  mod.bindSanitizerWindow(window);
+  return mod.sanitizeHtml;
+}
+
+const sanitizeBrowserHtml = await loadBrowserSanitizer();
 
 const manifest = {
   'https://i.ibb.co/abc/cover.png': { id: 'abc123abc123', width: 1536, height: 1024, widths: [480, 768, 1200, 1536] },
@@ -57,4 +76,80 @@ test('an image with authored dimensions keeps them', () => {
   const output = sanitize('<img src="https://i.ibb.co/abc/cover.png" width="300" alt="">');
   assert.ok(output.includes('width="300"'));
   assert.equal(output.includes('height="1024"'), false, 'do not add a mismatched height next to an authored width');
+});
+
+test('G-26: build and browser DOMPurify sanitizers neutralize 40+ XSS/mXSS/Clobbering/CSS vectors while keeping safe editor blocks', () => {
+  const attacks = [
+    '<a href="//evil.example/phish">rel</a>',
+    '<a href="/\\evil.example/backslash">bs</a>',
+    '<a href="java\tscript:alert(1)">tab</a>',
+    '<a href="java&#x0a;script:alert(1)">lf</a>',
+    '<a href="vbscript:msgbox(1)">vb</a>',
+    '<a href="data:text/html,<script>alert(1)</script>">dt</a>',
+    '<a href="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+">svg-link</a>',
+    '<img src="data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+" alt="svg-img">',
+    '<img src="data:image/png;charset=utf-8,<script>alert(1)</script>" alt="bad-b64">',
+    '<img src="https://cdn.example.com/a.jpg" srcset="https://cdn.example.com/a.jpg 1x, //evil.example/b.jpg 2x" alt="ss1">',
+    '<img src="https://cdn.example.com/a.jpg" srcset="/\\evil.example/b.jpg 2x" alt="ss2">',
+    '<video poster="//evil.example/p.jpg" src="https://cdn.example.com/v.mp4"></video>',
+    '<svg><script>alert(1)</script></svg>',
+    '<svg onload="alert(1)"><path d="M0 0" onclick="alert(2)"/></svg>',
+    '<svg><foreignObject><body onload="alert(1)"></body></foreignObject></svg>',
+    '<svg><use href="https://evil.example/x.svg#y"/></svg>',
+    '<svg><animate attributeName="href" values="javascript:alert(1)"/></svg>',
+    '<style>@import url(https://evil.example/x.css); body{display:none}</style>',
+    '<template><img src="x" onerror="alert(1)"></template>',
+    '<noscript><img src="x" onerror="alert(1)"></noscript>',
+    '<math><mtext></mtext><img src="x" onerror="alert(1)"></math>',
+    '<iframe src="https://www.youtube.com/embed/abc" srcdoc="<script>alert(1)</script>"></iframe>',
+    '<form action="https://evil.example"><input name="cookie" formaction="https://evil.example"></form>',
+    '<base href="https://evil.example/">',
+    '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+    '<object data="https://evil.example/x.swf"></object>',
+    '<embed src="https://evil.example/x.swf">',
+    '<p id="location">clobber1</p>',
+    '<p id="cookie">clobber2</p>',
+    '<p id="window">clobber3</p>',
+    '<p id="document">clobber4</p>',
+    '<div id="root">clobber5</div>',
+    '<div id="ww-static-shell">clobber6</div>',
+    '<div id="ld-organization">clobber7</div>',
+    '<div id="constructor">clobber8</div>',
+    '<p id="__proto__">clobber9</p>',
+    '<div style="position:fixed;inset:0;z-index:99999;background:red">overlay1</div>',
+    '<div style="position:sticky;top:0;z-index:50">overlay2</div>',
+    '<div style="background:url(https://evil.example/track.png)">css-url</div>',
+    '<div style="background:/*comment*/url(https://evil.example/track2.png)">css-comment</div>',
+    '<div style="-moz-binding:url(https://evil.example/xbl)">xbl</div>',
+    '<div style="width:calc(100%);behavior:url(#default#time2)">beh</div>',
+    '<a href="   //evil.example/spaces">sp</a>',
+    '<p onclick=alert(1) onfocus=alert(1) onmouseover=alert(1)>evt</p>',
+  ];
+
+  for (const [label, fn] of [['build', sanitize], ['browser', sanitizeBrowserHtml]]) {
+    for (const payload of attacks) {
+      const out = fn(payload);
+      assert.equal(out.includes('evil.example'), false, `${label} leaked evil.example for: ${payload}`);
+      assert.equal(out.includes('javascript:'), false, `${label} leaked javascript: for: ${payload}`);
+      assert.equal(out.includes('vbscript:'), false, `${label} leaked vbscript: for: ${payload}`);
+      assert.equal(out.includes('data:image/svg+xml'), false, `${label} leaked svg data uri for: ${payload}`);
+      assert.equal(out.includes('onload'), false, `${label} leaked onload for: ${payload}`);
+      assert.equal(out.includes('onerror'), false, `${label} leaked onerror for: ${payload}`);
+      assert.equal(out.includes('<script'), false, `${label} leaked <script> for: ${payload}`);
+      assert.equal(out.includes('<style'), false, `${label} leaked <style> for: ${payload}`);
+      assert.equal(out.includes('position:fixed'), false, `${label} leaked fixed pos for: ${payload}`);
+      assert.equal(out.includes('position:sticky'), false, `${label} leaked sticky pos for: ${payload}`);
+      assert.equal(out.includes('z-index'), false, `${label} leaked z-index for: ${payload}`);
+      assert.equal(out.includes('url('), false, `${label} leaked url() for: ${payload}`);
+      assert.equal(/id="(?:location|cookie|window|document|root|ww-static-shell|ld-organization|constructor|__proto__)"/i.test(out), false, `${label} clobbered id for: ${payload}`);
+    }
+
+    const editorMarkup = '<div data-ww-block="downloadButton" style="text-align:center;margin:1.5em 0;"><a href="https://t.me/white_rsh" target="_blank" style="display:inline-flex;position:relative;"><span style="position:absolute;inset:0;background:linear-gradient(to right,transparent,rgba(255,255,255,0.2),transparent);"></span><span style="position:relative;">Скачать</span></a></div><h2 id="razdel-1">Раздел</h2>';
+    const clean = fn(editorMarkup);
+    assert.ok(clean.includes('data-ww-block="downloadButton"'), `${label}: editor block`);
+    assert.ok(clean.includes('position:relative'), `${label}: relative position`);
+    assert.ok(clean.includes('position:absolute'), `${label}: absolute position`);
+    assert.ok(clean.includes('rel="noopener noreferrer"'), `${label}: rel`);
+    assert.ok(clean.includes('id="razdel-1"'), `${label}: safe heading anchor`);
+  }
 });

@@ -23,6 +23,7 @@ if (!isAdminRoute) {
 
 const rootElement = document.getElementById('root')!;
 const ROUTE_PREPARE_TIMEOUT_MS = 2_000;
+const SSR_ROUTE_PREPARE_TIMEOUT_MS = 10_000;
 const hadGeneratedShell = rootElement.hasChildNodes();
 /** Статический текст для поисковиков и браузеров без JavaScript — вне #root. */
 const STATIC_SHELL_ID = 'ww-static-shell';
@@ -122,16 +123,24 @@ async function bootstrap() {
     // network request here used to keep the stale SEO shell on screen while
     // production waited for `/api/site-content`, making the hand-off feel
     // like a jump even when the route chunk was ready.
+    const isSsrFirstScreen = Boolean(document.documentElement.dataset.wwFirstScreen);
+    const prepareBudgetMs = isSsrFirstScreen ? SSR_ROUTE_PREPARE_TIMEOUT_MS : ROUTE_PREPARE_TIMEOUT_MS;
     const routeTask = prepareRoute(window.location.href);
     if (routeTask) {
       let timeout = 0;
-      await Promise.race([
+      const status = await Promise.race([
         routeTask,
-        new Promise<void>((resolve) => {
-          timeout = window.setTimeout(resolve, ROUTE_PREPARE_TIMEOUT_MS);
+        new Promise<'timeout'>((resolve) => {
+          timeout = window.setTimeout(() => resolve('timeout'), prepareBudgetMs);
         }),
       ]);
       if (timeout) window.clearTimeout(timeout);
+      if (status === false && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        window.addEventListener('online', () => {
+          void bootstrap();
+        }, { once: true });
+        return;
+      }
     }
   }
   // The route's content hooks revalidate after mount. If route preparation

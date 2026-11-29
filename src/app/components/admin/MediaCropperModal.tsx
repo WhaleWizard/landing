@@ -101,6 +101,13 @@ export default function MediaCropperModal({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageElementRef = useRef<HTMLImageElement | null>(null);
+  const revokeTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (revokeTimerRef.current !== null) {
+      window.clearTimeout(revokeTimerRef.current);
+      revokeTimerRef.current = null;
+    }
+  }, []);
   // Общий механизм диалогов админки (DA-133): фокус переходит в окно,
   // Tab не уходит на страницу под ним, Escape закрывает, фокус возвращается
   // на кнопку, которой окно открыли. Пока файл сохраняется, Escape молчит.
@@ -262,17 +269,26 @@ export default function MediaCropperModal({
     ctx.drawImage(img, startX, startY, effectiveW, effectiveH, 0, 0, targetW, targetH);
 
     return new Promise((resolve) => {
+      const buildFile = (blob: Blob | null, mime: string, ext: string): File | null => {
+        if (!blob) return null;
+        const baseName = file.name.replace(/\.[^/.]+$/, '');
+        const presetTag = selectedPreset.replace(':', '-');
+        const resolvedMime = blob.type || mime;
+        const resolvedExt = resolvedMime === 'image/png' ? 'png' : ext;
+        const newFileName = `${baseName}_crop_${presetTag}.${resolvedExt}`;
+        return new File([blob], newFileName, { type: resolvedMime });
+      };
+
       offscreenCanvas.toBlob(
         (blob) => {
-          if (!blob) {
-            resolve(null);
+          if (blob) {
+            resolve(buildFile(blob, 'image/webp', 'webp'));
             return;
           }
-          const baseName = file.name.replace(/\.[^/.]+$/, '');
-          const presetTag = selectedPreset.replace(':', '-');
-          const newFileName = `${baseName}_crop_${presetTag}.webp`;
-          const croppedFile = new File([blob], newFileName, { type: 'image/webp' });
-          resolve(croppedFile);
+          // Safari < 16 or restricted WebP canvas encoders return null for 'image/webp'
+          offscreenCanvas.toBlob((pngBlob) => {
+            resolve(buildFile(pngBlob, 'image/png', 'png'));
+          }, 'image/png');
         },
         'image/webp',
         0.92
@@ -281,6 +297,7 @@ export default function MediaCropperModal({
   };
 
   const handleSaveToMedia = async () => {
+    if (processing) return;
     setProcessing(true);
     try {
       const croppedFile = await createCroppedFile();
@@ -299,6 +316,7 @@ export default function MediaCropperModal({
   };
 
   const handleDownload = async () => {
+    if (processing) return;
     try {
       const croppedFile = await createCroppedFile();
       if (!croppedFile) return;
@@ -310,7 +328,11 @@ export default function MediaCropperModal({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      if (revokeTimerRef.current !== null) window.clearTimeout(revokeTimerRef.current);
+      revokeTimerRef.current = window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+        revokeTimerRef.current = null;
+      }, 1000);
       notify.success('Файл скачан на диск');
     } catch {
       notify.error('Не удалось скачать файл');
@@ -327,7 +349,7 @@ export default function MediaCropperModal({
       role="dialog"
       aria-modal="true"
       aria-label="Кадрирование изображения"
-      onClick={onClose}
+      onClick={() => { if (!processing) onClose(); }}
     >
       <div
         ref={dialogRef}
@@ -349,7 +371,8 @@ export default function MediaCropperModal({
           <button
             type="button"
             className="admin-icon-button"
-            onClick={onClose}
+            onClick={() => { if (!processing) onClose(); }}
+            disabled={processing}
             aria-label="Закрыть кадрирование"
           >
             <X size={18} aria-hidden="true" />
@@ -507,6 +530,7 @@ export default function MediaCropperModal({
               type="button"
               className="admin-button"
               onClick={() => void handleDownload()}
+              disabled={processing || imageError}
               title="Скачать результат на компьютер"
             >
               <Download size={15} aria-hidden="true" />

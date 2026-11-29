@@ -1479,3 +1479,88 @@ test('DA-27, DA-138: выручка 0 считается, а пустое пол
   assert.match(ordersCard.parentElement.textContent, /—/, 'число заказов не вводили — прочерк, а не 0');
   await view.unmount();
 });
+
+test('G-30, G-31, G-32, G-37: честная плитка задач «Сегодня», 0% в каскаде, отменённый ретейнер и блокировка кроппера при сохранении', async () => {
+  // G-30: у плитки «Задачи в работе» нет синтетической спарклайн-кривой
+  mockFetch([
+    ['/api/admin/today', { success: true, items: [], focus: [], summary: { overdueActions: 0, tasksOverdue: 0, tasksOpen: 4 } }],
+    ['/api/admin/stats', { success: true, totals: {}, viewsDaily: [], uniquesDaily: [], leadsDaily: [], topPages: [], capi: {} }],
+  ]);
+  const todayView = await mount(todayModule.AdminToday, { password: 'x', onNavigate() {} });
+  await settle(6);
+  const tiles = [...todayView.container.querySelectorAll('.adm-tile')];
+  const taskCard = tiles.find((el) => el.textContent.includes('Задачи в работе'));
+  assert.ok(taskCard, 'карточка Задачи в работе на месте');
+  assert.ok(!taskCard.classList.contains('has-spark'), 'на карточке задач нет фальшивого графика');
+  await todayView.unmount();
+
+  // G-31: при visitors=100, leads=0 каскад честно показывает CR 0% и Отсев −100%
+  const visualPro = await bundle(`export { ConversionCascade } from './src/app/components/admin/AttributionVisualPro';`);
+  const cascadeView = await mount(visualPro.ConversionCascade, { visitors: 100, leads: 0, qualified: 0, won: 0, revenue: 0, currency: 'USD' });
+  await settle(4);
+  assert.match(cascadeView.container.textContent, /CR\s*0%/, 'при 100 посетителях и 0 лидах CR 0%');
+  assert.match(cascadeView.container.textContent, /−100|-100/, 'отсев 100% показан явно');
+  await cascadeView.unmount();
+
+  // G-32: в часовой ставке отменённая абонентская работа не возвращается через legacy retainer_amount
+  mockFetch([['/api/admin/finance', financePayload({
+    today: '2026-10-15',
+    connectedWorkspace: true,
+    clients: [{ id: 1, name: 'Альфа', retainer_amount: 1000, retainer_currency: 'USD' }],
+    work: [{ id: 10, client_id: 1, kind: 'service', title: 'Ведение', billing: 'monthly', status: 'cancelled', amount: 1000, currency: 'USD' }],
+    timeEntries: [{ id: 1, client_id: 1, day: '2026-10-02', hours: 5, note: 'Созвон', currency: 'USD' }],
+  })]]);
+  const finView = await mount(finance.AdminFinance, { password: 'x' });
+  await settle(6);
+  await click(buttonByText(finView.container, 'Время'));
+  await settle(4);
+  const rowText = finView.container.querySelector('.adm-data-table tbody tr')?.textContent || '';
+  assert.match(rowText, /Альфа/, 'строка клиента есть');
+  assert.doesNotMatch(rowText, /1[\s\u00a0]000/, 'отменённая работа не приписала старый чек');
+  await finView.unmount();
+
+  // G-37: во время сохранения кроппер не закрывается ни по крестику, ни по фону, ни по Escape
+  const OrigWindowImage = window.Image;
+  const OrigGlobalImage = globalThis.Image;
+  const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  const origToBlob = window.HTMLCanvasElement.prototype.toBlob;
+  class FakeImage {
+    set src(_v) {
+      this.naturalWidth = 400;
+      this.naturalHeight = 300;
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+  window.Image = FakeImage;
+  globalThis.Image = FakeImage;
+  window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, drawImage() {}, imageSmoothingEnabled: true, imageSmoothingQuality: 'high' });
+  window.HTMLCanvasElement.prototype.toBlob = (cb) => cb(new window.Blob(['webp'], { type: 'image/webp' }));
+  let resolveSave;
+  let closed = 0;
+  try {
+    const cropView = await mount(mediaModule.MediaCropperModal, {
+      isOpen: true,
+      file: { key: 'u/pic.png', url: 'https://example.com/pic.png', name: 'pic.png', size: 100 },
+      onClose() { closed += 1; },
+      onSave: () => new Promise((resolve) => { resolveSave = resolve; }),
+    });
+    await settle(6);
+    const saveBtn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Сохранить в медиатеку'));
+    assert.ok(saveBtn);
+    await click(saveBtn);
+    await settle(2);
+    assert.equal(typeof resolveSave, 'function', 'сохранение кропа действительно запущено');
+    await click(document.querySelector('.admin-cropper-backdrop'));
+    await click(document.querySelector('button[aria-label="Закрыть кадрирование"]'));
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.equal(closed, 0, 'модалка заблокирована до завершения сохранения');
+    resolveSave?.();
+    await settle(6);
+    await cropView.unmount();
+  } finally {
+    window.Image = OrigWindowImage;
+    globalThis.Image = OrigGlobalImage;
+    window.HTMLCanvasElement.prototype.getContext = origGetContext;
+    window.HTMLCanvasElement.prototype.toBlob = origToBlob;
+  }
+});

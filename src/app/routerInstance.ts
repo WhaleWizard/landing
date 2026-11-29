@@ -43,7 +43,7 @@ export const router = {
   },
   subscribe(fn: (state: { location: { pathname: string } }) => void) {
     if (activeAppRouter) {
-      return activeAppRouter.subscribe(fn as any);
+      return activeAppRouter.subscribe(fn as Parameters<NonNullable<AppRouter>['subscribe']>[0]);
     }
     return () => {};
   },

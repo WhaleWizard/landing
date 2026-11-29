@@ -1,7 +1,28 @@
 #!/bin/bash
 # Usage: lh-run.sh <outdir> <url...>
-OUT=$1; shift
-export CHROME_PATH=/opt/pw-browsers/chromium-1194/chrome-linux/chrome
+OUT=${1:-.}
+[ $# -gt 0 ] && shift
+CHROME_PATH=${CHROME_PATH:-""}
+if [ -z "$CHROME_PATH" ]; then
+  for candidate in \
+    "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" \
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+    "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" \
+    "C:/Program Files/Google/Chrome/Application/chrome.exe" \
+    "$(command -v google-chrome 2>/dev/null || true)" \
+    "$(command -v chromium 2>/dev/null || true)" \
+    "$(command -v chromium-browser 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      CHROME_PATH=$candidate
+      break
+    fi
+  done
+fi
+if [ -z "$CHROME_PATH" ] || [ ! -x "$CHROME_PATH" ]; then
+  echo "ERROR: Chrome binary not found. Set CHROME_PATH before running lh-run.sh." >&2
+  exit 1
+fi
+export CHROME_PATH
 for url in "$@"; do
   name=$(echo "$url" | sed 's#http://localhost:4173##; s#[^a-zA-Z0-9]#_#g'); [ -z "$name" ] && name=home
   for mode in mobile; do
