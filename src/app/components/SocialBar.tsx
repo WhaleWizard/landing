@@ -52,7 +52,7 @@ function SocialDock() {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.6 }}
-      className="w-full py-12 md:py-16"
+      className="w-full pt-10 pb-6 md:pt-14 md:pb-8"
       style={{ contain: 'layout style paint' }}
     >
       <div className="max-w-7xl mx-auto px-4">
@@ -85,7 +85,7 @@ function SocialDock() {
           </div>
         </div>
 
-        <div ref={scrollerRef} className="scrollbar-brand cursor-grab overflow-x-auto pb-4" role="group" aria-label="Социальные сети">
+        <div ref={scrollerRef} className="scrollbar-brand cursor-grab overflow-x-auto pb-1" role="group" aria-label="Социальные сети">
           <div className="mx-auto flex w-max border-y border-foreground/15">
             {socials.map((s) => (
               <a

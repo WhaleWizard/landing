@@ -1,8 +1,25 @@
 const links = {
-  meta: { href: '/meta-ads/', label: 'Настройка и ведение рекламы в Instagram и Facebook' },
-  google: { href: '/google-ads/', label: 'Настройка и ведение контекстной рекламы Google Ads' },
-  consult: { href: '/consult/', label: 'Заказать аудит рекламного кабинета' },
+  meta: {
+    href: '/meta-ads/',
+    label: 'Настройка и ведение рекламы в Instagram и Facebook',
+    eyebrow: 'Настройка и ведение',
+    shortLabel: 'Таргет в Instagram и Facebook',
+  },
+  google: {
+    href: '/google-ads/',
+    label: 'Настройка и ведение контекстной рекламы Google Ads',
+    eyebrow: 'Настройка и ведение',
+    shortLabel: 'Контекстная реклама Google Ads',
+  },
+  consult: {
+    href: '/consult/',
+    label: 'Заказать аудит рекламного кабинета',
+    eyebrow: 'Разовый разбор · $70',
+    shortLabel: 'Аудит рекламного кабинета',
+  },
 } as const;
+
+export type ArticleServiceLink = (typeof links)[keyof typeof links];
 
 const relatedBySlug = new Map<string, keyof typeof links>([
   ['kak-meta-ads-i-google-ads-sozdayut-effektivnuyu-voronku-prodazh', 'consult'],

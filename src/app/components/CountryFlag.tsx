@@ -4,6 +4,7 @@ type CountryFlagProps = {
   countryCode?: string | null;
   className?: string;
   alt?: string;
+  eager?: boolean;
 };
 
 let russianRegionNames: Intl.DisplayNames | null | undefined;
@@ -32,7 +33,7 @@ export function getCountryDisplayName(countryCode?: string | null): string {
   }
 }
 
-export default function CountryFlag({ countryCode, className = '', alt = '' }: CountryFlagProps) {
+export default function CountryFlag({ countryCode, className = '', alt = '', eager = false }: CountryFlagProps) {
   const normalized = normalizeCountryCode(countryCode);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -45,19 +46,28 @@ export default function CountryFlag({ countryCode, className = '', alt = '' }: C
   // WebP-копии лежат в public (72x54 для 3x экранов) и весят по ~1 КБ вместо тяжёлых SVG (F-117).
   const source = `/images/country-flags/${normalized.toLowerCase()}.webp`;
   if (loadFailed) {
-    return <span className={`country-flag country-flag--fallback ${className}`.trim()} aria-label={alt || normalized}>{normalized}</span>;
+    return (
+      <span
+        className={`country-flag country-flag--fallback inline-flex items-center justify-center bg-primary/20 text-[9px] font-semibold leading-none text-primary ${className}`.trim()}
+        style={eager ? { width: '18px', minWidth: '18px', height: '13px', flexShrink: 0 } : undefined}
+        aria-label={alt || normalized}
+      >
+        {normalized}
+      </span>
+    );
   }
 
   return (
     <img
       src={source}
-      width="24"
-      height="18"
+      width={eager ? '18' : '24'}
+      height={eager ? '13' : '18'}
       className={`country-flag ${className}`.trim()}
+      style={eager ? { width: '18px', minWidth: '18px', height: '13px', display: 'block', flexShrink: 0 } : undefined}
       alt={alt}
       aria-hidden={alt ? undefined : true}
-      decoding="async"
-      loading="lazy"
+      decoding={eager ? 'sync' : 'async'}
+      loading={eager ? 'eager' : 'lazy'}
       onError={() => setLoadFailed(true)}
     />
   );

@@ -16,18 +16,34 @@ function LegalConsentCopy({ onPrivacyClick, onOfferClick, className = '', id }: 
     .join(' ');
 
   const linkClassName =
-    'legal-consent-link text-primary font-medium underline-offset-2 decoration-primary/35 hover:underline bg-transparent border-0 p-0 cursor-pointer text-left align-baseline';
+    'legal-consent-link inline text-primary font-medium underline-offset-2 decoration-primary/35 hover:underline bg-transparent border-0 p-0 cursor-pointer text-left align-baseline';
 
   return (
     <p id={id} className={textClassName}>
       Я даю согласие на обработку моих персональных данных для обработки заявки и обратной связи со мной в соответствии с{' '}
-      <button type="button" onClick={onPrivacyClick} className={linkClassName}>
+      <a
+        href="/privacy-policy/"
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onPrivacyClick();
+        }}
+        className={linkClassName}
+      >
         Политикой конфиденциальности и обработки персональных данных
-      </button>{' '}
+      </a>{' '}
       и подтверждаю ознакомление с{' '}
-      <button type="button" onClick={onOfferClick} className={linkClassName}>
+      <a
+        href="/offer/"
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onOfferClick();
+        }}
+        className={linkClassName}
+      >
         Публичной офертой
-      </button>
+      </a>
       .
     </p>
   );

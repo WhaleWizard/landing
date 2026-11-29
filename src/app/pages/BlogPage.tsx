@@ -2,6 +2,7 @@
 import { renamedArticleSlug } from '../../../shared/article-redirects';
 import { AnimatePresence, m } from 'motion/react';
 import { getArticleServiceLink } from '../data/articleServiceLink';
+import ArticleServiceCard from '../components/ArticleServiceCard';
 import {
   AlertTriangle,
   ArrowRight,
@@ -1094,13 +1095,7 @@ function BlogPageComponent() {
               className="blog-article-content max-w-none"
               dangerouslySetInnerHTML={{ __html: articleHtml }}
             />
-            {serviceLink && (
-              <p className="mt-6 rounded-xl border border-border bg-card/30 px-4 py-3">
-                <Link to={serviceLink.href} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                  {serviceLink.label}
-                </Link>
-              </p>
-            )}
+            {serviceLink && <ArticleServiceCard serviceLink={serviceLink} />}
 
             {Array.isArray(selectedArticle.faq) && selectedArticle.faq.length > 0 && (
               <section className="ww-afaq" aria-labelledby="article-faq-title">
@@ -1557,12 +1552,12 @@ function BlogPageComponent() {
 
                   {feedArticles.length > 0 && (
                     <section className="mt-10" aria-labelledby="blog-feed-heading">
-                      <div className="mb-4 flex items-end justify-between gap-4">
-                        <div>
+                      <div className="mb-4 flex items-end justify-between gap-3">
+                        <div className="min-w-0">
                           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-primary">Ещё по теме</p>
-                          <h2 id="blog-feed-heading" className="mt-1 text-2xl font-bold"><AccentTitle prefix="Практические разборы" /></h2>
+                          <h2 id="blog-feed-heading" className="mt-1 whitespace-nowrap text-[17px] min-[375px]:text-[20px] sm:text-2xl font-bold leading-tight"><AccentTitle prefix="Практические разборы" /></h2>
                         </div>
-                        <span className="text-xs text-muted-foreground">{russianCountLabel(feedArticles.length, ['материал', 'материала', 'материалов'])}</span>
+                        <span className="shrink-0 whitespace-nowrap pb-[2px] text-xs font-medium text-muted-foreground">{russianCountLabel(feedArticles.length, ['материал', 'материала', 'материалов'])}</span>
                       </div>
                       <div className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card/50">
                         {visibleFeedArticles.map((article, index) => (

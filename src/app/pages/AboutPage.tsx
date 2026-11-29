@@ -50,12 +50,28 @@ export function AboutBody({ content, previewSection }: { content: AboutContent; 
           </div>
         </header>
       );
-      case 'aboutStory': return (
-        <section key={section} className="about-section about-prose" aria-labelledby="about-story">
-          <h2 id="about-story"><AccentTitle prefix={story.title} /></h2>
-          {paragraphs(story.paragraphs)}
-        </section>
-      );
+      case 'aboutStory': {
+        const highlightIndex = story.paragraphs.length >= 3 ? Math.floor((story.paragraphs.length - 1) / 2) : -1;
+        return (
+          <section key={section} className="about-section about-prose" aria-labelledby="about-story">
+            <h2 id="about-story"><AccentTitle prefix={story.title} /></h2>
+            {story.paragraphs.map((value, index) => {
+              if (index === highlightIndex) {
+                return (
+                  <aside key={index} className="about-story-highlight">
+                    <p><AboutText text={value} linkState={linkState} /></p>
+                  </aside>
+                );
+              }
+              return (
+                <p key={index} className={index === 0 ? 'about-story-lead' : undefined}>
+                  <AboutText text={value} linkState={linkState} />
+                </p>
+              );
+            })}
+          </section>
+        );
+      }
       case 'aboutWork': return (
         <section key={section} className="about-section" aria-labelledby="about-work">
           <h2 id="about-work"><AccentTitle prefix={work.title} /></h2>

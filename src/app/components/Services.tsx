@@ -177,14 +177,6 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
     });
   }, [serviceCards.length]);
 
-  const nextSlide = useCallback(() => {
-    scrollToSlide(currentIndex + 1);
-  }, [currentIndex, scrollToSlide]);
-
-  const prevSlide = useCallback(() => {
-    scrollToSlide(currentIndex - 1);
-  }, [currentIndex, scrollToSlide]);
-
   const handleMobileScroll = useCallback(() => {
     if (mobileScrollFrameRef.current !== null) return;
     mobileScrollFrameRef.current = window.requestAnimationFrame(() => {
@@ -445,7 +437,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
               ))}
             </div>
 
-            <div className="flex justify-center gap-2 mt-6">
+            <div className="flex justify-center gap-2 mt-3">
               {serviceCards.map((_, index) => (
                 <button
                   key={index}
@@ -470,31 +462,6 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                   )}
                 </button>
               ))}
-            </div>
-
-            <div className="flex justify-center gap-4 mt-4">
-              <button
-                type="button"
-                onClick={prevSlide}
-                disabled={currentIndex === 0}
-                className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                aria-label="Предыдущая услуга"
-              >
-                <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={nextSlide}
-                disabled={currentIndex === serviceCards.length - 1}
-                className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                aria-label="Следующая услуга"
-              >
-                <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
             </div>
           </div>
           )}

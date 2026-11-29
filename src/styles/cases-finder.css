@@ -903,8 +903,9 @@
   }
 
   .cases-result-copy h2 {
-    font-size: clamp(20px, 5.4vw, 25px);
-    line-height: 1.2;
+    font-size: clamp(15px, 3.85vw, 18.5px);
+    line-height: 1.24;
+    letter-spacing: -0.028em;
   }
 
   .cases-result-copy p {
@@ -1078,8 +1079,9 @@
   }
 
   .cases-result-copy h2 {
-    font-size: 21px;
-    line-height: 1.22;
+    font-size: 15px;
+    line-height: 1.24;
+    letter-spacing: -0.028em;
   }
 
   .cases-result-copy p {
@@ -1091,8 +1093,8 @@
   }
 
   .cases-card-mobile-metrics .cases-result-metric strong {
-    font-size: 14px;
-    overflow-wrap: anywhere;
+    font-size: 13.5px;
+    overflow-wrap: break-word;
     text-wrap: balance;
     white-space: normal;
   }

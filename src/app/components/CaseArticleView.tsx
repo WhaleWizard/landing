@@ -20,6 +20,7 @@ import {
 import { useCallback, useMemo, type MouseEvent, type MutableRefObject, type Ref } from 'react';
 import DeferredFooter from './DeferredFooter';
 import { getArticleServiceLink } from '../data/articleServiceLink';
+import ArticleServiceCard from './ArticleServiceCard';
 import type { Article } from './hooks/useArticlesApi';
 import Navbar from './Navbar';
 import PageNav from './PageNav';
@@ -262,13 +263,7 @@ export default function CaseArticleView({
               className="case-article-content blog-article-content max-w-none"
               dangerouslySetInnerHTML={{ __html: articleHtml }}
             />
-            {serviceLink && (
-              <p className="mt-6 rounded-xl border border-border bg-card/30 px-4 py-3">
-                <a href={serviceLink.href} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                  {serviceLink.label}
-                </a>
-              </p>
-            )}
+            {serviceLink && <ArticleServiceCard serviceLink={serviceLink} />}
 
             {faqItems.length ? (
               <section className="case-article-faq">

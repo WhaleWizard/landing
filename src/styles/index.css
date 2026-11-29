@@ -5,6 +5,7 @@
 @import './theme.css';
 @import './hero-title-effects.css';
 @import './blog-readable.css';
+@import './article-service-card.css';
 @import './whale-brand.css';
 @import './footer.css';
 @import '../app/components/service-heroes/meta-ads-editorial-hero.css';
@@ -30,6 +31,21 @@
     select
   ):not(:where(.admin-root *)) {
     font-size: 16px;
+  }
+
+  #root :is(
+    input:not([type]),
+    input[type='text'],
+    input[type='search'],
+    input[type='email'],
+    input[type='tel'],
+    input[type='url'],
+    input[type='number'],
+    input[type='password'],
+    textarea
+  ):not(:where(.admin-root *))::placeholder {
+    font-size: 13px;
+    line-height: normal;
   }
 }
 
@@ -505,7 +521,7 @@ input[type='number']::-webkit-outer-spin-button {
   @media (max-width: 480px) {
     .legal-consent-copy {
       max-width: 100%;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
   }
 }

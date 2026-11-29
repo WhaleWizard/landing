@@ -165,14 +165,6 @@ function Cases({
     });
   }, [caseItems.length]);
 
-  const nextSlide = useCallback(() => {
-    scrollToSlide(currentIndex + 1);
-  }, [currentIndex, scrollToSlide]);
-
-  const prevSlide = useCallback(() => {
-    scrollToSlide(currentIndex - 1);
-  }, [currentIndex, scrollToSlide]);
-
   const handleMobileScroll = useCallback(() => {
     if (mobileScrollFrameRef.current !== null) return;
     mobileScrollFrameRef.current = window.requestAnimationFrame(() => {
@@ -322,11 +314,11 @@ function Cases({
                 </p>
 
                 {item.stats.length > 0 ? (
-                  <div className="grid grid-cols-3 gap-3 md:gap-4 pt-4 border-t border-border/50">
+                  <div className="grid grid-cols-3 gap-2 md:gap-2.5 pt-4 border-t border-border/50">
                     {item.stats.map((stat, idx) => (
                       <m.div
                         key={idx}
-                        className="relative space-y-1 p-2 rounded-lg bg-gradient-to-br from-primary/5 to-accent/5 backdrop-blur-sm"
+                        className="relative min-w-0 space-y-1 p-2 rounded-lg bg-gradient-to-br from-primary/5 to-accent/5 backdrop-blur-sm"
                         {...desktopHover}
                         transition={staticMotion ? undefined : { duration: 0.2 }}
                         style={{ transform: 'translateZ(0)' }}
@@ -334,8 +326,8 @@ function Cases({
                         <div className="absolute top-1 right-1 w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
                           <Sparkles className="w-2 h-2 text-primary" />
                         </div>
-                        <div className="min-h-8 break-words [overflow-wrap:anywhere] pr-6 text-pretty text-xs leading-tight text-muted-foreground">{stat.label}</div>
-                        <div className="break-words text-sm md:text-base font-bold leading-tight text-primary">{stat.value}</div>
+                        <div className="min-h-8 pr-5 text-pretty text-xs leading-tight text-muted-foreground">{stat.label}</div>
+                        <div className="text-[clamp(11px,1.05vw,14px)] font-bold leading-tight text-primary tracking-[-0.02em] hyphens-none">{stat.value}</div>
                       </m.div>
                     ))}
                   </div>
@@ -372,7 +364,7 @@ function Cases({
                     whileInView={staticMotion ? undefined : { opacity: 1, scale: 1 }}
                     viewport={{ once: true }}
                     transition={staticMotion ? undefined : { duration: 0.5 }}
-                    className="relative overflow-hidden rounded-2xl bg-card/90 border border-primary/25 shadow-xl shadow-primary/10"
+                    className="relative overflow-hidden rounded-2xl bg-[linear-gradient(155deg,rgba(25,22,43,0.94)_0%,rgba(14,13,24,0.97)_100%)] border border-primary/30 shadow-xl shadow-primary/15"
                     style={{ transform: 'translateZ(0)' }}
                   >
                     <div className="relative h-52 overflow-hidden">
@@ -400,9 +392,9 @@ function Cases({
                       {item.stats.length > 0 ? (
                         <div className="grid grid-cols-3 gap-1.5 min-[390px]:gap-2 pt-3 border-t border-border/50">
                           {item.stats.map((stat, idx) => (
-                            <div key={idx} className="relative p-2 rounded-lg bg-gradient-to-br from-primary/10 to-accent/10 backdrop-blur-sm border border-primary/15 overflow-hidden">
-                              <div className="min-h-8 break-words [overflow-wrap:anywhere] text-pretty text-[9px] min-[390px]:text-[10px] leading-tight text-muted-foreground mb-1">{stat.label}</div>
-                              <div className="break-words text-[11px] min-[390px]:text-sm font-semibold leading-tight text-primary tracking-[-0.01em]">{stat.value}</div>
+                            <div key={idx} className="relative px-1.5 py-2 min-[390px]:p-2 rounded-lg bg-gradient-to-br from-primary/12 to-accent/10 backdrop-blur-sm border border-primary/20 overflow-hidden">
+                              <div className="min-h-7 text-pretty text-[9px] min-[390px]:text-[10px] leading-tight text-muted-foreground mb-1">{stat.label}</div>
+                              <div className="whitespace-nowrap text-[10px] min-[375px]:text-[11px] min-[410px]:text-[12.5px] font-semibold leading-tight text-primary tracking-[-0.02em]">{stat.value}</div>
                             </div>
                           ))}
                         </div>
@@ -414,7 +406,7 @@ function Cases({
             ))}
           </div>
 
-          <div className="flex justify-center gap-2 mt-6">
+          <div className="flex justify-center gap-2 mt-3">
             {caseItems.map((_, index) => (
               <button
                 key={index}
@@ -435,31 +427,6 @@ function Cases({
                 )}
               </button>
             ))}
-          </div>
-
-          <div className="flex justify-center gap-4 mt-4">
-            <button
-              type="button"
-              onClick={prevSlide}
-              disabled={currentIndex === 0}
-              className={`appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${staticMotion ? '' : 'active:scale-95 transition-transform'}`}
-              aria-label="Предыдущий кейс"
-            >
-              <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={nextSlide}
-              disabled={currentIndex === caseItems.length - 1}
-              className={`appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${staticMotion ? '' : 'active:scale-95 transition-transform'}`}
-              aria-label="Следующий кейс"
-            >
-              <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
           </div>
         </div>
         )}

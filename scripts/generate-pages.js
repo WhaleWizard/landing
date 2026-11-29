@@ -1099,9 +1099,11 @@ const HERO_PRELOADS = {
   ],
 };
 
-// Шрифты, которые страница показывает на первом экране из собственного CSS,
-// а не из настроек типографики в CMS (пусто: все страницы используют единую систему).
-const ROUTE_FONT_PRELOADS = {};
+// Шрифты, которые страница показывает на первом экране из собственного CSS
+// (цифры 01/02/03 на /meta-ads используют WW Prata из общей библиотеки).
+const ROUTE_FONT_PRELOADS = {
+  '/meta-ads': ['/fonts/hero/prata-400-normal-latin.woff2'],
+};
 
 const FONT_LIBRARY_BY_ID = new Map(FONT_LIBRARY.map((font) => [font.id, font]));
 const CONTENT_FONT_LIBRARY_CSS_PATH = join(SCRIPTS_DIR, '..', 'src', 'styles', 'content-font-library.css');
@@ -1244,6 +1246,10 @@ function resolveHeroFontFaceCss(hero = {}, fontPreloads = []) {
     for (const line of hero.titleLines) {
       add(line?.font);
     }
+  }
+  for (const href of fontPreloads) {
+    const match = href.match(/\/fonts\/(?:hero|library)\/([a-z0-9-]+)-\d+/i);
+    if (match) add(match[1]);
   }
 
   const preloadSet = new Set(fontPreloads);

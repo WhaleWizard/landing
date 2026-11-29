@@ -332,14 +332,6 @@ function Testimonials({
     scrollMobileTestimonials(index);
   }, [disableMobileAutoplay, scrollMobileTestimonials]);
 
-  const nextSlide = useCallback(() => {
-    selectMobileSlide(currentIndex + 1);
-  }, [currentIndex, selectMobileSlide]);
-
-  const prevSlide = useCallback(() => {
-    selectMobileSlide(currentIndex - 1);
-  }, [currentIndex, selectMobileSlide]);
-
   const scrollDesktopTestimonials = useCallback((direction: 'prev' | 'next') => {
     const scroller = desktopScrollerRef.current;
     if (!scroller) return;
@@ -570,14 +562,14 @@ function Testimonials({
               <div
                 key={`${testimonial.company}-${testimonial.name}`}
                 data-mobile-testimonial-card
-                className="w-full flex-shrink-0 snap-start px-2"
+                className="flex w-full flex-shrink-0 snap-start px-2"
               >
                 <m.div
                   initial={{ opacity: 0, scale: 0.9 }}
                   whileInView={{ opacity: 1, scale: 1 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5 }}
-                  className="relative min-h-[360px]"
+                  className="relative w-full"
                 >
                   <TestimonialCard testimonial={testimonial} index={index} compact />
                 </m.div>
@@ -594,7 +586,7 @@ function Testimonials({
             контейнер теперь принимает лишнюю ширину внутрь себя, сохраняя
             полноценные 44px touch-target для каждого индикатора.
           */}
-          <div className="mx-auto mt-6 flex max-w-full min-w-0 justify-start overflow-x-auto px-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mx-auto mt-2 flex max-w-full min-w-0 justify-start overflow-x-auto px-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <div className="mx-auto flex min-w-full w-max shrink-0 justify-center gap-2">
               {items.map((_, index) => (
                 <button
@@ -623,28 +615,6 @@ function Testimonials({
               ))}
             </div>
           </div>
-
-          {/* Кнопки навигации */}
-          <div className="flex justify-center gap-3 mt-5">
-            <button
-              type="button"
-              onClick={prevSlide}
-              disabled={currentIndex === 0}
-              className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label="Предыдущий отзыв"
-            >
-              <ChevronLeft className="w-5 h-5 text-primary" />
-            </button>
-            <button
-              type="button"
-              onClick={nextSlide}
-              disabled={currentIndex === items.length - 1}
-              className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label="Следующий отзыв"
-            >
-              <ChevronRight className="w-5 h-5 text-primary" />
-            </button>
-          </div>
         </div>
         )}
 
@@ -654,24 +624,25 @@ function Testimonials({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6, delay: 0.3 }}
-          className="mt-12 md:mt-16 grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6"
+          className="mt-6 md:mt-12 grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4 md:gap-6"
         >
           {stats.map((stat, index) => (
             <m.div
               key={index}
-              className="relative min-w-0 text-center p-4 md:p-6 rounded-2xl bg-card/30 backdrop-blur-sm border border-border hover:border-primary/50 transition-all duration-300 group"
+              className="relative min-w-0 overflow-hidden text-center p-4 md:p-6 rounded-2xl bg-[linear-gradient(155deg,rgba(28,24,48,0.92)_0%,rgba(14,13,24,0.96)_100%)] backdrop-blur-sm border border-primary/30 shadow-[0_14px_30px_-20px_rgba(139,92,246,0.5),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-primary/55 transition-all duration-300 group"
               {...statHover}
               transition={{ duration: 0.2 }}
             >
-              <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl -z-10" />
+              <div aria-hidden="true" className="mx-auto mb-2.5 h-[2px] w-8 rounded-full bg-gradient-to-r from-primary/75 to-accent/75" />
+              <div className="absolute inset-0 bg-gradient-to-br from-primary/12 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl -z-10" />
               <div className="absolute top-2 right-2 hidden w-7 h-7 rounded-lg bg-primary/10 md:flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                 <Sparkles className="w-4 h-4 text-primary" />
               </div>
               <div className="relative">
-                <div className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-2 whitespace-nowrap">
+                <div className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-1.5 whitespace-nowrap">
                   {stat.value}
                 </div>
-                <div className="text-pretty text-xs md:text-sm text-muted-foreground leading-tight">{stat.label}</div>
+                <div className="text-pretty text-xs md:text-sm text-foreground/80 leading-snug">{stat.label}</div>
               </div>
             </m.div>
           ))}

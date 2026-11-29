@@ -1044,23 +1044,23 @@
     max-width: 132px;
   }
 
-  /* Первый чек поднят к кнопкам, шаг между чеками оставлен плотным (132 и 128
-     при высоте чека ~131), отступы справа разные — чтобы стопка не читалась
-     вертикальной линией. */
+  /* Первый чек поднят в свободное окно справа от кнопок (как в исходном макете),
+     кнопки остаются выше по z-index: 40; отступы справа разные — чтобы стопка
+     не читалась вертикальной линией. */
   .meta-receipt-slot--1 {
-    top: 14px;
+    top: -62px;
     right: 0;
     width: 35%;
   }
 
   .meta-receipt-slot--2 {
-    top: 138px;
+    top: 70px;
     right: 10%;
     width: 33%;
   }
 
   .meta-receipt-slot--3 {
-    top: 260px;
+    top: 198px;
     right: 2%;
     width: 34.5%;
   }
@@ -1214,18 +1214,15 @@
   }
 
   .meta-receipt-slot--1 {
-    /* On narrow screens the 226px CTA extends into the receipt column.
-       Keep the complete animated stack below the buttons, without changing
-       its internal spacing, the phone/pedestal or the wider-screen overlap. */
-    top: 14px;
+    top: -58px;
   }
 
   .meta-receipt-slot--2 {
-    top: 138px;
+    top: 66px;
   }
 
   .meta-receipt-slot--3 {
-    top: 260px;
+    top: 188px;
   }
 
   .meta-apps-hero-actions {

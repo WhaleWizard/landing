@@ -798,7 +798,7 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
     cta: {
       badge: 'Личный разбор',
       title: 'Есть конкретный вопрос по рекламе или клиентам?',
-      description: 'Коротко опишите ситуацию. Отвечу, решается ли она за одну встречу за $70 и какие материалы подготовить.',
+      description: 'Опишите задачу — отвечу, хватит ли одной встречи за $70 и что подготовить.',
       button: 'Описать запрос',
     },
     contact: {

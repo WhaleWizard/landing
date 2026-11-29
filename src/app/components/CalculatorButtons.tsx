@@ -14,7 +14,7 @@ export default function CalculatorButtons() {
   return (
     <section 
       id="calculator-section" 
-      className="relative py-16 md:py-24 overflow-hidden"
+      className="relative pt-6 pb-14 md:pt-8 md:pb-20 overflow-hidden"
       style={{ scrollMarginTop: '80px' }}
     >
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-gradient-radial from-primary/5 via-transparent to-transparent rounded-full blur-3xl pointer-events-none" />

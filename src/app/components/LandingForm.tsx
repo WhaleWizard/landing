@@ -95,7 +95,7 @@ function extractWebsiteDomain(value: string): string | undefined {
 const websiteFieldConfig: Record<'meta-ads' | 'google-ads' | 'meta-apps', { label: string; placeholder: string }> = {
   'google-ads': { label: 'Ссылка на ваш сайт', placeholder: 'example.com' },
   'meta-ads': { label: 'Ссылка на сайт или Instagram', placeholder: 'example.com или @account' },
-  'meta-apps': { label: 'Приложение: ссылка или название', placeholder: 'App Store / Google Play — или расскажите о нём' },
+  'meta-apps': { label: 'Приложение: ссылка или название', placeholder: 'App Store / Google Play или название' },
 };
 
 const budgetOptions = [
@@ -556,7 +556,7 @@ function LandingForm({
                         className="h-11 gap-1.5 rounded-lg border-border/40 bg-background/70 px-2 text-xs font-medium backdrop-blur-sm hover:border-primary/40 focus-visible:ring-primary/25 sm:gap-2 sm:px-3 sm:text-sm"
                       >
                         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                          <CountryFlag countryCode={phoneCountryCode} alt={selectedPhoneName} className="inline-block h-[13px] w-[18px] shrink-0 rounded-[2px] object-cover shadow-sm" />
+                          <CountryFlag countryCode={phoneCountryCode} alt="" eager className="block h-[13px] w-[18px] min-w-[18px] shrink-0 rounded-[2px] object-cover shadow-sm" />
                           <span className="shrink-0 sm:hidden">{phoneCode}</span>
                           <span className="hidden min-w-0 flex-1 truncate sm:block">{selectedPhoneName}</span>
                           <span className="hidden shrink-0 sm:block">({phoneCode})</span>
@@ -695,8 +695,8 @@ function LandingForm({
               )}
 
               {/* Agreement */}
-              <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 rounded-xl border border-border/30 bg-background/20 px-3 py-2.5 sm:border-0 sm:bg-transparent sm:p-0">
-                <label htmlFor="landing-form-consent" className="relative flex h-11 w-11 shrink-0 cursor-pointer items-start justify-start pt-3">
+              <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 rounded-xl border border-border/30 bg-background/20 px-3 py-2.5 sm:border-0 sm:bg-transparent sm:p-0">
+                <label htmlFor="landing-form-consent" className="relative flex h-11 w-11 -m-3 -mt-[11px] shrink-0 cursor-pointer items-center justify-center">
                   <input
                     id="landing-form-consent"
                     name="consent"
