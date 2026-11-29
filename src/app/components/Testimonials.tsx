@@ -433,7 +433,7 @@ function Testimonials({
           <h2 ref={titleRef} style={managedTitleStyle(content.typography)} className={`text-balance text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold mb-3 md:mb-4 ${managedTitleClasses(content.typography)}`}>
             <AccentTitle prefix={content.titlePrefix} accent={content.titleAccent} />
           </h2>
-          <p style={managedBodyStyle(content.typography)} className={`text-pretty text-sm md:text-base lg:text-lg text-muted-foreground max-w-3xl mx-auto ${managedBodyClasses(content.typography)}`}>
+          <p style={managedBodyStyle(content.typography)} className={`text-pretty text-[12.5px] min-[390px]:text-[13px] md:text-base lg:text-lg text-muted-foreground max-w-3xl mx-auto ${managedBodyClasses(content.typography)}`}>
             {content.description}
           </p>
         </m.div>
@@ -630,7 +630,7 @@ function Testimonials({
               type="button"
               onClick={prevSlide}
               disabled={currentIndex === 0}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border border-primary/30 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all"
+              className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Предыдущий отзыв"
             >
               <ChevronLeft className="w-5 h-5 text-primary" />
@@ -639,7 +639,7 @@ function Testimonials({
               type="button"
               onClick={nextSlide}
               disabled={currentIndex === items.length - 1}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border border-primary/30 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all"
+              className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-xl bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm hover:bg-primary/10 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Следующий отзыв"
             >
               <ChevronRight className="w-5 h-5 text-primary" />

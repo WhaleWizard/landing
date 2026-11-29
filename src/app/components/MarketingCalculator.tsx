@@ -1087,7 +1087,7 @@ export default function MarketingCalculator({
             <h1 className="text-balance text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
               <AccentTitle prefix={pageCopy.titlePrefix} accent={pageCopy.titleAccent} />
             </h1>
-            <p className="mx-auto mt-3 max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
+            <p className="mx-auto mt-3 max-w-2xl text-pretty text-[13px] leading-relaxed text-muted-foreground sm:text-base">
               {typographText(pageCopy.lead)}
             </p>
           </header>

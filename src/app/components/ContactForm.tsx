@@ -501,7 +501,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
             <h2 ref={titleRef} style={managedTitleStyle(content.typography)} className={`max-w-[20ch] text-balance text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold leading-[1.12] ${managedTitleClasses(content.typography, 'contact')}`}>
               <AccentTitle prefix={content.titlePrefix} accent={content.titleAccent} />
             </h2>
-            <p style={managedBodyStyle(content.typography)} className={`max-w-[62ch] text-pretty text-base md:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(content.typography)}`}>
+            <p style={managedBodyStyle(content.typography)} className={`max-w-[62ch] text-pretty text-[12.5px] min-[390px]:text-[13px] sm:text-sm md:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(content.typography)}`}>
               {content.description}
             </p>
             <div className="space-y-4 pt-4">

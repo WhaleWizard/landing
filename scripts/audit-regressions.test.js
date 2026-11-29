@@ -558,7 +558,7 @@ test('FX-12: AccentTitle — цветная часть целиком в отд�
     const { renderToStaticMarkup } = requireReal('react-dom/server');
     const { createElement } = requireReal('react');
     const html = renderToStaticMarkup(createElement(accentTitleModule.default, { prefix: 'Реклама, аналитика и', accent: 'регулярная оптимизация' })).replace(/\u00A0/g, '_');
-    assert.match(html, /^<span data-ww-title-head="">Реклама, аналитика<\/span> <br class="ww-title-break" aria-hidden="true"\/><span class="ww-title-accent-group">и_<span class="[^"]+">регулярная оптимизация<\/span><\/span>$/);
+    assert.match(html, /^<span data-ww-title-head="">Реклама, аналитика и<\/span> <br class="ww-title-break" aria-hidden="true"\/><span class="ww-title-accent-group"><span class="[^"]+">регулярная оптимизация<\/span><\/span>$/);
     const simple = renderToStaticMarkup(createElement(accentTitleModule.default, { prefix: 'Что клиенты ценят', accent: 'в работе со мной' })).replace(/ /g, '_');
     assert.match(simple, /^<span data-ww-title-head="">Что клиенты ценят<\/span> <br class="ww-title-break" aria-hidden="true"\/><span class="ww-title-accent-group"><span class="[^"]+">в_работе со_мной<\/span><\/span>$/);
     const plain = renderToStaticMarkup(createElement(accentTitleModule.default, { prefix: 'Как это выглядит на реальных проектах' })).replace(/ /g, '_');

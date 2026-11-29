@@ -288,7 +288,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
             <h2 ref={titleRef} style={managedTitleStyle(sectionContent.typography)} className={`mx-auto max-w-4xl text-balance text-[clamp(1.75rem,7.5vw,2.35rem)] md:text-4xl lg:text-[44px] font-semibold md:font-bold leading-[1.12] tracking-[-0.018em] md:tracking-[-0.02em] mb-3 md:mb-4 ${managedTitleClasses(sectionContent.typography)}`}>
               <AccentTitle prefix={sectionContent.titlePrefix} accent={sectionContent.titleAccent} />
             </h2>
-            <p style={managedBodyStyle(sectionContent.typography)} className={`mx-auto max-w-3xl text-pretty text-sm md:text-base lg:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(sectionContent.typography)}`}>
+            <p style={managedBodyStyle(sectionContent.typography)} className={`mx-auto max-w-3xl text-pretty text-[12.5px] min-[390px]:text-[13px] md:text-base lg:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(sectionContent.typography)}`}>
               {sectionContent.description}
             </p>
           </m.div>
@@ -477,7 +477,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                 type="button"
                 onClick={prevSlide}
                 disabled={currentIndex === 0}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border border-primary/30 backdrop-blur-sm active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Предыдущая услуга"
               >
                 <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -488,7 +488,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
                 type="button"
                 onClick={nextSlide}
                 disabled={currentIndex === serviceCards.length - 1}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border border-primary/30 backdrop-blur-sm active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Следующая услуга"
               >
                 <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">

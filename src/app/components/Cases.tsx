@@ -246,7 +246,7 @@ function Cases({
           <h2 ref={titleRef} style={managedTitleStyle(sectionContent.typography)} className={`mx-auto max-w-4xl text-balance text-[clamp(1.75rem,7.5vw,2.35rem)] md:text-4xl lg:text-[44px] font-semibold md:font-bold leading-[1.12] tracking-[-0.018em] md:tracking-[-0.02em] mb-3 md:mb-4 ${managedTitleClasses(sectionContent.typography)}`}>
             <AccentTitle prefix={sectionContent.titlePrefix} accent={sectionContent.titleAccent} />
           </h2>
-          <p style={managedBodyStyle(sectionContent.typography)} className={`mx-auto max-w-3xl text-pretty text-sm md:text-base lg:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(sectionContent.typography)}`}>
+          <p style={managedBodyStyle(sectionContent.typography)} className={`mx-auto max-w-3xl text-pretty text-[12.5px] min-[390px]:text-[13px] md:text-base lg:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(sectionContent.typography)}`}>
             {sectionContent.description}
           </p>
           {sectionContent.sourceLinks?.length ? (
@@ -394,8 +394,8 @@ function Cases({
                       </div>
                     </div>
 
-                    <div className="p-[1.125rem] space-y-3.5">
-                      <h3 className="text-balance text-[1.18rem] font-semibold leading-[1.15]">{typographText(item.title)}</h3>
+                    <div className="p-4 sm:p-[1.125rem] space-y-3.5">
+                      <h3 className="text-balance text-[clamp(0.84rem,3.65vw,1.0625rem)] font-semibold leading-[1.2]">{typographText(item.title)}</h3>
                       <p className="text-pretty text-[13px] text-muted-foreground leading-6">{typographText(item.description)}</p>
                       {item.stats.length > 0 ? (
                         <div className="grid grid-cols-3 gap-1.5 min-[390px]:gap-2 pt-3 border-t border-border/50">
@@ -442,7 +442,7 @@ function Cases({
               type="button"
               onClick={prevSlide}
               disabled={currentIndex === 0}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border border-primary/30 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${staticMotion ? '' : 'active:scale-95 transition-transform'}`}
+              className={`appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${staticMotion ? '' : 'active:scale-95 transition-transform'}`}
               aria-label="Предыдущий кейс"
             >
               <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -453,7 +453,7 @@ function Cases({
               type="button"
               onClick={nextSlide}
               disabled={currentIndex === caseItems.length - 1}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border border-primary/30 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${staticMotion ? '' : 'active:scale-95 transition-transform'}`}
+              className={`appearance-none overflow-hidden isolate [transform:translateZ(0)] inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 border-0 ring-1 ring-inset ring-primary/35 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${staticMotion ? '' : 'active:scale-95 transition-transform'}`}
               aria-label="Следующий кейс"
             >
               <svg aria-hidden="true" className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">

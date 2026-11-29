@@ -841,10 +841,20 @@ function SectionSkeleton({ heights }: { heights: DeferredSectionHeights }) {
 
   return (
     <div
-      className="w-full min-h-[var(--deferred-height-mobile)] max-[359px]:min-h-[var(--deferred-height-mobile-narrow)] md:min-h-[var(--deferred-height-tablet)] lg:min-h-[var(--deferred-height-desktop)]"
+      className="w-full px-4 py-14 min-h-[var(--deferred-height-mobile)] max-[359px]:min-h-[var(--deferred-height-mobile-narrow)] md:min-h-[var(--deferred-height-tablet)] lg:min-h-[var(--deferred-height-desktop)]"
       style={style}
       aria-hidden="true"
-    />
+    >
+      <div className="mx-auto max-w-6xl space-y-6 opacity-45">
+        <div className="mx-auto h-7 w-40 rounded-full border border-primary/15 bg-card/30" />
+        <div className="mx-auto h-8 w-3/4 max-w-md rounded-xl bg-card/35" />
+        <div className="mx-auto grid max-w-5xl gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="h-44 rounded-2xl border border-primary/10 bg-card/25" />
+          <div className="hidden h-44 rounded-2xl border border-primary/10 bg-card/25 sm:block" />
+          <div className="hidden h-44 rounded-2xl border border-primary/10 bg-card/25 lg:block" />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -907,7 +917,7 @@ function DeferredSection({
       if (hashTargetsSection(anchorId)) mount();
     };
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const rootMargin = isMobile ? '450px 0px' : '800px 0px';
+    const rootMargin = isMobile ? '950px 0px' : '1100px 0px';
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;
@@ -1076,7 +1086,7 @@ function ContactSection({ service, contact, theme }: Pick<ServiceLandingPageProp
               <AccentTitle prefix={contact.titlePrefix} accent={contact.titleAccent} accentClassName={`bg-gradient-to-r ${theme.titleGradientClassName} bg-clip-text text-transparent`} />
             </h2>
 
-            <p style={managedBodyStyle(contact.typography)} className={`text-muted-foreground text-base md:text-lg mb-8 max-w-lg mx-auto lg:mx-0 text-pretty leading-relaxed ${managedBodyClasses(contact.typography)}`}>
+            <p style={managedBodyStyle(contact.typography)} className={`text-muted-foreground text-[12.5px] min-[390px]:text-[13px] sm:text-sm md:text-lg mb-8 max-w-lg mx-auto lg:mx-0 text-pretty leading-relaxed ${managedBodyClasses(contact.typography)}`}>
               {contact.description}
             </p>
 
@@ -1164,7 +1174,25 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
     <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-clip" style={cssVars}>
       <SEO {...config.seo} />
       <Navbar variant="service" />
-      <Suspense fallback={<div className="min-h-screen bg-background" aria-hidden="true" />}>
+      <Suspense fallback={
+        <div className="min-h-screen bg-background px-4 pt-28 pb-16" aria-hidden="true">
+          <div className="mx-auto max-w-6xl space-y-6 opacity-50">
+            <div className="h-8 w-52 rounded-full border border-primary/20 bg-card/40" />
+            <div className="space-y-3">
+              <div className="h-10 w-5/6 max-w-lg rounded-xl bg-card/45" />
+              <div className="h-10 w-2/3 max-w-md rounded-xl bg-card/35" />
+            </div>
+            <div className="space-y-2 pt-2">
+              <div className="h-4 w-full max-w-md rounded bg-card/30" />
+              <div className="h-4 w-5/6 max-w-sm rounded bg-card/30" />
+            </div>
+            <div className="flex flex-col gap-3 pt-4 sm:flex-row">
+              <div className="h-12 w-full rounded-xl bg-primary/25 sm:w-52" />
+              <div className="h-12 w-full rounded-xl border border-primary/20 bg-card/30 sm:w-44" />
+            </div>
+          </div>
+        </div>
+      }>
         {service === 'meta-ads' ? (
           <MetaAdsEditorialHero content={config.hero} settledEntrance={settledEntrance} />
         ) : service === 'consult' ? (

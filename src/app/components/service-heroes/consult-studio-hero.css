@@ -1,75 +1,3 @@
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-cyrillic.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  unicode-range: U+0041-005A, U+0061-007A;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-cyrillic.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  unicode-range: U+0041-005A, U+0061-007A;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-cyrillic.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  unicode-range: U+0041-005A, U+0061-007A;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-cyrillic.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
-@font-face {
-  font-family: 'WW Commissioner';
-  src: url('/fonts/hero/commissioner-400-normal-latin.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  unicode-range: U+0041-005A, U+0061-007A;
-}
-
 /* Оболочка блока уведена из холодного графита в тёплый: на фото дерево,
    бумага и свет лампы, и синеватый фон рядом с ними выглядел чужим.
    Тон подобран так, чтобы страница не выпадала из тёмного сайта. */
@@ -256,12 +184,11 @@
 .marketing-typography .consult-studio-hero__title {
   max-width: 610px;
   margin: 0;
-  font-family: 'WW Commissioner', var(--ww-font-display);
-  font-size: clamp(2.55rem, 3.15vw, 2.85rem);
-  font-weight: 300;
-  font-variation-settings: 'FLAR' 26, 'VOLM' 0;
-  line-height: 1.06;
-  letter-spacing: -0.044em;
+  font-family: var(--ww-font-display);
+  font-size: clamp(2.25rem, 2.95vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
@@ -276,7 +203,7 @@
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  font-weight: 600;
+  font-weight: 700;
   -webkit-text-fill-color: transparent;
 }
 
@@ -384,9 +311,11 @@
 .consult-studio-hero__proof strong {
   display: block;
   color: #c4b7ff;
+  font-family: var(--ww-font-display);
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .consult-studio-hero__proof span {
@@ -417,7 +346,7 @@
   }
 
   .marketing-typography .consult-studio-hero__title {
-    font-size: clamp(2.25rem, 3.25vw, 2.55rem);
+    font-size: clamp(2.05rem, 3vw, 2.45rem);
   }
 
   .consult-studio-hero__supporting {
@@ -526,9 +455,9 @@
   }
 
   .marketing-typography .consult-studio-hero__title {
-    font-size: clamp(1.43rem, 7vw, 1.86rem);
-    line-height: 1.04;
-    letter-spacing: -0.052em;
+    font-size: clamp(1.38rem, 6.5vw, 1.82rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
   }
 
   .consult-studio-hero__paragraphs {
@@ -590,7 +519,7 @@
   }
 
   .marketing-typography .consult-studio-hero__title {
-    font-size: 1.42rem;
+    font-size: 1.32rem;
   }
 
   .consult-studio-hero__proof span {

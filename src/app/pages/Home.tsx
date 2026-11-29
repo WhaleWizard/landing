@@ -85,11 +85,21 @@ function SectionSkeleton({ heights }: { heights: DeferredSectionHeights }) {
 
   return (
     <div
-      className="min-h-[var(--home-deferred-mobile)] w-full md:min-h-[var(--home-deferred-tablet)] lg:min-h-[var(--home-deferred-desktop)]"
+      className="min-h-[var(--home-deferred-mobile)] w-full px-4 py-14 md:min-h-[var(--home-deferred-tablet)] lg:min-h-[var(--home-deferred-desktop)]"
       style={style}
       data-home-placeholder=""
       aria-hidden="true"
-    />
+    >
+      <div className="mx-auto max-w-6xl space-y-6 opacity-45">
+        <div className="mx-auto h-7 w-40 rounded-full border border-primary/15 bg-card/30" />
+        <div className="mx-auto h-8 w-3/4 max-w-md rounded-xl bg-card/35" />
+        <div className="mx-auto grid max-w-5xl gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="h-44 rounded-2xl border border-primary/10 bg-card/25" />
+          <div className="hidden h-44 rounded-2xl border border-primary/10 bg-card/25 sm:block" />
+          <div className="hidden h-44 rounded-2xl border border-primary/10 bg-card/25 lg:block" />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -147,7 +157,7 @@ function DeferredSection({
       if (precedesDeferredHashTarget(section)) mount();
     };
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const rootMargin = isMobile ? '450px 0px' : '800px 0px';
+    const rootMargin = isMobile ? '950px 0px' : '1100px 0px';
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;

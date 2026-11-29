@@ -276,6 +276,41 @@ html[data-ww-prehydrate] :is(.ww-ambient-motion, .cosmic-stage *:not(.cosmic-sky
   animation-play-state: paused;
 }
 
+html[data-ww-prehydrate][data-ww-scrolled="1"] .ww-public-navbar {
+  border-bottom: 1px solid var(--border);
+  background-color: rgba(10, 10, 15, 0.95);
+}
+
+html[data-ww-prehydrate][data-ww-scrolled="1"] .ww-public-navbar .ww-nav-brand-halo {
+  opacity: 0;
+}
+
+.ww-nav-brand-halo {
+  position: absolute;
+  inset: -14px -28px -14px -22px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at 44% 50%,
+    rgba(7, 7, 13, 0.92) 0%,
+    rgba(7, 7, 13, 0.68) 46%,
+    rgba(7, 7, 13, 0) 76%
+  );
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.ww-public-navbar[data-brand-halo="true"][data-glass="false"] .ww-nav-brand-halo {
+  opacity: 1;
+}
+
+.ww-public-navbar[data-brand-halo="true"][data-glass="false"] .ww-nav-brand-wrap {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.98)) drop-shadow(0 0 14px rgba(5, 5, 10, 0.95));
+}
+
+.ww-public-navbar[data-glass="false"] .ww-nav-desktop-link {
+  text-shadow: 0 1px 10px rgba(5, 5, 10, 0.95);
+}
+
 /*
  * Кольцо в углу карточки услуги. Прежде тем же кадром управлял motion, а
  * значения ниже повторяют его: подъём на 10 px, прозрачность 0.3 → 0.6 → 0.3,

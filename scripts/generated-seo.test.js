@@ -481,8 +481,8 @@ test('consultation image preloads match the responsive desk actually rendered by
   const fontPreloads = links(head, 'preload').filter((tag) => attribute(tag, 'as') === 'font').map((tag) => attribute(tag, 'href'));
   assert.deepEqual(
     fontPreloads.filter((href) => href.includes('/commissioner-')),
-    ['/fonts/hero/commissioner-400-normal-cyrillic.woff2'],
-    'consult must preload identical Commissioner weight files once',
+    [],
+    'consult uses unified site typography without separate Commissioner font preload',
   );
   assert.ok(
     images.every((tag) => !attribute(tag, 'href')?.includes('/workspace-')),

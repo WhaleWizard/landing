@@ -47,13 +47,13 @@ function CallToAction({ content: contentProp = defaultCallToActionContent, conte
       
       {/* Ширина — как у основной сетки страницы: в 896 px заголовок вставал в две
           строки, а кнопка выглядела мелкой при пустых полях по бокам. */}
-      <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="relative max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
         <m.div
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
-          className="relative p-6 md:px-10 md:py-9 lg:px-12 rounded-2xl md:rounded-3xl bg-gradient-to-br from-card/80 via-card/60 to-card/80 backdrop-blur-xl border border-primary/30 shadow-2xl shadow-primary/10"
+          className="relative px-4 py-6 sm:p-6 md:px-10 md:py-9 lg:px-12 rounded-2xl md:rounded-3xl bg-gradient-to-br from-card/80 via-card/60 to-card/80 backdrop-blur-xl border border-primary/30 shadow-2xl shadow-primary/10"
         >
           {/* Animated Border Glow */}
           {/* Пульсация — на обёртке, размытие — на неподвижном пятне внутри: размытие рисуется один раз, а не на каждом кадре прокрутки (рывки на iPhone). Вид тот же. */}
@@ -71,7 +71,7 @@ function CallToAction({ content: contentProp = defaultCallToActionContent, conte
               <h3 ref={titleRef} style={managedTitleStyle(content.typography)} className={`text-balance text-xl md:text-2xl lg:text-[1.75rem] font-bold leading-tight tracking-[-0.01em] ${managedTitleClasses(content.typography, 'cta')}`}>
                 {content.title}
               </h3>
-              <p style={managedBodyStyle(content.typography)} className={`mx-auto md:mx-0 max-w-[60ch] text-pretty text-sm md:text-base text-muted-foreground leading-relaxed ${managedBodyClasses(content.typography)}`}>
+              <p style={managedBodyStyle(content.typography)} className={`mx-auto md:mx-0 max-w-none md:max-w-[60ch] text-pretty text-[12.5px] min-[390px]:text-[13px] sm:text-sm md:text-base text-muted-foreground leading-relaxed ${managedBodyClasses(content.typography)}`}>
                 {content.description}
               </p>
             </div>

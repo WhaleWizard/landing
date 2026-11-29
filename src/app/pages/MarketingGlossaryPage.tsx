@@ -327,7 +327,7 @@ export default function MarketingGlossaryPage() {
             >
               Словарь маркетинга <span className="text-primary inline-block">без лишнего жаргона</span>
             </h1>
-            <p className="max-w-3xl text-pretty text-base text-muted-foreground md:text-lg">
+            <p className="max-w-3xl text-pretty text-[13px] sm:text-sm md:text-lg text-muted-foreground">
               {typographText(MARKETING_GLOSSARY_SEO.lead)}
             </p>
 
@@ -624,7 +624,7 @@ export default function MarketingGlossaryPage() {
               >
                 Неясно, какие показатели смотреть?
               </h2>
-              <p className="mt-2 max-w-2xl text-pretty text-muted-foreground">
+              <p className="mt-2 max-w-2xl text-pretty text-[13px] sm:text-sm md:text-base text-muted-foreground">
                 Разберём путь от рекламного расхода до продажи или события приложения и выберем метрики, по которым можно принимать решения.
               </p>
             </div>

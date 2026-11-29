@@ -1,9 +1,22 @@
 import ClientOnly from './ClientOnly';
-import { useState, useEffect, useCallback, useRef, memo } from 'react';
-import { Menu, X, Briefcase, Trophy, Newspaper, Star, HelpCircle, Phone, Calculator, ChevronRight } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef, memo, type ComponentType } from 'react';
+import {
+  Menu,
+  X,
+  Layers,
+  ChartSpline,
+  BookOpenText,
+  MessageSquareQuote,
+  CircleHelp,
+  SlidersHorizontal,
+  ArrowUpRight,
+  ArrowRight,
+  ChevronRight,
+} from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from './ui/button';
 import BrandLogo from './brand/BrandLogo';
+import { TelegramPlaneIcon } from './brand/PlatformMark';
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { withReturnTo } from '../utils/siteNavigation';
 import { preferredScrollBehavior } from '../utils/motionPreference';
@@ -12,17 +25,50 @@ import { useLandingVisibility } from '../hooks/useLandingVisibility';
 
 type NavbarVariant = 'home' | 'service' | 'content';
 
-const NAV_ICONS: Record<string, typeof Briefcase> = {
-  'Услуги': Briefcase,
-  'Кейсы': Trophy,
-  'Все кейсы': Trophy,
-  'Блог': Newspaper,
-  'Отзывы': Star,
-  'О нас': Star,
-  'FAQ': HelpCircle,
-  'Контакты': Phone,
-  'Калькулятор': Calculator,
+type NavIconComponent = ComponentType<{ className?: string; strokeWidth?: number | string }>;
+
+const TelegramMenuIcon: NavIconComponent = ({ className }) => (
+  <TelegramPlaneIcon size={19} className={className} />
+);
+
+const NAV_ICONS: Record<string, NavIconComponent> = {
+  'Услуги': Layers,
+  'Кейсы': ChartSpline,
+  'Все кейсы': ChartSpline,
+  'Блог': BookOpenText,
+  'Отзывы': MessageSquareQuote,
+  'О нас': MessageSquareQuote,
+  'FAQ': CircleHelp,
+  'Контакты': TelegramMenuIcon,
+  'Калькулятор': SlidersHorizontal,
 };
+
+function getNavItemSubtitle(label: string, variant: NavbarVariant): string {
+  switch (label) {
+    case 'Услуги':
+      if (variant === 'service') return 'Что входит в работу';
+      if (variant === 'content') return 'На главную';
+      return 'Meta · Google · Apps';
+    case 'Кейсы':
+      return 'Бюджет, CPL, ROMI';
+    case 'Все кейсы':
+      return 'Полные разборы';
+    case 'Блог':
+      return 'Разборы механик';
+    case 'Отзывы':
+      return 'Оценка клиентов';
+    case 'О нас':
+      return 'О специалисте';
+    case 'FAQ':
+      return 'Частые вопросы';
+    case 'Контакты':
+      return 'Telegram и почта';
+    case 'Калькулятор':
+      return 'Расчёт бюджета и прогноза';
+    default:
+      return '';
+  }
+}
 
 interface NavbarProps {
   variant?: NavbarVariant;
@@ -233,10 +279,13 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
     (!item.anchor || visible[item.anchor]) && (!item.routePath || !isHiddenInNav(item.routePath)),
   );
 
+  const showBrandHalo = variant !== 'content' && (location.pathname === '/' || location.pathname.startsWith('/consult'));
+
   return (
     <>
       <nav
         data-glass={isScrolled || variant === 'content' ? 'true' : 'false'}
+        data-brand-halo={showBrandHalo ? 'true' : 'false'}
         className={`ww-public-navbar fixed top-0 left-0 right-0 z-50 transition-[background-color,border-color,box-shadow] duration-300 ${
           isScrolled || variant === 'content'
             ? 'border-b border-border bg-background/95 lg:bg-background/80 lg:backdrop-blur-xl lg:shadow-lg lg:shadow-primary/5'
@@ -246,14 +295,17 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Логотип */}
-            <div className="flex-shrink-0" data-route-preload={variant === 'content' ? sectionsPath : undefined}>
-              <BrandLogo
-                onClick={() => variant === 'content'
-                  ? navigate(sectionsPath, { state: withReturnTo(location) })
-                  : scrollToSection('hero')}
-                priority
-                ariaLabel={variant === 'content' ? homeLabel : 'Whale Wizard — к началу страницы'}
-              />
+            <div className="relative flex-shrink-0" data-route-preload={variant === 'content' ? sectionsPath : undefined}>
+              <span aria-hidden="true" className="ww-nav-brand-halo pointer-events-none" />
+              <div className="ww-nav-brand-wrap relative">
+                <BrandLogo
+                  onClick={() => variant === 'content'
+                    ? navigate(sectionsPath, { state: withReturnTo(location) })
+                    : scrollToSection('hero')}
+                  priority
+                  ariaLabel={variant === 'content' ? homeLabel : 'Whale Wizard — к началу страницы'}
+                />
+              </div>
             </div>
 
             {/* Десктопное меню */}
@@ -261,7 +313,7 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
               const desktopMenu = (
                 <div className="hidden lg:flex items-center space-x-6 xl:space-x-8">
                   {navItems.map((item) => {
-                    const className = `relative transition-[color,transform] duration-200 hover:-translate-y-0.5 group ${
+                    const className = `ww-nav-desktop-link relative transition-[color,transform] duration-200 hover:-translate-y-0.5 group ${
                       isContentItemActive(item.label)
                         ? 'text-primary'
                         : 'text-foreground/80 hover:text-primary'
@@ -321,7 +373,11 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
             <button
               type="button"
               data-ww-early-menu=""
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg bg-card/50 backdrop-blur-sm border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className={`lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-[11px] backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isScrolled || variant === 'content'
+                  ? 'bg-card/50 border border-border'
+                  : 'bg-[#0a0a10]/60 border border-white/15 shadow-[0_6px_18px_rgba(0,0,0,0.65)]'
+              }`}
               onClick={() => setIsMobileMenuOpen((open) => !open)}
               aria-label={isMobileMenuOpen ? 'Закрыть меню' : 'Открыть меню'}
               aria-expanded={isMobileMenuOpen}
@@ -333,13 +389,56 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
         </div>
       </nav>
 
-      {/* Мобильное меню — выезжающая панель */}
-      {isMobileMenuOpen && (
+      {/* Мобильное меню — полноэкранная панель (Вариант 1 · В2) */}
+      {isMobileMenuOpen && (() => {
+        const primarySet = new Set(['Услуги', 'Кейсы']);
+        const bentoItems = navItems.filter((item) => primarySet.has(item.label));
+        const calculatorItem = navItems.find((item) => item.label === 'Калькулятор');
+        const listItems = navItems.filter(
+          (item) => !primarySet.has(item.label) && item.label !== 'Калькулятор',
+        );
+
+        const renderMenuAction = (
+          item: NavItem,
+          className: string,
+          content: React.ReactNode,
+        ) => {
+          const active = isContentItemActive(item.label);
+          if (item.href) {
+            return (
+              <Link
+                key={item.label}
+                to={item.href}
+                state={withReturnTo(location)}
+                onClick={() => setIsMobileMenuOpen(false)}
+                data-route-preload={item.preloadRoute}
+                aria-current={active ? 'page' : undefined}
+                className={className}
+              >
+                {content}
+              </Link>
+            );
+          }
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.action}
+              data-route-preload={item.preloadRoute}
+              aria-current={active ? 'page' : undefined}
+              className={className}
+            >
+              {content}
+            </button>
+          );
+        };
+
+        return (
           <div
             className="fixed inset-0 z-[60] lg:hidden"
             onClick={() => setIsMobileMenuOpen(false)}
           >
-            <div className="absolute inset-0 bg-background/70 backdrop-blur-sm" />
+            <div className="absolute inset-0 bg-[#050509]/80 backdrop-blur-sm" />
             <div
               id="mobile-navigation"
               ref={mobileMenuRef}
@@ -347,101 +446,176 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
               aria-modal="true"
               aria-label="Основная навигация"
               tabIndex={-1}
-              className="absolute right-0 top-0 flex h-full w-[85%] max-w-sm flex-col border-l border-border bg-card/95 shadow-2xl backdrop-blur-2xl"
+              className="relative mx-auto flex h-full w-full max-w-md flex-col bg-[#09090e]/[0.985] shadow-2xl"
+              style={{
+                backgroundImage: 'radial-gradient(circle at 86% 6%, rgba(139, 92, 246, 0.16), transparent 42%)',
+              }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-
-              <div
-                className="flex items-center justify-between px-5 py-5 border-b border-border/60"
-                data-route-preload={variant === 'content' ? sectionsPath : undefined}
-              >
+              <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2.5 min-[380px]:px-4.5 min-[380px]:pt-5 min-[380px]:pb-4" data-route-preload={variant === 'content' ? sectionsPath : undefined}>
                 <BrandLogo
                   onClick={() => {
                     setIsMobileMenuOpen(false);
                     if (variant === 'content') navigate(sectionsPath, { state: withReturnTo(location) });
                     else scrollToSection('hero');
                   }}
-                  markSize={40}
+                  markSize={36}
                   anchor={false}
                   ariaLabel={variant === 'content' ? homeLabel : 'Whale Wizard — к началу страницы'}
                 />
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-background/60 border border-border hover:border-primary/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] text-slate-300 transition-colors hover:border-primary/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   aria-label="Закрыть меню"
                 >
-                  <X aria-hidden="true" className="w-5 h-5 text-foreground" />
+                  <X aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 </button>
               </div>
 
-              <nav aria-label="Мобильная навигация" className="flex-1 overflow-y-auto px-3 py-3">
-                {navItems.map((item) => {
-                  const Icon = NAV_ICONS[item.label] ?? Briefcase;
-                  const className = `group flex w-full items-center gap-3 rounded-xl px-3 py-3.5 text-left transition-[background-color,transform] hover:bg-primary/10 active:scale-[0.98] active:bg-primary/15 ${isContentItemActive(item.label) ? 'bg-primary/10' : ''}`;
-                  const inner = (
-                    <>
-                      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10 text-primary transition-colors group-hover:bg-primary/20">
-                        <Icon className="h-[18px] w-[18px]" />
-                      </span>
-                      <span className="flex-1 text-[15px] font-medium text-foreground/90 transition-colors group-hover:text-foreground">
-                        {item.label}
-                      </span>
-                      <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground/50 transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
-                    </>
-                  );
-                  if (item.href) {
-                    return (
-                      <Link
-                        key={item.label}
-                        to={item.href}
-                        state={withReturnTo(location)}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        data-route-preload={item.preloadRoute}
-                        aria-current={isContentItemActive(item.label) ? 'page' : undefined}
-                        className={className}
-                      >
-                        {inner}
-                      </Link>
-                    );
-                  }
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={item.action}
-                      data-route-preload={item.preloadRoute}
-                      aria-current={isContentItemActive(item.label) ? 'page' : undefined}
-                      className={className}
-                    >
-                      {inner}
-                    </button>
-                  );
-                })}
+              <nav aria-label="Мобильная навигация" className="flex-1 overflow-y-auto overscroll-contain px-3.5 pb-3 pt-0.5 min-[380px]:px-4.5 min-[380px]:pb-4 min-[380px]:pt-1">
+                {bentoItems.length > 0 && (
+                  <>
+                    <div className="mb-2 pl-0.5 text-[10.5px] min-[380px]:mb-2.5 min-[380px]:text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Основные разделы
+                    </div>
+                    <div className={`grid gap-2 min-[380px]:gap-2.5 ${bentoItems.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {bentoItems.map((item, idx) => {
+                        const Icon = NAV_ICONS[item.label] ?? Layers;
+                        const active = isContentItemActive(item.label);
+                        const isFeatured = idx === 0;
+                        const subtitle = getNavItemSubtitle(item.label, variant);
+                        return renderMenuAction(
+                          item,
+                          `group flex min-h-[82px] min-[380px]:min-h-[104px] flex-col justify-between rounded-[16px] min-[380px]:rounded-[18px] p-3 min-[380px]:p-4 text-left transition-[transform,border-color,background-color] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                            active || isFeatured
+                              ? 'border border-primary/30 bg-[radial-gradient(circle_at_18%_18%,rgba(139,92,246,0.22),rgba(99,102,241,0.05)_68%)] hover:border-primary/50'
+                              : 'border border-white/[0.09] bg-[radial-gradient(circle_at_18%_18%,rgba(99,102,241,0.16),rgba(255,255,255,0.025)_68%)] hover:border-primary/35'
+                          }`,
+                          <>
+                            <div className="flex w-full items-center justify-between">
+                              <span className="inline-flex h-6 w-6 items-center justify-center text-[#c4b5fd] [filter:drop-shadow(0_0_8px_rgba(139,92,246,0.65))]">
+                                <Icon className="h-[22px] w-[22px]" strokeWidth={1.65} />
+                              </span>
+                              <ArrowUpRight
+                                aria-hidden="true"
+                                className="h-[15px] w-[15px] text-slate-400/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#c4b5fd]"
+                                strokeWidth={1.75}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[15px] min-[380px]:text-[15.5px] font-semibold leading-snug text-slate-50">
+                                {item.label}
+                              </div>
+                              {subtitle && (
+                                <div className={`mt-0.5 whitespace-nowrap text-[10.5px] min-[380px]:text-[11.5px] leading-tight ${isFeatured ? 'text-indigo-200/85' : 'text-slate-400'}`}>
+                                  {subtitle}
+                                </div>
+                              )}
+                            </div>
+                          </>,
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {listItems.length > 0 && (
+                  <div className={bentoItems.length > 0 ? 'mt-3 min-[380px]:mt-5' : ''}>
+                    <div className="mb-1.5 min-[380px]:mb-2 pl-0.5 text-[10.5px] min-[380px]:text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Материалы и связь
+                    </div>
+                    <div className="overflow-hidden rounded-[16px] min-[380px]:rounded-[18px] border border-white/[0.07] bg-white/[0.025] divide-y divide-white/[0.06]">
+                      {listItems.map((item) => {
+                        const Icon = NAV_ICONS[item.label] ?? BookOpenText;
+                        const active = isContentItemActive(item.label);
+                        const subtitle = getNavItemSubtitle(item.label, variant);
+                        return renderMenuAction(
+                          item,
+                          `group flex min-h-[44px] min-[380px]:min-h-[52px] w-full items-center gap-3 min-[380px]:gap-3.5 px-3.5 py-2.5 min-[380px]:px-4 min-[380px]:py-3.5 text-left transition-[background-color,transform] hover:bg-primary/[0.08] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                            active ? 'bg-primary/[0.12]' : ''
+                          }`,
+                          <>
+                            <span className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center text-[#c4b5fd] [filter:drop-shadow(0_0_8px_rgba(139,92,246,0.55))]">
+                              <Icon className="h-5 w-5" strokeWidth={1.6} />
+                            </span>
+                            <span className="min-w-0 flex-1 text-[15px] font-medium text-slate-100">
+                              {item.label}
+                            </span>
+                            {subtitle && (
+                              <span className="hidden min-[350px]:inline text-xs text-slate-500 transition-colors group-hover:text-slate-400">
+                                {subtitle}
+                              </span>
+                            )}
+                            <ChevronRight
+                              aria-hidden="true"
+                              className="h-[15px] w-[15px] flex-shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:text-[#c4b5fd]"
+                              strokeWidth={1.75}
+                            />
+                          </>,
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {calculatorItem && (
+                  <div className="mt-2.5 min-[380px]:mt-3.5">
+                    {renderMenuAction(
+                      calculatorItem,
+                      `group flex min-h-[48px] min-[380px]:min-h-[58px] w-full items-center gap-3 min-[380px]:gap-3.5 rounded-[16px] min-[380px]:rounded-[18px] border border-accent/25 bg-accent/[0.1] px-3.5 py-2.5 min-[380px]:px-4 min-[380px]:py-3.5 text-left transition-[background-color,border-color,transform] hover:border-accent/45 hover:bg-accent/[0.15] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        isContentItemActive(calculatorItem.label) ? 'border-accent/50 bg-accent/[0.16]' : ''
+                      }`,
+                      <>
+                        <span className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center text-[#c4b5fd] [filter:drop-shadow(0_0_8px_rgba(139,92,246,0.65))]">
+                          <SlidersHorizontal className="h-5 w-5" strokeWidth={1.6} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15px] font-semibold text-slate-50">
+                            {calculatorItem.label}
+                          </span>
+                          <span className="mt-0.5 block text-[11.5px] text-slate-400">
+                            {getNavItemSubtitle(calculatorItem.label, variant)}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="h-[15px] w-[15px] flex-shrink-0 text-indigo-400/80 transition-transform group-hover:translate-x-0.5 group-hover:text-[#c4b5fd]"
+                          strokeWidth={1.75}
+                        />
+                      </>,
+                    )}
+                  </div>
+                )}
               </nav>
 
-              {visible.contact && <div className="border-t border-border/60 p-4">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    // scrollToSection сам сначала отпускает mobile-lock и
-                    // только следующим тактом ищет секцию. Прокрутка прямо из
-                    // зафиксированного меню терялась на iOS и возвращалась к
-                    // старой позиции после закрытия панели.
-                    scrollToSection('contact');
-                  }}
-                  data-route-preload={variant === 'content' ? sectionsPath : undefined}
-                  size="lg"
-                  className="w-full bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
-                >
-                  <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
-                  <span className="relative">Обсудить проект</span>
-                </Button>
-              </div>}
+              {visible.contact && (
+                <div className="px-3.5 pt-1.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] min-[380px]:px-4.5 min-[380px]:pt-2 min-[380px]:pb-[max(1.75rem,env(safe-area-inset-bottom))]">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      // scrollToSection сам сначала отпускает mobile-lock и
+                      // только следующим тактом ищет секцию. Прокрутка прямо из
+                      // зафиксированного меню терялась на iOS и возвращалась к
+                      // старой позиции после закрытия панели.
+                      scrollToSection('contact');
+                    }}
+                    data-route-preload={variant === 'content' ? sectionsPath : undefined}
+                    size="lg"
+                    className="group relative h-[46px] min-[380px]:h-[52px] w-full overflow-hidden rounded-[14px] min-[380px]:rounded-[15px] bg-gradient-to-r from-primary to-accent text-[15px] min-[380px]:text-[15.5px] font-semibold text-white shadow-[0_14px_30px_-6px_rgba(139,92,246,0.48),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all hover:opacity-95"
+                  >
+                    <span aria-hidden="true" className="pointer-events-none block absolute inset-0 translate-x-[-100%] bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-1000 group-hover:translate-x-[100%]" />
+                    <span className="relative inline-flex items-center gap-2">
+                      Обсудить проект
+                      <ArrowRight aria-hidden="true" className="h-[17px] w-[17px]" strokeWidth={1.85} />
+                    </span>
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
-      )}
+        );
+      })()}
     </>
   );
 }

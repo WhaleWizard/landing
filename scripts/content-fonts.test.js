@@ -111,12 +111,18 @@ test('общие URL начертаний разрешены только для
       }
     }
   }
-  const heroCss = readFileSync(join(ROOT, 'src/app/components/service-heroes/consult-studio-hero.css'), 'utf8');
-  const heroUrls = [...heroCss.matchAll(/url\('([^']+\.woff2)'\)/g)].map((match) => match[1]);
-  assert.deepEqual([...new Set(heroUrls)].sort(), [
-    '/fonts/hero/commissioner-400-normal-cyrillic.woff2',
-    '/fonts/hero/commissioner-400-normal-latin.woff2',
-  ], 'хиро и динамический каталог должны обращаться к одинаковым файлам Commissioner');
+  for (const heroRel of [
+    'src/app/components/service-heroes/consult-studio-hero.css',
+    'src/app/components/service-heroes/meta-ads-editorial-hero.css',
+  ]) {
+    const heroCss = readFileSync(join(ROOT, heroRel), 'utf8');
+    const heroUrls = [...heroCss.matchAll(/url\('([^']+\.woff2)'\)/g)].map((match) => match[1]);
+    assert.deepEqual(
+      heroUrls,
+      [],
+      `${heroRel} не должен подключать отдельный заголовочный шрифт вне единой системы сайта`,
+    );
+  }
 });
 
 test('серверный белый список совпадает с каталогом', () => {

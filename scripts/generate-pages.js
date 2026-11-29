@@ -1100,19 +1100,8 @@ const HERO_PRELOADS = {
 };
 
 // Шрифты, которые страница показывает на первом экране из собственного CSS,
-// а не из настроек типографики в CMS. Без preload браузер запрашивает их
-// только после загрузки чанка хиро, и текст на 4–6-й секунде холодной
-// загрузки переключается с системного шрифта на авторский.
-const ROUTE_FONT_PRELOADS = {
-  '/consult': [
-    // All Commissioner weights use the same variable font bytes.
-    '/fonts/hero/commissioner-400-normal-cyrillic.woff2',
-  ],
-  '/meta-ads': [
-    '/fonts/hero/prata-400-normal-cyrillic.woff2',
-    '/fonts/hero/prata-400-normal-latin.woff2',
-  ],
-};
+// а не из настроек типографики в CMS (пусто: все страницы используют единую систему).
+const ROUTE_FONT_PRELOADS = {};
 
 const FONT_LIBRARY_BY_ID = new Map(FONT_LIBRARY.map((font) => [font.id, font]));
 const CONTENT_FONT_LIBRARY_CSS_PATH = join(SCRIPTS_DIR, '..', 'src', 'styles', 'content-font-library.css');
@@ -1268,7 +1257,7 @@ function resolveHeroFontFaceCss(hero = {}, fontPreloads = []) {
         const urlMatch = block.match(/url\(["']?([^"')]+)["']?\)/);
         const fontUrl = urlMatch ? urlMatch[1] : null;
         if (fontUrl && preloadSet.has(fontUrl)) {
-          let adjusted = block.replace(/font-display:\s*swap;/g, 'font-display: block;');
+          let adjusted = block.replace(/font-display:\s*swap;/g, 'font-display: swap;');
           if (fontUrl.includes('-cyrillic.woff2') && !Array.from(preloadSet).some((p) => p.includes('-latin.woff2'))) {
             adjusted = adjusted.replace(/(unicode-range:\s*)/, '$1U+0020, ');
           }
@@ -1276,7 +1265,7 @@ function resolveHeroFontFaceCss(hero = {}, fontPreloads = []) {
         }
       }
     } else {
-      const adjusted = rules.replace(/font-display:\s*swap;/g, 'font-display: block;');
+      const adjusted = rules;
       cssBlocks.push(adjusted);
     }
   }
@@ -1402,7 +1391,7 @@ function htmlTemplate({
   }
 
   const isDeferred = DEFERRED_BOOTSTRAP_ROUTES.has(assetRoute) || /^\/(?:blog|cases)\/[^/]+$/.test(assetRoute);
-  const deferDelay = 800;
+  const deferDelay = 350;
   const headScripts = isDeferred
     ? [
         mainScriptMatch ? `<link rel="modulepreload" href="${mainScriptMatch[1]}" fetchpriority="low" />` : '',
@@ -1437,7 +1426,11 @@ function htmlTemplate({
   // вкладке и во встроенном браузере приложения requestIdleCallback без
   // ограничения не наступает, и страница оставалась без приложения и без
   // счётчиков, пока её не откроют.
-  const bootstrapScript = isDeferred && mainScriptMatch ? `\n  <script type="module">(function(){var u='${mainScriptMatch[1]}',s=false;function l(n){import(n?u+'?ww-retry='+n:u).catch(function(){if(n<2){setTimeout(function(){l(n+1);},n?4000:1500);return;}try{if(!sessionStorage.getItem('ww-boot-reload')){sessionStorage.setItem('ww-boot-reload','1');location.reload();}}catch(e){}});}function go(){if(s)return;s=true;l(0);}document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('[data-ww-early-menu]');if(t&&!window.__wwMenuReady){window.__wwEarlyMenu=true;go();}},true);setTimeout(function(){window.requestIdleCallback?requestIdleCallback(go,{timeout:1500}):setTimeout(go,1);},${deferDelay});})();</script>` : '';
+  // Пока main.js подгружается в фоне, пользователь может свайпнуть страницу или
+  // потянуться к меню: сразу поднимаем тёмную подложку навбара (через атрибут
+  // на <html>, не трогая разметку внутри #root) и будим загрузку скрипта.
+  const prehydrateScrollScript = hydratable ? `\n  <script>(function(){var d=document.documentElement;function u(){if(!d.hasAttribute('data-ww-prehydrate')){window.removeEventListener('scroll',u);return;}d.setAttribute('data-ww-scrolled',window.scrollY>12?'1':'0');}u();window.addEventListener('scroll',u,{passive:true});})();</script>` : '';
+  const bootstrapScript = isDeferred && mainScriptMatch ? `${prehydrateScrollScript}\n  <script type="module">(function(){var u='${mainScriptMatch[1]}',s=false;function l(n){import(n?u+'?ww-retry='+n:u).catch(function(){if(n<2){setTimeout(function(){l(n+1);},n?4000:1500);return;}try{if(!sessionStorage.getItem('ww-boot-reload')){sessionStorage.setItem('ww-boot-reload','1');location.reload();}}catch(e){}});}function go(){if(s)return;s=true;l(0);}document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('[data-ww-early-menu]');if(t&&!window.__wwMenuReady){window.__wwEarlyMenu=true;go();}},true);window.addEventListener('scroll',go,{once:true,passive:true});window.addEventListener('touchstart',go,{once:true,passive:true});window.addEventListener('pointerdown',go,{once:true,passive:true});setTimeout(function(){window.requestIdleCallback?requestIdleCallback(go,{timeout:1500}):setTimeout(go,1);},${deferDelay});})();</script>` : prehydrateScrollScript;
   const prefitRunScript = titleScriptHtml ? '\n  <script>window.__wwPrefit&&window.__wwPrefit(true);</script>' : '';
   const rootHtml = hydratable
     ? `<div id="root">${bodyHtml}</div>${prefitRunScript}${afterRootHtml ? `\n${afterRootHtml}` : ''}${bootstrapScript}`
