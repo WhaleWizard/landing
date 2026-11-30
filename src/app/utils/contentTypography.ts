@@ -1008,3 +1008,97 @@ export function useManagedTitleFit<T extends HTMLElement = HTMLHeadingElement>(
 
   return setRef;
 }
+
+const BODY_HEADING_FIT_ATTR = 'data-ww-body-fit';
+
+function fitSingleBodyHeading(heading: HTMLElement, maxLines: number, minFontSize: number): void {
+  if (heading.hasAttribute(BODY_HEADING_FIT_ATTR)) {
+    heading.style.removeProperty('font-size');
+    heading.removeAttribute(BODY_HEADING_FIT_ATTR);
+  }
+  if (heading.clientWidth <= 0 || elementTextFits(heading, maxLines, false)) return;
+
+  const authoredSize = Number.parseFloat(window.getComputedStyle(heading).fontSize);
+  if (!Number.isFinite(authoredSize) || authoredSize <= 0) return;
+
+  const floor = Math.min(authoredSize, Math.max(10, minFontSize));
+  heading.style.setProperty('font-size', `${floor}px`, 'important');
+  if (!elementTextFits(heading, maxLines, false)) {
+    heading.setAttribute(BODY_HEADING_FIT_ATTR, 'floor');
+    return;
+  }
+
+  let low = floor;
+  let high = authoredSize;
+  let best = floor;
+  for (let iteration = 0; iteration < 12 && high - low > 0.1; iteration += 1) {
+    const candidate = (low + high) / 2;
+    heading.style.setProperty('font-size', `${candidate}px`, 'important');
+    if (elementTextFits(heading, maxLines, false)) {
+      best = candidate;
+      low = candidate;
+    } else {
+      high = candidate;
+    }
+  }
+  heading.style.setProperty('font-size', `${Math.floor(best * 10) / 10}px`, 'important');
+  heading.setAttribute(BODY_HEADING_FIT_ATTR, '1');
+}
+
+/**
+ * Удерживает длинные `h2` и `h3` внутри тела статьи/кейса в пределах `maxLines`
+ * (по умолчанию 2 строки), уменьшая кегль только там, где CSS не хватило.
+ */
+export function useBodyHeadingsFit(
+  container: HTMLElement | null,
+  contentDeps: string,
+  maxLines = 2,
+  minFontSize = 11.5,
+): void {
+  useEffect(() => {
+    if (!container || typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+
+    let cancelled = false;
+    let raf = 0;
+    let lastWidth = -1;
+
+    const run = () => {
+      raf = 0;
+      if (cancelled || !container.isConnected || container.clientWidth <= 0) return;
+      lastWidth = container.clientWidth;
+      container.querySelectorAll<HTMLElement>('h2, h3').forEach((heading) => {
+        fitSingleBodyHeading(heading, maxLines, minFontSize);
+      });
+    };
+
+    const schedule = () => {
+      if (cancelled || raf) return;
+      raf = window.requestAnimationFrame(run);
+    };
+
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+        if (container.clientWidth > 0 && container.clientWidth !== lastWidth) schedule();
+      })
+      : null;
+    resizeObserver?.observe(container);
+
+    const fontSet = document.fonts;
+    const onFonts = () => schedule();
+    void fontSet?.ready.then(onFonts).catch(() => undefined);
+    fontSet?.addEventListener?.('loadingdone', onFonts);
+    window.addEventListener('resize', schedule, { passive: true });
+    window.addEventListener('orientationchange', schedule, { passive: true });
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (raf) window.cancelAnimationFrame(raf);
+      resizeObserver?.disconnect();
+      fontSet?.removeEventListener?.('loadingdone', onFonts);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('orientationchange', schedule);
+    };
+  }, [container, contentDeps, maxLines, minFontSize]);
+}
+

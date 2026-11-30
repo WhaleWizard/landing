@@ -104,6 +104,37 @@
     el.setAttribute(DONE_ATTR, '');
   }
 
+  var fittedBody = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function fitBodyOne(el) {
+    if (fittedBody && fittedBody.has(el)) return;
+    if (el.hasAttribute('data-ww-body-fit') || el.clientWidth <= 0) return;
+    if (fits(el, 2)) {
+      if (fittedBody) fittedBody.add(el);
+      return;
+    }
+    var authored = parseFloat(window.getComputedStyle(el).fontSize);
+    if (!(authored > 0)) return;
+    var floor = Math.min(authored, 11.5);
+    el.style.setProperty('font-size', floor + 'px', 'important');
+    if (!fits(el, 2)) {
+      el.setAttribute('data-ww-body-fit', 'floor');
+      if (fittedBody) fittedBody.add(el);
+      return;
+    }
+    var low = floor;
+    var high = authored;
+    var best = floor;
+    for (var i = 0; i < 12 && high - low > 0.1; i += 1) {
+      var candidate = (low + high) / 2;
+      el.style.setProperty('font-size', candidate + 'px', 'important');
+      if (fits(el, 2)) { best = candidate; low = candidate; } else { high = candidate; }
+    }
+    el.style.setProperty('font-size', (Math.floor(best * 10) / 10) + 'px', 'important');
+    el.setAttribute('data-ww-body-fit', '1');
+    if (fittedBody) fittedBody.add(el);
+  }
+
   function stylesReady() {
     // Некритичные таблицы (библиотека шрифтов) грузятся после первого кадра —
     // ждать их значит отдать кадр без подгонки, то есть со сдвигом.
@@ -209,7 +240,8 @@
   function run(force) {
     var pending = doc.querySelectorAll('[' + FIT_ATTR + ']:not([' + DONE_ATTR + '])');
     var pendingAccents = findPendingAccentHeadings();
-    if (!pending.length && !pendingAccents.length) {
+    var bodyHeadings = doc.querySelectorAll('.blog-article-content h2:not([data-ww-body-fit]), .blog-article-content h3:not([data-ww-body-fit]), .case-article-content h2:not([data-ww-body-fit]), .case-article-content h3:not([data-ww-body-fit])');
+    if (!pending.length && !pendingAccents.length && !bodyHeadings.length) {
       if (observer && doc.readyState !== 'loading') {
         observer.disconnect();
         observer = null;
@@ -227,6 +259,9 @@
     }
     for (var j = 0; j < pendingAccents.length; j += 1) {
       if (force || pendingAccents[j].nextSibling) fitAccentOne(pendingAccents[j]);
+    }
+    for (var k = 0; k < bodyHeadings.length; k += 1) {
+      if (force || bodyHeadings[k].nextSibling) fitBodyOne(bodyHeadings[k]);
     }
     if (
       doc.readyState !== 'loading'

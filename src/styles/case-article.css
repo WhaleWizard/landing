@@ -151,16 +151,16 @@
   max-width: 720px;
   margin-top: 20px;
   color: #f7f7f9;
-  font-size: 35px;
+  font-size: 29px;
   font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.032em;
+  line-height: 1.14;
+  letter-spacing: -0.028em;
   text-wrap: balance;
 }
 
 @supports (container-type: inline-size) {
   .case-article-lead h1 {
-    font-size: clamp(29px, 6.1cqi, 38px);
+    font-size: clamp(24px, 4.8cqi, 32px);
   }
 }
 
@@ -499,22 +499,24 @@
 }
 
 .case-article-page .case-article-content h2 {
-  margin-top: 45px;
-  margin-bottom: 16px;
+  margin-top: 38px;
+  margin-bottom: 14px;
   color: #f3f3f5;
-  font-size: clamp(25px, 2vw, 32px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.024em;
+  font-size: clamp(19px, 1.45vw, 22px) !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.015em !important;
   scroll-margin-top: 110px;
-  text-wrap: balance;
 }
 
 .case-article-page .case-article-content h3 {
-  margin-top: 32px;
-  margin-bottom: 12px;
+  margin-top: 28px;
+  margin-bottom: 10px;
   color: #ececf0;
-  font-size: 21px;
+  font-size: clamp(16.5px, 1.15vw, 18px) !important;
+  font-weight: 600 !important;
+  line-height: 1.28 !important;
+  letter-spacing: -0.01em !important;
 }
 
 .case-article-page .case-article-content p,
@@ -1121,14 +1123,14 @@
   }
 
   .case-article-page .case-article-content h2 {
-    margin-top: 38px;
-    margin-bottom: 13px;
-    font-size: 25px;
-    line-height: 1.22;
+    margin-top: 32px;
+    margin-bottom: 12px;
+    font-size: 18px !important;
+    line-height: 1.25 !important;
   }
 
   .case-article-page .case-article-content h3 {
-    font-size: 20px;
+    font-size: 16px !important;
   }
 
   .case-article-page .case-article-content p,

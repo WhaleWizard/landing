@@ -53,12 +53,26 @@
 
 [data-blog-ui='true'] .blog-article-content :where(h1, h2, h3, h4) {
   color: var(--blog-heading);
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  margin-top: 1.75em;
-  margin-bottom: 0.75em;
+  line-height: 1.28;
+  letter-spacing: -0.012em;
+  margin-top: 1.6em;
+  margin-bottom: 0.6em;
   /* Якоря из оглавления не должны прятаться под фиксированной шапкой */
   scroll-margin-top: 96px;
+}
+
+[data-blog-ui='true'] .blog-article-content h2 {
+  font-size: clamp(1.1875rem, 1.04rem + 0.45vw, 1.375rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.015em !important;
+}
+
+[data-blog-ui='true'] .blog-article-content h3 {
+  font-size: clamp(1.03125rem, 0.96rem + 0.25vw, 1.125rem) !important;
+  font-weight: 600 !important;
+  line-height: 1.28 !important;
+  letter-spacing: -0.01em !important;
 }
 
 [data-blog-ui='true'] .blog-article-content :where(p, li) {
@@ -209,12 +223,16 @@
     line-height: 1.66;
   }
 
-  [data-blog-ui='true'] .blog-article-content :where(h1) {
-    font-size: clamp(1.75rem, 6vw, 2.2rem);
+  [data-blog-ui='true'] .blog-article-content h1 {
+    font-size: clamp(1.45rem, 5.4vw, 1.85rem) !important;
   }
 
-  [data-blog-ui='true'] .blog-article-content :where(h2) {
-    font-size: clamp(1.35rem, 5vw, 1.8rem);
+  [data-blog-ui='true'] .blog-article-content h2 {
+    font-size: 1.125rem !important;
+  }
+
+  [data-blog-ui='true'] .blog-article-content h3 {
+    font-size: 1rem !important;
   }
 }
 
