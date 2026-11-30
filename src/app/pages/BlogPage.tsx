@@ -40,9 +40,9 @@ import { useAmbientVisibility } from '../components/hooks/useAmbientVisibility';
 import DeferredImage from '../components/DeferredImage';
 import { optimizeArticleContentImages } from '../utils/articleContentImages';
 import ArticlesLoadError from '../components/ArticlesLoadError';
-import { useBodyHeadingsFit, useManagedTitleFit } from '../utils/contentTypography';
+import { useManagedTitleFit } from '../utils/contentTypography';
 import { smartTitleBreaks } from '../utils/smartTitle';
-import { typographHtml, typographText } from '../utils/typography';
+import { typographHeadingText, typographHtml, typographText } from '../utils/typography';
 import { useReturnTo, withReturnTo } from '../utils/siteNavigation';
 import { useDialogFocus, useDialogScrollLock } from '../components/hooks/useDialogFocus';
 import { articleDisplayDate } from '../utils/articleDate';
@@ -68,7 +68,6 @@ const SITE_URL = 'https://www.whalewzrd.com';
 // сколь угодно длинными: без потолка самый длинный разъезжался на семь строк.
 // Кегль подбирается вниз от заданного в вёрстке, вверх заголовок не растёт.
 const ARTICLE_TITLE_LINES = { titleMaxLinesDesktop: 2, titleMaxLinesMobile: 3 };
-const FEATURED_CARD_TITLE_LINES = { titleMaxLinesDesktop: 2, titleMaxLinesMobile: 2 };
 
 type BlogTopic = {
   id: string;
@@ -558,8 +557,7 @@ function BlogPageComponent() {
   // A callback ref lets the link handler attach when that content really mounts.
   const [contentNode, contentRef] = useState<HTMLDivElement | null>(null);
   const articleTitleRef = useRef<HTMLHeadingElement | null>(null);
-  const articleTitleFit = useManagedTitleFit<HTMLHeadingElement>(ARTICLE_TITLE_LINES, { minFontSize: 15 });
-  const featuredTitleFit = useManagedTitleFit<HTMLHeadingElement>(FEATURED_CARD_TITLE_LINES, { minFontSize: 12.5 });
+  const articleTitleFit = useManagedTitleFit<HTMLHeadingElement>(ARTICLE_TITLE_LINES, { minFontSize: 17 });
   // Тот же элемент нужен и для подгонки кегля, и для переноса фокуса на
   // заголовок после открытия статьи.
   const setArticleTitleRef = useCallback((node: HTMLHeadingElement | null) => {
@@ -620,14 +618,12 @@ function BlogPageComponent() {
       // исходником и не должен сохранять неразрывные пробелы в базу (CL-26, CL-30).
       return {
         articleHtml: typographHtml(sanitizeHtml(body.innerHTML)),
-        toc: items.map((item) => ({ ...item, text: typographText(item.text) })),
+        toc: items.map((item) => ({ ...item, text: typographHeadingText(item.text) })),
       };
     } catch {
       return { articleHtml: typographHtml(sanitizeHtml(content)), toc: [] };
     }
   }, [location.key, location.pathname, selectedArticle]);
-
-  useBodyHeadingsFit(contentNode, articleHtml);
 
   // Предыдущий материал: наверх прокручивает только настоящая смена статьи
   // (открыли или закрыли), а не смена типа навигации. Раньше первое изменение
@@ -1009,7 +1005,7 @@ function BlogPageComponent() {
                   <div className="flex items-center gap-1.5 text-muted-foreground"><Clock className="h-4 w-4" /><span>{formatReadTime(selectedArticle.readTime)}</span></div>
                   <div className="flex items-center gap-1.5 text-muted-foreground"><Calendar className="h-4 w-4" /><span>{articleDisplayDate(selectedArticle)}</span></div>
                 </div>
-                <h1 ref={setArticleTitleRef} tabIndex={-1} data-ww-title-fit={`${ARTICLE_TITLE_LINES.titleMaxLinesMobile}/${ARTICLE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="15" className="text-balance text-[clamp(1.45rem,5.4vw,2.15rem)] font-bold leading-[1.1] tracking-[-0.028em] text-foreground focus:outline-none md:max-w-4xl">{smartTitleBreaks(selectedArticle.title)}</h1>
+                <h1 ref={setArticleTitleRef} tabIndex={-1} data-ww-title-fit={`${ARTICLE_TITLE_LINES.titleMaxLinesMobile}/${ARTICLE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="17" className="text-[clamp(1.7rem,6.8vw,2.45rem)] font-bold leading-[1.1] tracking-[-0.03em] text-foreground focus:outline-none md:max-w-4xl">{smartTitleBreaks(selectedArticle.title)}</h1>
                 <p className="max-w-3xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg md:text-xl">{typographText(seoDescription)}</p>
                 <div className="flex items-center gap-3 border-t border-border/60 pt-5">
                   <img
@@ -1140,7 +1136,7 @@ function BlogPageComponent() {
                     <RelatedCover image={featured.image} sizes="(max-width: 699px) calc(100vw - 56px), 380px" />
                     <span>
                       <span className="ww-arel__chip">{categoryDisplayLabel(featured.category)}</span>
-                      <span className="ww-arel__feat-title">{typographText(featured.title)}</span>
+                      <span className="ww-arel__feat-title">{smartTitleBreaks(featured.title)}</span>
                       {featured.description && <span className="ww-arel__excerpt">{typographText(featured.description)}</span>}
                       <span className="ww-arel__meta">
                         {formatReadTime(featured.readTime)}
@@ -1155,7 +1151,7 @@ function BlogPageComponent() {
                           <Link to={hrefFor(article.slug)} state={withReturnTo(location)} className="ww-arel__row">
                             <RelatedCover image={article.image} sizes="72px" />
                             <span className="min-w-0">
-                              <span className="ww-arel__row-title">{typographText(article.title)}</span>
+                              <span className="ww-arel__row-title">{smartTitleBreaks(article.title)}</span>
                               <span className="ww-arel__meta">
                                 {formatReadTime(article.readTime)}
                                 <span className="ww-arel__arrow" aria-hidden="true">→</span>
@@ -1315,7 +1311,7 @@ function BlogPageComponent() {
       />
       <main
         data-blog-ui="true"
-        className="marketing-typography blog-page blog-page--list relative min-h-screen overflow-x-clip bg-background px-4 pb-16 pt-28 sm:px-6 md:pb-20 md:pt-32"
+        className="marketing-typography blog-page blog-page--list relative min-h-screen overflow-x-clip bg-background px-3 pb-16 pt-28 sm:px-6 md:pb-20 md:pt-32"
         style={{ contain: 'layout style' }}
       >
         {/* Плексус-сеть на весь список: карточки почти непрозрачные, сеть видна в промежутках и не мешает чтению */}
@@ -1537,8 +1533,8 @@ function BlogPageComponent() {
                       </div>
                       <div className="flex min-w-0 flex-col justify-center p-5 sm:p-7 md:p-9">
                         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-primary">{categoryDisplayLabel(featuredArticle.category)}</p>
-                        <h2 ref={featuredTitleFit} className="mt-2.5 text-[14px] !font-semibold leading-[1.24] tracking-[-0.02em] text-foreground transition group-hover:text-primary sm:text-[18.5px] sm:leading-[1.25]">
-                          {typographText(featuredArticle.title)}
+                        <h2 className="mt-3 text-[19px] font-bold leading-[1.24] tracking-[-0.02em] text-foreground transition group-hover:text-primary sm:text-[25px] sm:leading-[1.22]">
+                          {smartTitleBreaks(featuredArticle.title)}
                         </h2>
                         <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
                           {typographText(featuredArticle.description)}
@@ -1584,9 +1580,9 @@ function BlogPageComponent() {
                               <Link
                                 to={`/blog/${article.slug}`}
                                 state={withReturnTo(location)}
-                                className="flex h-full flex-col justify-between gap-3 rounded-2xl border border-primary/25 bg-[linear-gradient(155deg,rgba(23,21,40,0.92)_0%,rgba(14,14,24,0.96)_100%)] p-3.5 text-left shadow-[0_12px_28px_-20px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.06)] transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[0_16px_34px_-20px_rgba(139,92,246,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4"
+                                className="flex h-full flex-col justify-between gap-3 rounded-2xl border border-primary/25 bg-[linear-gradient(155deg,rgba(23,21,40,0.92)_0%,rgba(14,14,24,0.96)_100%)] px-3 py-3.5 text-left shadow-[0_12px_28px_-20px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.06)] transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[0_16px_34px_-20px_rgba(139,92,246,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4"
                               >
-                                <div className="grid grid-cols-[62px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[100px_minmax(0,1fr)] sm:gap-4">
+                                <div className="grid grid-cols-[46px_minmax(0,1fr)] items-start gap-2.5 sm:grid-cols-[90px_minmax(0,1fr)] sm:items-center sm:gap-4">
                                   <div className="aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-background/60">
                                     <DeferredImage
                                       {...(hasCustomCover(article.image)
@@ -1603,8 +1599,8 @@ function BlogPageComponent() {
                                     <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-primary/90">
                                       {categoryDisplayLabel(article.category)} · {formatReadTime(article.readTime)}
                                     </p>
-                                    <h3 className="mt-1 line-clamp-2 text-balance text-[13.5px] font-semibold leading-[1.28] text-foreground transition group-hover:text-primary sm:text-[15px] sm:leading-[1.28]">
-                                      {typographText(article.title)}
+                                    <h3 className="mt-1 text-[14.5px] font-bold leading-[1.26] text-foreground transition group-hover:text-primary sm:text-[17px] sm:leading-[1.3]">
+                                      {smartTitleBreaks(article.title)}
                                     </h3>
                                   </div>
                                 </div>

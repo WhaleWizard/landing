@@ -90,21 +90,66 @@ export function typographContent<T>(value: T, key = ''): T {
 
 /** Теги, внутри которых текст не трогается: код показывается как есть. */
 const RAW_TAGS = /^<\s*(\/?)\s*(pre|code|script|style|textarea|kbd|samp)\b/i;
+const HEADING_TAGS = /^<\s*(\/?)\s*h[1-4]\b/i;
+const HEADING_SHORT_WORD = /^[«"“(]*[A-Za-zА-Яа-яЁё]{1,2}$/;
+const HEADING_CONNECTOR = /^(?:как|что|где|кто|чем|все|это|уже|ещё|при|без|под|над|про|или)$/iu;
+const HEADING_DASH = /^[—–-]+$/;
+
+function canJoinHeadingTail(left: string, right: string): boolean {
+  if (!left || !right) return false;
+  if (right.includes(NBSP) || left.split(NBSP).length > 2) return false;
+  if (/[/:—–-]$/.test(left) || /^[/:—–-]/.test(right)) return false;
+  return left.length + 1 + right.length <= 18;
+}
+
+/**
+ * Грамотные переносы для заголовков: предлоги, короткие вопросительные слова и
+ * связки (1–3 буквы) не висят в конце строки, а одиночное слово не падает
+ * одно на последнюю строку.
+ */
+export function typographHeadingText(input: string): string {
+  if (typeof input !== 'string' || !input.includes(' ')) return input;
+  const value = typographText(input);
+  const leading = /^[ \t\r\n]+/.exec(value)?.[0] ?? '';
+  const trailing = /[ \t\r\n]+$/.exec(value)?.[0] ?? '';
+  const trimmed = value.slice(leading.length, value.length - trailing.length);
+  if (!trimmed.includes(' ')) return value;
+
+  const words = trimmed.split(' ');
+  const glueTail = words.length >= 3 && canJoinHeadingTail(words[words.length - 2], words[words.length - 1]);
+  let result = words[0];
+
+  for (let index = 1; index < words.length; index += 1) {
+    const prev = words[index - 1];
+    const curr = words[index];
+    const isLastEdge = index === words.length - 1;
+    const isConnector = HEADING_SHORT_WORD.test(prev)
+      || (HEADING_CONNECTOR.test(prev) && !/[,:;.!?]$/.test(prev) && (!curr.includes(NBSP) || prev.length + 1 + curr.length <= 20));
+    const glued = HEADING_DASH.test(curr) || isConnector || (glueTail && isLastEdge);
+    result += (glued ? NBSP : ' ') + curr;
+  }
+
+  return `${leading}${result}${trailing}`;
+}
 
 /**
  * Типографика для HTML статьи при выводе. Меняется только текст между
- * тегами, атрибуты и код в `<pre>`/`<code>` остаются как есть. Хранимый
- * текст статьи не меняется: редактор работает с исходником.
+ * тегами, атрибуты и код в `<pre>`/`<code>` остаются как есть; внутри `<h1>–<h4>`
+ * дополнительно удерживаются хвостовые слова. Хранимый текст статьи не меняется.
  */
 export function typographHtml(html: string): string {
   if (typeof html !== 'string' || !html.includes(' ')) return html;
   let rawDepth = 0;
+  let headingDepth = 0;
   return html.split(/(<[^>]*>)/).map((part) => {
     if (part.startsWith('<')) {
       const match = RAW_TAGS.exec(part);
       if (match && !part.endsWith('/>')) rawDepth = Math.max(0, rawDepth + (match[1] ? -1 : 1));
+      const headingMatch = HEADING_TAGS.exec(part);
+      if (headingMatch && !part.endsWith('/>')) headingDepth = Math.max(0, headingDepth + (headingMatch[1] ? -1 : 1));
       return part;
     }
-    return rawDepth > 0 ? part : typographText(part);
+    if (rawDepth > 0) return part;
+    return headingDepth > 0 ? typographHeadingText(part) : typographText(part);
   }).join('');
 }

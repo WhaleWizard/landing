@@ -180,7 +180,7 @@ function blockToHtml(block: ContentBlock): string {
       const tag = level === 3 ? 'h3' : 'h2';
       const accentStyle = block.headingTone === 'accent' ? 'color:#b58cff;text-shadow:0 0 24px rgba(139,92,246,.28);' : '';
       const anchor = block.anchorId ? ` id="${escapeHtml(block.anchorId)}"` : '';
-      return `<${tag}${anchor} data-ww-block="heading" data-ww-tone="${block.headingTone === 'accent' ? 'accent' : 'default'}" style="margin:1.2em 0 0.55em;font-weight:700;line-height:1.25;font-size:${level === 3 ? '1.125rem' : '1.35rem'};letter-spacing:-0.015em;${accentStyle}">${escapeHtml(block.text || '')}</${tag}>`;
+      return `<${tag}${anchor} data-ww-block="heading" data-ww-tone="${block.headingTone === 'accent' ? 'accent' : 'default'}" style="margin:1.2em 0 0.55em;font-weight:700;line-height:1.24;font-size:${level === 3 ? '1.28rem' : '1.6rem'};letter-spacing:-0.018em;${accentStyle}">${escapeHtml(block.text || '')}</${tag}>`;
     }
     case 'paragraph':
       return `<p data-ww-block="paragraph" style="margin:0 0 1.1em;line-height:1.85;font-size:1.04rem;">${textToHtml(block.text || '')}</p>`;

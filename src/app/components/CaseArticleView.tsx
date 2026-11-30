@@ -105,7 +105,7 @@ export default function CaseArticleView({
   const serviceLink = getArticleServiceLink(article.slug);
   const reduceMotion = useReducedMotion();
   const skipEntrance = reduceMotion || settledEntrance;
-  const titleFit = useManagedTitleFit<HTMLHeadingElement>(CASE_TITLE_LINES, { minFontSize: 15 });
+  const titleFit = useManagedTitleFit<HTMLHeadingElement>(CASE_TITLE_LINES, { minFontSize: 17 });
   const setTitleRef = useCallback((node: HTMLHeadingElement | null) => {
     articleTitleRef.current = node;
     titleFit(node);
@@ -154,7 +154,7 @@ export default function CaseArticleView({
                     ) : null}
                     <span><CalendarDays aria-hidden="true" /> {articleDisplayDate(article)}</span>
                   </div>
-                  <h1 ref={setTitleRef} tabIndex={-1} data-ww-title-fit={`${CASE_TITLE_LINES.titleMaxLinesMobile}/${CASE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="15">{smartTitleBreaks(displayTitle)}</h1>
+                  <h1 ref={setTitleRef} tabIndex={-1} data-ww-title-fit={`${CASE_TITLE_LINES.titleMaxLinesMobile}/${CASE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="17">{smartTitleBreaks(displayTitle)}</h1>
                   <p>{typographText(seoDescription)}</p>
                   <div className="case-article-chips" aria-label="Каналы и тематика">
                     {(caseData.sources || []).map((source) => <SourceChip key={source} source={source} />)}
@@ -175,7 +175,7 @@ export default function CaseArticleView({
                   ) : null}
                   <span><CalendarDays aria-hidden="true" /> {articleDisplayDate(article)}</span>
                 </div>
-                <h1 ref={setTitleRef} tabIndex={-1} data-ww-title-fit={`${CASE_TITLE_LINES.titleMaxLinesMobile}/${CASE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="15">{smartTitleBreaks(displayTitle)}</h1>
+                <h1 ref={setTitleRef} tabIndex={-1} data-ww-title-fit={`${CASE_TITLE_LINES.titleMaxLinesMobile}/${CASE_TITLE_LINES.titleMaxLinesDesktop}`} data-ww-title-fit-min="17">{smartTitleBreaks(displayTitle)}</h1>
                 <p>{typographText(seoDescription)}</p>
                 <div className="case-article-chips" aria-label="Каналы и тематика">
                   {(caseData.sources || []).map((source) => <SourceChip key={source} source={source} />)}
@@ -304,7 +304,7 @@ export default function CaseArticleView({
                     >
                       <DeferredImage {...articleImageAttributes(getCaseCover(item), ARTICLE_IMAGE_SIZES.caseRelated)} alt="" loading="lazy" decoding="async" />
                       <span>{data.niche || 'Кейс'}</span>
-                      <strong>{getCaseDisplayTitle(item.title)}</strong>
+                      <strong>{smartTitleBreaks(getCaseDisplayTitle(item.title))}</strong>
                       <small>{formatReadTime(item.readTime)} <ArrowRight aria-hidden="true" /></small>
                     </a>
                   );

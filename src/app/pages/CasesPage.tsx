@@ -50,6 +50,7 @@ import DeferredImage from '../components/DeferredImage';
 import ArticlesLoadError from '../components/ArticlesLoadError';
 import { ARTICLE_IMAGE_SIZES, articleImageAttributes } from '../utils/articleImages';
 import { useManagedTitleFit } from '../utils/contentTypography';
+import { smartTitleBreaks } from '../utils/smartTitle';
 import {
   getCaseBackTarget,
   getCaseCover,
@@ -419,7 +420,7 @@ function CaseResultCard({ item, index, href, onOpen, settledEntrance }: {
             ))}
             {item.data.niche ? <span>{item.data.niche}</span> : null}
           </div>
-          <h2>{typographText(item.title)}</h2>
+          <h2>{smartTitleBreaks(item.title)}</h2>
           <span className="cases-context-label">Контекст</span>
           <p>{typographText(item.description)}</p>
           <div className="cases-card-mobile-metrics" style={{ gridTemplateColumns: `repeat(${mobileMetrics.length}, minmax(0, 1fr))` }}>

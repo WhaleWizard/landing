@@ -151,16 +151,15 @@
   max-width: 720px;
   margin-top: 20px;
   color: #f7f7f9;
-  font-size: 29px;
+  font-size: 32px;
   font-weight: 700;
   line-height: 1.14;
-  letter-spacing: -0.028em;
-  text-wrap: balance;
+  letter-spacing: -0.03em;
 }
 
 @supports (container-type: inline-size) {
   .case-article-lead h1 {
-    font-size: clamp(24px, 4.8cqi, 32px);
+    font-size: clamp(27px, 5.4cqi, 35px);
   }
 }
 
@@ -491,7 +490,8 @@
   color: #c4c6ce;
   font-size: 17px;
   line-height: 1.78;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: none;
 }
 
 .case-article-content > * {
@@ -499,24 +499,24 @@
 }
 
 .case-article-page .case-article-content h2 {
-  margin-top: 38px;
-  margin-bottom: 14px;
+  margin-top: 40px;
+  margin-bottom: 15px;
   color: #f3f3f5;
-  font-size: clamp(19px, 1.45vw, 22px) !important;
+  font-size: clamp(23px, 1.75vw, 26px) !important;
   font-weight: 700 !important;
-  line-height: 1.25 !important;
-  letter-spacing: -0.015em !important;
+  line-height: 1.24 !important;
+  letter-spacing: -0.02em !important;
   scroll-margin-top: 110px;
 }
 
 .case-article-page .case-article-content h3 {
-  margin-top: 28px;
-  margin-bottom: 10px;
+  margin-top: 30px;
+  margin-bottom: 11px;
   color: #ececf0;
-  font-size: clamp(16.5px, 1.15vw, 18px) !important;
+  font-size: clamp(19px, 1.35vw, 21px) !important;
   font-weight: 600 !important;
   line-height: 1.28 !important;
-  letter-spacing: -0.01em !important;
+  letter-spacing: -0.012em !important;
 }
 
 .case-article-page .case-article-content p,
@@ -774,14 +774,11 @@
 }
 
 .case-article-related-grid > a > strong {
-  display: -webkit-box;
+  display: block;
   margin-top: 6px;
-  overflow: hidden;
   color: #efeff2;
   font-size: 16px;
   line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .case-article-related-grid > a > small {
@@ -1123,14 +1120,14 @@
   }
 
   .case-article-page .case-article-content h2 {
-    margin-top: 32px;
+    margin-top: 34px;
     margin-bottom: 12px;
-    font-size: 18px !important;
-    line-height: 1.25 !important;
+    font-size: 22px !important;
+    line-height: 1.24 !important;
   }
 
   .case-article-page .case-article-content h3 {
-    font-size: 16px !important;
+    font-size: 19px !important;
   }
 
   .case-article-page .case-article-content p,

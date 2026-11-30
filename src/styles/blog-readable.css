@@ -45,7 +45,8 @@
 
 [data-blog-ui='true'] .blog-article-content {
   color: var(--blog-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: none;
   letter-spacing: 0.01em;
   line-height: 1.68;
   font-size: clamp(1rem, 0.97rem + 0.2vw, 1.075rem);
@@ -53,26 +54,26 @@
 
 [data-blog-ui='true'] .blog-article-content :where(h1, h2, h3, h4) {
   color: var(--blog-heading);
-  line-height: 1.28;
-  letter-spacing: -0.012em;
-  margin-top: 1.6em;
-  margin-bottom: 0.6em;
+  line-height: 1.26;
+  letter-spacing: -0.018em;
+  margin-top: 1.65em;
+  margin-bottom: 0.65em;
   /* Якоря из оглавления не должны прятаться под фиксированной шапкой */
   scroll-margin-top: 96px;
 }
 
 [data-blog-ui='true'] .blog-article-content h2 {
-  font-size: clamp(1.1875rem, 1.04rem + 0.45vw, 1.375rem) !important;
+  font-size: clamp(1.45rem, 1.3rem + 0.5vw, 1.65rem) !important;
   font-weight: 700 !important;
-  line-height: 1.25 !important;
-  letter-spacing: -0.015em !important;
+  line-height: 1.24 !important;
+  letter-spacing: -0.02em !important;
 }
 
 [data-blog-ui='true'] .blog-article-content h3 {
-  font-size: clamp(1.03125rem, 0.96rem + 0.25vw, 1.125rem) !important;
+  font-size: clamp(1.1875rem, 1.1rem + 0.3vw, 1.3125rem) !important;
   font-weight: 600 !important;
   line-height: 1.28 !important;
-  letter-spacing: -0.01em !important;
+  letter-spacing: -0.012em !important;
 }
 
 [data-blog-ui='true'] .blog-article-content :where(p, li) {
@@ -224,15 +225,15 @@
   }
 
   [data-blog-ui='true'] .blog-article-content h1 {
-    font-size: clamp(1.45rem, 5.4vw, 1.85rem) !important;
+    font-size: clamp(1.65rem, 6.2vw, 2.05rem) !important;
   }
 
   [data-blog-ui='true'] .blog-article-content h2 {
-    font-size: 1.125rem !important;
+    font-size: 1.375rem !important;
   }
 
   [data-blog-ui='true'] .blog-article-content h3 {
-    font-size: 1rem !important;
+    font-size: 1.1875rem !important;
   }
 }
 
