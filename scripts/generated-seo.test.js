@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { resolveManifestImage } from './article-image-manifest.js';
 import { STATIC_ROUTES } from './config.js';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -734,7 +735,15 @@ test('article HTML preloads its optimized cover and never ships heavy originals 
     const seedMatch = html.match(/<script\b[^>]*\bid=["']ww-article-seed["'][^>]*>([\s\S]*?)<\/script>/i);
     assert.ok(seedMatch, `${route}: article seed is missing`);
     const seed = JSON.parse(seedMatch[1]);
-    const cover = manifest[String(seed.image || '')];
+    const rawCover = String(seed.image || '').trim();
+    const cover = manifest[rawCover];
+    const resolvedCover = resolveManifestImage(manifest, rawCover);
+    if (resolvedCover) {
+      assert.ok(
+        !body.includes(`src="${rawCover}"`),
+        `${route}: shell still renders the heavy original ${rawCover}`,
+      );
+    }
 
     // Страница статьи теперь приходит настоящей разметкой BlogPage: сразу
     // грузятся только обложка (LCP, с высоким приоритетом) и мелкие знаки
@@ -745,13 +754,13 @@ test('article HTML preloads its optimized cover and never ships heavy originals 
       const isCover = attribute(tag, 'fetchpriority') === 'high';
       if (isCover) {
         eagerCovers += 1;
-        if (cover) {
-          assert.ok(src.startsWith(`/images/articles/${cover.id}-`), `${route}: the eager cover must be the optimized variant: ${tag.slice(0, 120)}`);
+        if (resolvedCover) {
+          assert.equal(src, resolvedCover.src, `${route}: the eager cover must be the optimized variant: ${tag.slice(0, 120)}`);
         }
       } else if (!src.startsWith('/images/brand/')) {
         assert.equal(attribute(tag, 'loading'), 'lazy', `${route}: images other than the cover must be lazy: ${tag.slice(0, 120)}`);
       }
-      if (src.startsWith('/images/articles/')) {
+      if (src.startsWith('/images/articles/') || (isCover && resolvedCover)) {
         assert.ok(attribute(tag, 'srcset'), `${route}: optimized image needs srcset: ${tag.slice(0, 120)}`);
         assert.ok(attribute(tag, 'width') && attribute(tag, 'height'), `${route}: optimized image needs intrinsic size`);
       }
@@ -759,8 +768,11 @@ test('article HTML preloads its optimized cover and never ships heavy originals 
     assert.ok(eagerCovers <= 1, `${route}: only the cover itself may load eagerly`);
 
     const imagePreloads = links(head, 'preload').filter((tag) => attribute(tag, 'as') === 'image');
-    if (cover) {
-      const preload = imagePreloads.find((tag) => (attribute(tag, 'href') || '').startsWith(`/images/articles/${cover.id}-`));
+    if (resolvedCover) {
+      const preload = imagePreloads.find((tag) => {
+        const href = attribute(tag, 'href') || '';
+        return cover ? href.startsWith(`/images/articles/${cover.id}-`) : href === resolvedCover.src;
+      });
       assert.ok(preload, `${route}: optimized cover must be preloaded from HTML`);
       assert.ok(attribute(preload, 'imagesrcset'), `${route}: cover preload needs imagesrcset`);
       assert.ok(attribute(preload, 'imagesizes'), `${route}: cover preload needs imagesizes`);

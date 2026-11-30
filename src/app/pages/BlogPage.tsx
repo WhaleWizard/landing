@@ -1559,47 +1559,60 @@ function BlogPageComponent() {
                         </div>
                         <span className="shrink-0 whitespace-nowrap pb-[2px] text-xs font-medium text-muted-foreground">{russianCountLabel(feedArticles.length, ['материал', 'материала', 'материалов'])}</span>
                       </div>
-                      <div className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card/50">
-                        {visibleFeedArticles.map((article, index) => (
-                          <m.article
-                            key={article.slug}
-                            initial={settledEntrance ? false : { opacity: 0, y: 12 }}
-                            whileInView={{ opacity: 1, y: 0 }}
-                            viewport={{ once: true }}
-                            transition={{ delay: Math.min(index, 5) * 0.04 }}
-                            className="group"
-                          >
-                            <Link
-                              to={`/blog/${article.slug}`}
-                              state={withReturnTo(location)}
-                              className="grid w-full grid-cols-[88px_minmax(0,1fr)] items-center gap-3 p-3 text-left transition hover:bg-primary/[0.05] sm:grid-cols-[136px_minmax(0,1fr)_auto] sm:gap-5 sm:p-4"
+                      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-4">
+                        {visibleFeedArticles.map((article, index) => {
+                          const leadInsight =
+                            (Array.isArray(article.keyTakeaways)
+                              ? article.keyTakeaways.find((item) => typeof item === 'string' && item.trim().length > 0)
+                              : '')
+                            || article.summary
+                            || article.description;
+
+                          return (
+                            <m.article
+                              key={article.slug}
+                              initial={settledEntrance ? false : { opacity: 0, y: 12 }}
+                              whileInView={{ opacity: 1, y: 0 }}
+                              viewport={{ once: true }}
+                              transition={{ delay: Math.min(index, 5) * 0.04 }}
+                              className="group min-w-0"
                             >
-                              <div className="aspect-[4/3] overflow-hidden rounded-xl bg-background/60 sm:aspect-[16/10]">
-                                <DeferredImage
-                                  {...(hasCustomCover(article.image)
-                                    ? articleImageAttributes(article.image, ARTICLE_IMAGE_SIZES.thumbnail)
-                                    : { src: '/images/brand/whale-wizard.webp' })}
-                                  alt=""
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.035]"
-                                  onError={showBrandCoverOnce}
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-primary sm:text-xs">{categoryDisplayLabel(article.category)}</p>
-                                <h3 className="mt-1 line-clamp-2 text-balance text-sm font-semibold leading-snug text-foreground transition group-hover:text-primary sm:text-lg">
-                                  {typographText(article.title)}
-                                </h3>
-                                <div className="mt-2 flex items-center gap-3 text-[10px] text-muted-foreground sm:text-xs">
-                                  <span>{articleDisplayDate(article)}</span>
-                                  <span>{formatReadTime(article.readTime)}</span>
+                              <Link
+                                to={`/blog/${article.slug}`}
+                                state={withReturnTo(location)}
+                                className="flex h-full flex-col justify-between gap-3 rounded-2xl border border-primary/25 bg-[linear-gradient(155deg,rgba(23,21,40,0.92)_0%,rgba(14,14,24,0.96)_100%)] p-3.5 text-left shadow-[0_12px_28px_-20px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.06)] transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[0_16px_34px_-20px_rgba(139,92,246,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-4"
+                              >
+                                <div className="grid grid-cols-[74px_minmax(0,1fr)] items-center gap-3.5 sm:grid-cols-[112px_minmax(0,1fr)]">
+                                  <div className="aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-background/60">
+                                    <DeferredImage
+                                      {...(hasCustomCover(article.image)
+                                        ? articleImageAttributes(article.image, ARTICLE_IMAGE_SIZES.thumbnail)
+                                        : { src: '/images/brand/whale-wizard.webp' })}
+                                      alt=""
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.035]"
+                                      onError={showBrandCoverOnce}
+                                    />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-primary/90">
+                                      {categoryDisplayLabel(article.category)} · {formatReadTime(article.readTime)}
+                                    </p>
+                                    <h3 className="mt-1 line-clamp-3 text-balance text-[14.5px] font-bold leading-[1.28] text-foreground transition group-hover:text-primary sm:text-[16.5px] sm:leading-[1.3]">
+                                      {typographText(article.title)}
+                                    </h3>
+                                  </div>
                                 </div>
-                              </div>
-                              <ArrowRight className="hidden h-5 w-5 text-primary transition-transform group-hover:translate-x-1 sm:block" aria-hidden="true" />
-                            </Link>
-                          </m.article>
-                        ))}
+                                {leadInsight ? (
+                                  <p className="line-clamp-3 rounded-[10px] border-l-[2.5px] border-l-primary bg-primary/[0.09] px-3 py-2 text-[12px] leading-[1.45] text-[#c7c9da] sm:text-[12.5px]">
+                                    {typographText(leadInsight)}
+                                  </p>
+                                ) : null}
+                              </Link>
+                            </m.article>
+                          );
+                        })}
                       </div>
                       {hiddenFeedCount > 0 && (
                         <div className="mt-4 flex justify-center">

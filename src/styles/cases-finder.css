@@ -446,10 +446,14 @@
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--cases-line);
+  border: 1px solid rgba(167, 139, 250, 0.48);
   border-radius: 15px;
-  background: linear-gradient(115deg, rgba(16, 18, 29, 0.96), rgba(10, 12, 20, 0.97));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(139, 92, 246, 0.22) 0%, transparent 56%),
+    linear-gradient(135deg, rgba(33, 29, 60, 0.96) 0%, rgba(19, 18, 38, 0.98) 100%);
+  box-shadow:
+    0 18px 42px -18px rgba(139, 92, 246, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
   transition: border-color 190ms ease, background 190ms ease, box-shadow 190ms ease, transform 190ms ease;
 }
 
@@ -460,25 +464,29 @@
   inset: 0;
   border-radius: inherit;
   background:
-    linear-gradient(90deg, rgba(167, 139, 250, 0.62), rgba(124, 91, 225, 0.22) 28%, transparent 58%) top / 100% 1px no-repeat,
-    linear-gradient(180deg, rgba(167, 139, 250, 0.46), rgba(124, 91, 225, 0.14) 34%, transparent 64%) left / 1px 100% no-repeat,
-    linear-gradient(270deg, rgba(96, 165, 250, 0.24), transparent 36%) bottom / 100% 1px no-repeat;
-  opacity: 0.66;
+    linear-gradient(90deg, rgba(167, 139, 250, 0.68), rgba(124, 91, 225, 0.26) 32%, transparent 62%) top / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(167, 139, 250, 0.52), rgba(124, 91, 225, 0.18) 38%, transparent 68%) left / 1px 100% no-repeat,
+    linear-gradient(270deg, rgba(96, 165, 250, 0.28), transparent 40%) bottom / 100% 1px no-repeat;
+  opacity: 0.95;
   pointer-events: none;
   transition: opacity 190ms ease;
 }
 
 .cases-result-card:hover,
 .cases-result-card:focus-within {
-  border-color: rgba(139, 92, 246, 0.34);
-  background: linear-gradient(115deg, rgba(18, 20, 34, 0.99), rgba(11, 13, 23, 0.99));
-  box-shadow: 0 14px 34px rgba(19, 12, 45, 0.24);
+  border-color: rgba(167, 139, 250, 0.68);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(139, 92, 246, 0.28) 0%, transparent 58%),
+    linear-gradient(135deg, rgba(38, 33, 68, 0.98) 0%, rgba(21, 20, 42, 0.99) 100%);
+  box-shadow:
+    0 20px 46px -18px rgba(139, 92, 246, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
   transform: translateY(-1px);
 }
 
 .cases-result-card:hover::before,
 .cases-result-card:focus-within::before {
-  opacity: 0.94;
+  opacity: 1;
 }
 
 .cases-result-card-hit {

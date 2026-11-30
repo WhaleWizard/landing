@@ -187,6 +187,55 @@ function Footer() {
             </h3>
 
             <ul className={footerListClass}>
+              {visible.about && <li>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('about')}
+                  className={footerLinkClass}
+                >
+                  Отзывы
+                </button>
+              </li>}
+
+              {!isHiddenInNav('/blog') && (
+                <li>
+                  <Link to="/blog/" state={linkState} className={footerLinkClass}>
+                    Блог
+                  </Link>
+                </li>
+              )}
+              {!isHiddenInNav('/cases') && (
+                <li>
+                  <Link to="/cases/" state={linkState} className={footerLinkClass}>
+                    Все кейсы
+                  </Link>
+                </li>
+              )}
+
+              {!isHiddenInNav('/faq') && (
+                <li>
+                  <Link to="/faq/" state={linkState} className={footerLinkClass}>
+                    FAQ
+                  </Link>
+                </li>
+              )}
+
+              {!isHiddenInNav('/marketing-glossary') && (
+                <li>
+                  <Link to="/marketing-glossary/" state={linkState} className={footerLinkClass}>
+                    Словарь метрик
+                  </Link>
+                </li>
+              )}
+
+              {!isHiddenInNav('/calculator') && (
+                <li>
+                  <Link to="/calculator/" state={linkState} className={footerLinkClass}>
+                    Калькулятор бюджета
+                  </Link>
+                </li>
+              )}
+
               {visible.contact && <li>
                 <button
                   type="button"

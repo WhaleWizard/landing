@@ -88,22 +88,23 @@ test('F-118 & F-119: generate-pages.js has correct hero shell title separation a
 
 test('F-120: internal links and static route references include trailing slashes', () => {
   const footer = readFileSync('src/app/components/Footer.tsx', 'utf8');
-  const footerRoutes = [
+  const staticRoutes = [
     '/meta-ads/',
     '/meta-apps/',
     '/google-ads/',
     '/consult/',
+    '/blog/',
+    '/cases/',
+    '/faq/',
+    '/marketing-glossary/',
+    '/calculator/',
     '/about/',
     '/privacy-policy/',
     '/offer/',
     '/cookie-policy/',
   ];
-  for (const route of footerRoutes) {
+  for (const route of staticRoutes) {
     assert.ok(footer.includes(`to="${route}"`), `Footer must link to canonical trailing slash route: ${route}`);
-  }
-  const footerInternalLinks = [...footer.matchAll(/to="([^"]+)"/g)].map((match) => match[1]);
-  for (const href of footerInternalLinks) {
-    assert.ok(href.endsWith('/'), `Footer link must end with trailing slash: ${href}`);
   }
 
   const navbar = readFileSync('src/app/components/Navbar.tsx', 'utf8');

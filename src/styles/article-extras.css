@@ -143,7 +143,7 @@
 .ww-arel {
   container-type: inline-size;
   margin-top: 4rem;
-  padding-top: 2.5rem;
+  padding: 2rem 1rem 0.5rem;
   border-top: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
   border-radius: 1.75rem 1.75rem 0 0;
   background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 6%, transparent), transparent 70%);
@@ -151,7 +151,6 @@
 
 .ww-arel__title {
   margin: 0 0 1.25rem;
-  padding-inline: 0.25rem;
   color: var(--foreground);
   font-size: 1.5rem;
   font-weight: 700;
@@ -305,6 +304,12 @@
 
   .ww-arel__feat-title {
     font-size: 1.25rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .ww-arel {
+    padding: 2.25rem 1.5rem 0.75rem;
   }
 }
 
