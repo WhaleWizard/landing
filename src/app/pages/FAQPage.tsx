@@ -1,8 +1,9 @@
 import { typographText } from '../utils/typography';
+import '../../styles/faq-page.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
-import { ArrowRight, ChevronDown, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Plus, Search, Sparkles } from 'lucide-react';
 import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -660,7 +661,7 @@ export default function FAQPage() {
             </p>
           </m.div>
 
-          <div className="mb-7 rounded-2xl border border-border bg-card/30 p-3 sm:p-4">
+          <div className="mb-7 rounded-2xl border border-[rgba(139,92,246,0.22)] bg-[#111020]/90 p-3 sm:p-4">
             <div className="relative">
               <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -688,6 +689,7 @@ export default function FAQPage() {
                 }`}
               >
                 Все вопросы
+                <span className="ml-1.5 text-xs opacity-80">{liveFaqs.length}</span>
               </button>
               {FAQ_CATEGORIES.map((category) => (
                 <button
@@ -713,18 +715,20 @@ export default function FAQPage() {
           <div className="space-y-9">
             {groupedFaqs.map((group) => (
               <section key={group.category} aria-labelledby={`faq-category-${group.category}`}>
-                <div className="mb-3 flex items-end justify-between gap-4">
+                <div className="mb-3.5 flex items-center justify-between gap-4">
                   <h2 id={`faq-category-${group.category}`} className="text-xl md:text-2xl font-semibold">
                     {group.category}
                   </h2>
-                  <span className="text-sm text-muted-foreground tabular-nums">{group.items.length}</span>
+                  <span className="rounded-full border border-[rgba(167,139,250,0.26)] bg-[rgba(139,92,246,0.1)] px-2.5 py-0.5 text-xs font-semibold text-[#c4b5fd] tabular-nums">
+                    {group.items.length}
+                  </span>
                 </div>
-                <div className="grid gap-3">
-                  {group.items.map((faq) => (
+                <div className="grid gap-3.5">
+                  {group.items.map((faq, itemIndex) => (
                     <details
                       key={faq.id}
                       id={`faq-${faq.id}`}
-                      className="group scroll-mt-24 rounded-2xl border border-border bg-card/40 transition-colors open:border-primary/40 open:bg-card/60"
+                      className="ww-faq-card group scroll-mt-24"
                       onToggle={(event) => {
                         const disclosure = event.currentTarget;
                         if (disclosure.open) replaceFaqHash(faq.id);
@@ -732,43 +736,53 @@ export default function FAQPage() {
                       }}
                     >
                       <summary
-                        className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-4 rounded-2xl p-4 marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:p-5 [&::-webkit-details-marker]:hidden"
+                        className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-3 rounded-2xl p-4 marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:gap-4 sm:px-5 sm:py-4 [&::-webkit-details-marker]:hidden"
                         onClick={(event) => {
                           const disclosure = event.currentTarget.parentElement as HTMLDetailsElement;
                           if (!disclosure.open) trackFaqOpen(faq.question);
                         }}
                       >
-                        <span className="min-w-0">
-                          <span className="block text-base md:text-lg font-semibold text-pretty break-words">
-                            {typographText(faq.question)}
+                        <span className="flex min-w-0 items-start gap-3 sm:gap-3.5">
+                          <span
+                            className="ww-faq-index mt-0.5 shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
+                            aria-hidden="true"
+                          >
+                            {String(itemIndex + 1).padStart(2, '0')}
                           </span>
-                          <span className="mt-2 block text-sm text-muted-foreground text-pretty break-words">
-                            {typographText(faq.answer)}
+                          <span className="min-w-0">
+                            <span className="block text-[15.5px] font-semibold text-foreground text-pretty break-words md:text-[17px]">
+                              {typographText(faq.question)}
+                            </span>
+                            <span className="mt-1.5 block text-sm text-[#b4b7c9] text-pretty break-words">
+                              {typographText(faq.answer)}
+                            </span>
                           </span>
                         </span>
-                        <ChevronDown
-                          className="mt-1 h-5 w-5 shrink-0 text-primary transition-transform duration-200 group-open:rotate-180"
+                        <span
+                          className="ww-faq-toggle mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
                           aria-hidden="true"
-                        />
+                        >
+                          <Plus className="h-4 w-4 transition-transform duration-200 group-open:rotate-45" />
+                        </span>
                       </summary>
 
-                      <div className="px-4 pb-5 sm:px-5">
-                        <div className="min-w-0 space-y-3 border-t border-border/60 pt-4 text-sm text-muted-foreground leading-relaxed">
+                      <div className="px-4 pb-5 sm:pl-[62px] sm:pr-5">
+                        <div className="min-w-0 space-y-3 border-t border-white/10 pt-4 text-sm text-[#c7c9da] leading-relaxed">
                           {faq.details.map((point, pointIndex) => (
-                            <div key={`${faq.id}-detail-${pointIndex + 1}`} className="pl-4 border-l-2 border-primary/30 text-pretty break-words">
+                            <div key={`${faq.id}-detail-${pointIndex + 1}`} className="pl-4 border-l-2 border-primary/40 text-pretty break-words">
                               {typographText(point)}
                             </div>
                           ))}
                         </div>
 
                         {faq.relatedTermIds?.length ? (
-                          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4 text-xs">
-                            <span className="text-muted-foreground">Термины:</span>
+                          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4 text-xs">
+                            <span className="text-[#9ca3af]">Термины:</span>
                             {faq.relatedTermIds.map((termId) => (
                               <Link
                                 key={termId}
                                 to={`/marketing-glossary/#term-${termId}`}
-                                className="rounded-md border border-border px-2 py-1 text-primary hover:border-primary/50"
+                                className="rounded-md border border-[rgba(167,139,250,0.28)] bg-[rgba(139,92,246,0.08)] px-2 py-1 text-[#c4b5fd] hover:border-primary/60 hover:text-white"
                               >
                                 {glossaryTermById[termId]?.abbreviation || glossaryTermById[termId]?.term || termId}
                               </Link>
@@ -779,7 +793,7 @@ export default function FAQPage() {
                         <a
                           href={`#faq-${faq.id}`}
                           onClick={() => replaceFaqHash(faq.id)}
-                          className="mt-3 inline-flex min-h-10 items-center text-xs text-muted-foreground hover:text-primary"
+                          className="mt-3 inline-flex min-h-11 items-center text-xs text-[#9ca3af] hover:text-primary"
                           aria-label={`Постоянная ссылка на вопрос: ${faq.question}`}
                         >
                           Постоянная ссылка
