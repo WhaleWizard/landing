@@ -1605,9 +1605,11 @@ function BlogPageComponent() {
                                   </div>
                                 </div>
                                 {leadInsight ? (
-                                  <p className="line-clamp-3 rounded-[10px] border-l-[2.5px] border-l-primary bg-primary/[0.09] px-3 py-2 text-[12px] leading-[1.45] text-[#c7c9da] sm:text-[12.5px]">
-                                    {typographText(leadInsight)}
-                                  </p>
+                                  <div className="rounded-[10px] border-l-[2.5px] border-l-primary bg-primary/[0.09] px-3 py-2">
+                                    <p className="line-clamp-3 text-[12px] leading-[1.45] text-[#c7c9da] sm:text-[12.5px]">
+                                      {typographText(leadInsight)}
+                                    </p>
+                                  </div>
                                 ) : null}
                               </Link>
                             </m.article>
