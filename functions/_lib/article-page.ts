@@ -106,31 +106,42 @@ async function getArticleShell(
   // прочитано `.text()` и переписано, поэтому старые `Content-Length` и —
   // что опаснее — `Content-Encoding: gzip` описывали бы совсем другое
   // содержимое: браузер попытался бы распаковать обычный текст.
-  return new Response(neutralizeSectionShell(await sectionShell.text()), {
+  return neutralizeSectionShell(new Response(await sectionShell.text(), {
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': CACHE_CONTROL.noStore,
     },
-  });
+  }));
 }
 
 /**
  * Нейтральная оболочка раздела: `${sectionPath}/index.html` без хлебных
- * крошек списка и с пустым `<div id="root">`. Она же служит честному 404 для
- * человека: раньше туда уходил корневой `/index.html` — с заголовком и
+ * крошек списка и с пустым `<div id="root">`. Модуль запуска после корневого
+ * элемента остаётся: он монтирует приложение, когда у статьи ещё нет пререндера.
+ * Эта оболочка также запускает приложение на странице 404. Раньше туда
+ * уходил корневой `/index.html` — с заголовком и
  * canonical главной, preload-ами картинок хиро на 280 КБ и мельканием первого
  * экрана главной перед тем, как SPA уведёт человека в список раздела.
  */
-function neutralizeSectionShell(source: string): string {
-  const withoutSectionBreadcrumbs = source.replace(
-    /<script\b[^>]*\bid=(["'])ld-breadcrumbs\1[^>]*>[\s\S]*?<\/script>\s*/gi,
-    '',
-  );
-  return withoutSectionBreadcrumbs.replace(
-    /(<body\b[^>]*>)[\s\S]*?<\/body>/i,
-    '$1<div id="root"></div></body>',
-  );
+function neutralizeSectionShell(response: Response): Response {
+  return new HTMLRewriter()
+    .on('#root', {
+      element(element) {
+        element.replace('<div id="root"></div>', { html: true });
+      },
+    })
+    .on('#ww-static-shell', {
+      element(element) {
+        element.remove();
+      },
+    })
+    .on('script#ld-breadcrumbs', {
+      element(element) {
+        element.remove();
+      },
+    })
+    .transform(response);
 }
 
 /**
@@ -157,9 +168,9 @@ async function notFoundSectionShell(
     return new Response(renderArticleNotFoundHtml(siteUrl, sectionPath), { status: 404, headers: notFoundHeaders });
   }
 
-  const neutral = new Response(neutralizeSectionShell(await sectionShell.text()), {
+  const neutral = neutralizeSectionShell(new Response(await sectionShell.text(), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
-  });
+  }));
   const marked = new HTMLRewriter()
     .on('meta[name="robots"]', {
       element(element) {

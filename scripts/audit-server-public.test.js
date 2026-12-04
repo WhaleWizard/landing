@@ -80,6 +80,11 @@ class TestHTMLRewriter {
                   if (options?.html) node.innerHTML = content; else node.textContent = content;
                   return element;
                 },
+                replace(content, options) {
+                  if (options?.html) node.outerHTML = content;
+                  else node.replaceWith(document.createTextNode(content));
+                  return element;
+                },
                 append(content, options) {
                   if (options?.html) node.insertAdjacentHTML('beforeend', content);
                   else node.append(document.createTextNode(content));
@@ -241,7 +246,11 @@ function sectionShellHtml() {
     <link rel="modulepreload" href="/assets/BlogPage-test.js">
     <script id="ld-organization" type="application/ld+json">{"@type":"ProfessionalService"}</script>
     <script id="ld-breadcrumbs" type="application/ld+json">{"@type":"BreadcrumbList"}</script>
-  </head><body><div id="root"><ul data-marker="section-list"><li>list</li></ul></div></body></html>`;
+  </head><body>
+    <div id="root"><ul data-marker="section-list"><li>list</li></ul></div>
+    <div id="ww-static-shell"><h1>Блог</h1><p>Section text</p></div>
+    <script type="module">requestIdleCallback(() => import('/assets/index-test.js'), { timeout: 1500 });</script>
+  </body></html>`;
 }
 
 function homeShellHtml() {
@@ -597,12 +606,53 @@ test('F-113/F-121: a missing article answers 404 on the neutral section shell, n
   assert.equal(document.querySelector('[data-marker="home-shell"]'), null);
   assert.equal(document.querySelector('[data-marker="section-list"]'), null, 'neutral shell: empty root');
   assert.equal(document.querySelector('#root')?.textContent, '');
+  assert.equal(document.querySelector('#ww-static-shell'), null, 'the section fallback text is removed');
+  assert.match(document.querySelector('body > script[type="module"]')?.textContent || '', /\/assets\/index-test\.js/,
+    'the section shell keeps the app bootstrap');
   assert.equal(document.querySelector('link[rel="canonical"]'), null, 'markup must not contradict X-Robots-Tag');
   assert.equal(document.querySelector('link[rel="alternate"][hreflang]'), null);
   assert.equal(document.querySelector('meta[name="robots"]')?.getAttribute('content'), 'noindex, follow');
   assert.equal(document.querySelector('#ld-breadcrumbs'), null);
   assert.ok(document.querySelector('link[href="/assets/BlogPage-test.js"]'), 'section shell keeps the BlogPage preload');
   assert.ok(document.querySelector('#ld-organization'));
+});
+
+test('a visible CMS article without generated HTML keeps the section app bootstrap', async () => {
+  const { createArticlePageHandler } = await loadModule('functions/_lib/article-page.ts');
+  const slug = 'fresh-cms-article';
+  const url = `${SITE}/blog/${slug}`;
+  const article = d1Row(slug, {
+    seo_title: 'Fresh CMS article',
+    seo_description: 'The article was published after the latest site build.',
+  });
+  const requested = [];
+  const response = await runArticleHandler(createArticlePageHandler, {
+    slug, url, db: new FakeArticlesD1([article]),
+    next: async (asset) => {
+      const pathname = new URL(asset.url).pathname;
+      requested.push(pathname);
+      if (pathname === '/blog/index.html') return htmlAsset(sectionShellHtml());
+      return htmlAsset('<html><body>missing</body></html>', 404);
+    },
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(requested, [`/blog/${slug}/index.html`, '/blog/index.html']);
+
+  const { document } = parseHTML(await response.text());
+  assert.equal(document.title, 'Fresh CMS article | Whale Wizard');
+  assert.equal(document.querySelector('meta[name="description"]')?.getAttribute('content'), article.seo_description);
+  assert.equal(document.querySelector('meta[name="robots"]')?.getAttribute('content'), 'index, follow');
+  assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), url);
+  const seed = document.querySelectorAll('script#ww-article-seed');
+  assert.equal(seed.length, 1);
+  const { slug: seededSlug, title, content } = JSON.parse(seed[0].textContent);
+  assert.deepEqual({ slug: seededSlug, title, content }, { slug, title: article.title, content: article.content });
+  assert.equal(document.querySelector('#root')?.textContent, '');
+  assert.equal(document.querySelector('[data-marker="section-list"]'), null);
+  assert.equal(document.querySelector('#ww-static-shell'), null);
+  assert.match(document.querySelector('body > script[type="module"]')?.textContent || '', /\/assets\/index-test\.js/,
+    'the browser needs the bootstrap to render the CMS article from the seed');
 });
 
 test('F-113/F-121: without a usable section shell the person gets the plain not-found page, not the home shell', async () => {

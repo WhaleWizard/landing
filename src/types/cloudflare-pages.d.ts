@@ -121,6 +121,7 @@ declare interface HTMLRewriterElement {
   setAttribute(name: string, value: string): HTMLRewriterElement;
   getAttribute(name: string): string | null;
   setInnerContent(content: string, options?: { html?: boolean }): HTMLRewriterElement;
+  replace(content: string, options?: { html?: boolean }): HTMLRewriterElement;
   append(content: string, options?: { html?: boolean }): HTMLRewriterElement;
   remove(): HTMLRewriterElement;
 }

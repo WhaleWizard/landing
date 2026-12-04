@@ -221,6 +221,11 @@ class TestHTMLRewriter {
                   else node.textContent = content;
                   return element;
                 },
+                replace(content, options) {
+                  if (options?.html) node.outerHTML = content;
+                  else node.replaceWith(document.createTextNode(content));
+                  return element;
+                },
                 append(content, options) {
                   if (options?.html) node.insertAdjacentHTML('beforeend', content);
                   else node.append(document.createTextNode(content));
