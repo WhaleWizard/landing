@@ -422,7 +422,7 @@ test("drafts, proposals, invalid dates, cancelled invoices cannot create paid in
 test("monthly generation bills each project once and does not double legacy retainer", async () => {
   const { sqlite, db } = create();
   const c = client(sqlite);
-  sqlite.prepare("UPDATE clients SET retainer_amount=3000 WHERE id=?").run(c);
+  sqlite.prepare("UPDATE clients SET retainer_amount=3000, started_at=? WHERE id=?").run(today, c);
   for (const [title, amount] of [
     ["Google", 1200],
     ["Meta", 900],
