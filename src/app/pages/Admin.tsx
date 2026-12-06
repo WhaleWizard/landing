@@ -27,7 +27,7 @@ import {
   Activity, BarChart3, PanelsTopLeft, Gauge, CalendarCheck, RefreshCw, Target, FileText,
   Rows2, Rows3, LayoutGrid, Users, Wallet, Lock, Radio, Database, Globe, Rocket, Calculator, Bell,
   PanelLeftClose, PanelLeftOpen,
-  Keyboard, CheckCircle2, Clock3, AlertTriangle,
+  Keyboard, CheckCircle2, Clock3, AlertTriangle, Radar,
   type LucideIcon
 } from 'lucide-react';
 import { useArticles } from '../context/ArticlesContext';
@@ -72,6 +72,7 @@ const AdminPerformance = lazy(() => import('../components/admin/AdminPerformance
 const AdminPlanner = lazy(() => import('../components/admin/AdminPlanner'));
 const ArticleCalendar = lazy(() => import('../components/admin/ArticleCalendar'));
 const AdminSearchConsole = lazy(() => import('../components/admin/AdminSearchConsole'));
+const AdminIndexing = lazy(() => import('../components/admin/AdminIndexing'));
 const AdminLaunchpad = lazy(() => import('../components/admin/AdminLaunchpad'));
 const AdminUnitEconomics = lazy(() => import('../components/admin/AdminUnitEconomics'));
 const AdminAlerts = lazy(() => import('../components/admin/AdminAlerts'));
@@ -124,7 +125,7 @@ class AdminSectionErrorBoundary extends Component<
   }
 }
 
-type AdminView = 'dashboard' | 'planner' | 'articles' | 'leads' | 'clients' | 'projects' | 'finance' | 'media' | 'health' | 'access' | 'meta' | 'attribution' | 'content' | 'performance' | 'goals' | 'report' | 'events' | 'migrations' | 'seo' | 'launchpad' | 'unit_econ' | 'alerts' | 'audit';
+type AdminView = 'dashboard' | 'planner' | 'articles' | 'leads' | 'clients' | 'projects' | 'finance' | 'media' | 'health' | 'access' | 'meta' | 'attribution' | 'content' | 'performance' | 'goals' | 'report' | 'events' | 'migrations' | 'seo' | 'indexing' | 'launchpad' | 'unit_econ' | 'alerts' | 'audit';
 type AdminNavKey = AdminView | 'cases';
 
 function preloadAdminSection(destination: AdminNavKey): Promise<unknown> {
@@ -135,6 +136,7 @@ function preloadAdminSection(destination: AdminNavKey): Promise<unknown> {
     case 'report': return import('../components/admin/AdminReport');
     case 'attribution': return import('../components/admin/AdminAttribution');
     case 'seo': return import('../components/admin/AdminSearchConsole');
+    case 'indexing': return import('../components/admin/AdminIndexing');
     case 'launchpad': return import('../components/admin/AdminLaunchpad');
     case 'unit_econ': return import('../components/admin/AdminUnitEconomics');
     case 'alerts': return import('../components/admin/AdminAlerts');
@@ -979,6 +981,7 @@ const ADMIN_NAV_KEYWORDS: Record<string, string[]> = {
   finance: ['счета', 'оплаты', 'налог', 'прибыль', 'часы', 'расходы'],
   attribution: ['атрибуция', 'конверсия', 'источники', 'utm', 'расходы'],
   seo: ['поиск', 'google', 'search console', 'gsc', 'позиции', 'запросы', 'сео', 'seo', 'клики'],
+  indexing: ['индексация', 'sitemap', 'карта сайта', 'google', 'bing', 'яндекс', 'indexnow', 'крон', 'поисковики'],
   launchpad: ['запуск', 'чек-лист', 'префлайт', 'проверка кампании', 'launchpad', 'meta', 'google', 'трафик'],
   unit_econ: ['юнит экономика', 'калькулятор', 'cpl', 'cac', 'ltv', 'медиаплан', 'бюджет', 'окупаемость', 'unit economics'],
   alerts: ['уведомления', 'алерты', 'сообщения', 'telegram', 'звонки', 'alerts', 'колокольчик', 'важное'],
@@ -2081,6 +2084,7 @@ export default function Admin() {
         { key: 'unit_econ', label: 'Юнит-экономика', icon: Calculator },
         { key: 'attribution', label: 'Воронка', icon: BarChart3 },
         { key: 'seo', label: 'SEO и Поиск', icon: Globe },
+        { key: 'indexing', label: 'Индексация и Sitemap', icon: Radar },
         { key: 'meta', label: 'Meta CAPI', icon: Activity },
         { key: 'events', label: 'События', icon: Radio },
         { key: 'performance', label: 'Скорость', icon: Gauge },
@@ -2687,7 +2691,8 @@ export default function Admin() {
               {adminView === 'goals' && <AdminGoals password={password} />}
               {adminView === 'report' && <AdminReport password={password} />}
               {adminView === 'attribution' && <AdminAttribution password={password} />}
-              {adminView === 'seo' && <AdminSearchConsole password={password} />}
+              {adminView === 'seo' && <AdminSearchConsole password={password} onOpenIndexing={() => { void navigateToAdminSection('indexing'); }} />}
+              {adminView === 'indexing' && <AdminIndexing password={password} />}
               {adminView === 'meta' && <AdminMetaCenter password={password} />}
               {adminView === 'performance' && <AdminPerformance password={password} />}
               {adminView === 'content' && <AdminContentControl password={password} onRegisterLeaveGuard={registerLeaveGuard} />}

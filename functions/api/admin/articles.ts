@@ -23,6 +23,13 @@ import {
 } from '../../_lib/articles';
 import { getArticlePath } from '../../_lib/seo';
 import { json, readCappedJsonBody } from '../../_lib/http';
+import { isMissingSchemaError } from '../../_lib/migration-guard';
+import {
+  articleContentStamp,
+  persistUrlChannelResults,
+  recordIndexingRun,
+  submitToIndexNow,
+} from '../../_lib/seo-indexing';
 import type { Article, Env } from '../../_lib/types';
 
 interface AuthPayload {
@@ -48,7 +55,6 @@ interface SingleUpdatePayload {
 const MAX_ARTICLES = 500;
 const MAX_CONTENT_LENGTH = 120_000;
 const MAX_TEXT_LENGTH = 2_000;
-const ALLOWED_INDEXNOW_HOSTS = new Set(['api.indexnow.org']);
 const PROTECTED_ARTICLE_SLUG = 'kak-meta-ads-i-google-ads-sozdayut-effektivnuyu-voronku-prodazh';
 
 function getSiteUrl(env: Env, request: Request): string {
@@ -57,48 +63,46 @@ function getSiteUrl(env: Env, request: Request): string {
   return origin.replace(/\/$/, '');
 }
 
-const DEFAULT_INDEXNOW_KEY = '61487b66d6dc49dabfbd628839b66215';
-
 async function notifyIndexNow(env: Env, siteUrl: string, updatedArticles: Article[]): Promise<void> {
-  const host = new URL(siteUrl).host;
-  const key = env.INDEXNOW_KEY || (host === 'www.whalewzrd.com' ? DEFAULT_INDEXNOW_KEY : '');
-  if (!key) return;
-
-  const endpoint = env.INDEXNOW_ENDPOINT || 'https://api.indexnow.org/indexnow';
-  let parsedEndpoint: URL;
-  try {
-    parsedEndpoint = new URL(endpoint);
-  } catch {
-    return;
-  }
-  if (parsedEndpoint.protocol !== 'https:' || !ALLOWED_INDEXNOW_HOSTS.has(parsedEndpoint.host)) {
-    return;
-  }
   // Только опубликованные статьи и их реальные адреса: кейсы живут на /cases/,
-  // а черновики отдают 404 — пинговать их бессмысленно.
-  const urls = updatedArticles
-    .filter((article) => isPublishedArticle(article))
-    .map((article) => `${siteUrl}${getArticlePath(article)}`);
+  // черновики и запланированные на будущее отдают 404 — пинговать их рано.
+  const published = updatedArticles.filter((article) => isPublishedArticle(article));
+  if (published.length === 0) return;
 
-  if (urls.length === 0) return;
-
-  const response = await fetch(parsedEndpoint.toString(), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-    },
-    body: JSON.stringify({
-      host,
-      key,
-      keyLocation: `${siteUrl}/${key}.txt`,
-      urlList: urls.slice(0, 10000),
-    }),
-    cf: {
-      cacheEverything: false,
-      cacheTtl: 0,
-    },
+  const items = published.slice(0, 50).map((article) => {
+    const path = getArticlePath(article);
+    return {
+      url: `${siteUrl}${path}`,
+      path,
+      contentStamp: articleContentStamp(article),
+    };
   });
-  if (!response.ok) throw new Error(`IndexNow HTTP ${response.status}`);
+
+  const result = await submitToIndexNow(env, siteUrl, items.map((item) => item.url));
+
+  if (env.DB) {
+    try {
+      await persistUrlChannelResults(env.DB, 'indexnow', items, result.ok, result.error);
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'publish',
+        channel: 'indexnow',
+        status: result.ok ? 'ok' : 'error',
+        urls: items.map((item) => item.url),
+        summary: result.ok
+          ? `Автопинг при сохранении: IndexNow принял ${result.acceptedCount} URL.`
+          : `Автопинг при сохранении: ${result.error || `HTTP ${result.status}`}`,
+        details: result,
+      });
+    } catch (error) {
+      if (!isMissingSchemaError(error)) {
+        console.warn('[indexnow] Не удалось записать журнал отправки:', error);
+      }
+    }
+  }
+
+  if (!result.ok && result.endpoint) {
+    throw new Error(result.error || `IndexNow HTTP ${result.status}`);
+  }
 }
 
 function isValidArticlePayload(article: Article): boolean {
@@ -342,10 +346,27 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
     const siteUrl = getSiteUrl(env, request);
     const cacheTargets = buildSeoCacheTargets(siteUrl, allSlugs);
 
+    const existingBySlug = new Map(existing.map((article) => [article.slug, article]));
+    const changedPublished = updated.filter((article) => {
+      if (!isPublishedArticle(article)) return false;
+      const prev = existingBySlug.get(article.slug);
+      if (!prev || !isPublishedArticle(prev)) return true;
+      return (
+        prev.title !== article.title
+        || prev.description !== article.description
+        || prev.content !== article.content
+        || prev.image !== article.image
+        || prev.publishedAt !== article.publishedAt
+        || prev.updatedAt !== article.updatedAt
+      );
+    });
+
     const invalidationPromise = invalidateSeoCaches(cacheTargets);
     waitUntil(invalidationPromise.then(() => undefined));
     waitUntil(purgeCloudflareEdgeCache(env, cacheTargets).then(() => undefined));
-    waitUntil(notifyIndexNow(env, siteUrl, updated).catch(() => console.warn('[indexnow] Notification failed')));
+    if (changedPublished.length > 0) {
+      waitUntil(notifyIndexNow(env, siteUrl, changedPublished).catch(() => console.warn('[indexnow] Notification failed')));
+    }
 
     const invalidationReport = await invalidationPromise;
 

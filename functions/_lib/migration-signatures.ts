@@ -410,4 +410,11 @@ export const MIGRATION_SIGNATURES: readonly MigrationSignature[] = [
     indexes: [],
     triggers: [],
   },
+  {
+    file: '0049_seo_indexing.sql',
+    tables: ['seo_indexing_settings', 'seo_indexing_urls', 'seo_indexing_runs'],
+    columns: {},
+    indexes: ['idx_seo_indexing_urls_path', 'idx_seo_indexing_runs_created'],
+    triggers: [],
+  },
 ];

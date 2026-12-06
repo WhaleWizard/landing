@@ -1,0 +1,64 @@
+import { verifyDebugSecret } from '../_lib/auth';
+import { CACHE_CONTROL } from '../_lib/cache';
+import { json, readCappedJsonBody } from '../_lib/http';
+import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
+import { enforceRateLimit } from '../_lib/rate-limit';
+import { runDailyIndexingPipeline } from '../_lib/seo-indexing';
+import type { Env } from '../_lib/types';
+
+const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
+
+/**
+ * Автоматический прогон индексации в конце дня (вызывается по расписанию
+ * из внешнего Cloudflare Worker `meta-outbox-cron` с секретом `x-meta-debug-secret`).
+ *
+ * Проверяет расписание в часовом поясе Ташкента (Asia/Tashkent), берёт только
+ * сегодняшние и ещё не отправленные страницы в рамках дневного лимита без спама
+ * и гарантирует запуск не чаще одного раза в сутки.
+ */
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+
+  const provided = request.headers.get('x-meta-debug-secret') || undefined;
+  if (!verifyDebugSecret(provided, env)) {
+    return json(
+      { success: false, error: 'META_CAPI_DEBUG_SECRET is required and must match x-meta-debug-secret' },
+      { status: 403, headers: noStore },
+    );
+  }
+
+  if (!env.DB) {
+    return json({ success: false, error: 'D1 (DB) не подключена' }, { status: 503, headers: noStore });
+  }
+
+  const rawBody = await readCappedJsonBody(request).catch(() => null);
+  const body = (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
+    ? rawBody
+    : null) as { force?: boolean } | null;
+
+  try {
+    const result = await runDailyIndexingPipeline(env, env.DB, {
+      triggerSource: 'cron',
+      request,
+      waitUntil,
+      force: Boolean(body?.force),
+    });
+    return json({ success: true, ...result }, { headers: noStore });
+  } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return migrationRequiredResponse(
+        error,
+        '0049_seo_indexing.sql',
+        'до неё автоматическая индексация в конце дня не может сохранить расписание и журнал.',
+      );
+    }
+    return json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'seo-indexing-run failed',
+      },
+      { status: 500, headers: noStore },
+    );
+  }
+};

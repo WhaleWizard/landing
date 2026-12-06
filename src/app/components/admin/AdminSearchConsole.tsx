@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowDownUp, ArrowUp, CheckCircle2, Copy,
   ExternalLink, Globe, Info, Key,
-  Lightbulb, RefreshCw, Search, ShieldAlert, Sparkles, X,
+  Lightbulb, Radar, RefreshCw, Search, ShieldAlert, Sparkles, X,
 } from 'lucide-react';
 import { AdminSelect } from './AdminUI';
 import { gscCalendarDays, gscSegments } from '../../utils/gscCalendar';
@@ -14,6 +14,7 @@ import type {
 
 interface AdminSearchConsoleProps {
   password: string;
+  onOpenIndexing?: () => void;
 }
 
 type TabKey = 'queries' | 'pages' | 'growth' | 'setup';
@@ -30,7 +31,7 @@ function ruFixed1(value: number): string {
   return value.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
-export default function AdminSearchConsole({ password }: AdminSearchConsoleProps) {
+export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSearchConsoleProps) {
   const [snapshot, setData] = useState<SearchConsoleResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +196,17 @@ export default function AdminSearchConsole({ password }: AdminSearchConsoleProps
               onValueChange={(val) => setDays(Number(val))}
             />
           </div>
+          {onOpenIndexing && (
+            <button
+              type="button"
+              onClick={onOpenIndexing}
+              className="admin-button admin-button--secondary admin-button--compact"
+              title="Открыть центр управления Sitemap и индексацией"
+            >
+              <Radar size={14} aria-hidden="true" />
+              <span>Индексация и Sitemap</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void loadData(days)}

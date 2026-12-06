@@ -154,6 +154,7 @@ function PublishSchedulePanel({
     <div className="space-y-3">
       <p className="admin-meta">
         Выберите статьи и ритм — панель разложит их по дням в случайное время. Время ташкентское.
+        В час публикации статьи сами попадают в sitemap.xml, а автоотправку в поисковики в конце дня можно включить в разделе «Индексация и Sitemap».
       </p>
 
       <div className="flex items-center justify-between gap-2 text-xs">

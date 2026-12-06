@@ -1,6 +1,8 @@
 import type { Article } from './types';
 import { sanitizeArticleHtml } from './sanitize';
 import { getArticleServiceLink } from '../../src/app/data/articleServiceLink';
+import { categoryDisplayLabel, sectionOfArticle } from '../../src/app/data/blogSections';
+import { hasCustomCover } from '../../src/app/utils/articleCover';
 
 // Google обходит сайт не только под именем Googlebot. Проверка URL и запрос
 // индексирования в Search Console ходят под Google-InspectionTool, а качество
@@ -249,7 +251,82 @@ export function buildArticleMeta(siteUrl: string, article: Article, sectionPath 
   };
 }
 
-export function renderArticleHtml(siteUrl: string, article: Article, sectionPath = getArticleSectionPath(article)): string {
+export interface BotArticleRenderOptions {
+  relatedArticles?: Article[];
+  freshArticles?: Article[];
+}
+
+function normalizeSeoTokens(value = ''): string[] {
+  return String(value)
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length > 2);
+}
+
+/**
+ * Подбирает 3 похожие статьи из того же раздела/кластера для HTML-версии бота,
+ * чтобы перелинковка внутри тематических кластеров работала и без JavaScript.
+ */
+export function selectBotRelatedArticles(
+  allArticles: Article[],
+  currentArticle: Article,
+  limit = 3,
+): Article[] {
+  const currentIsCase = isCaseArticle(currentArticle);
+  const currentSectionId = sectionOfArticle(currentArticle)?.id;
+  const currentTags = new Set((currentArticle.tags || []).map((tag) => String(tag).toLowerCase()));
+  const currentTokens = new Set(normalizeSeoTokens(`${currentArticle.title} ${currentArticle.description}`));
+
+  return allArticles
+    .filter((article) => (
+      article.slug !== currentArticle.slug
+      && isCaseArticle(article) === currentIsCase
+    ))
+    .map((article) => {
+      const articleSectionId = sectionOfArticle(article)?.id;
+      const sameSection = currentSectionId && articleSectionId
+        ? Number(currentSectionId === articleSectionId) * 3
+        : Number(article.category === currentArticle.category) * 3;
+      const tagsScore = (article.tags || []).reduce(
+        (acc, tag) => acc + Number(currentTags.has(String(tag).toLowerCase())),
+        0,
+      );
+      const articleTokens = normalizeSeoTokens(`${article.title} ${article.description}`);
+      const tokenScore = articleTokens.reduce((acc, token) => acc + Number(currentTokens.has(token)), 0);
+      return { article, score: sameSection + tagsScore * 2 + tokenScore };
+    })
+    .sort((a, b) => (b.score - a.score) || (feedPublicationTime(b.article) - feedPublicationTime(a.article)))
+    .slice(0, limit)
+    .map(({ article }) => article);
+}
+
+/**
+ * Подбирает свежайшие опубликованные материалы, не вошедшие в текущий и похожие,
+ * чтобы старые проиндексированные страницы передавали краулинговый вес новым статьям.
+ */
+export function selectBotFreshArticles(
+  allArticles: Article[],
+  excludedSlugs: Set<string>,
+  limit = 3,
+): Article[] {
+  return [...allArticles]
+    .filter((article) => article.slug && !excludedSlugs.has(article.slug))
+    .sort((a, b) => (
+      feedPublicationTime(b) - feedPublicationTime(a)
+      || (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0)
+      || Number(b.id || 0) - Number(a.id || 0)
+    ))
+    .slice(0, limit);
+}
+
+export function renderArticleHtml(
+  siteUrl: string,
+  article: Article,
+  sectionPath = getArticleSectionPath(article),
+  options: BotArticleRenderOptions = {},
+): string {
   const canonical = `${siteUrl}${sectionPath}/${article.slug}`;
   const sectionLabel = getSectionLabel(sectionPath);
   const ogImage = toAbsoluteUrl(siteUrl, article.image || '/og-image-v2.jpg');
@@ -262,6 +339,11 @@ export function renderArticleHtml(siteUrl: string, article: Article, sectionPath
   const faqItems = (article.faq || []).filter((item) => item?.question && item?.answer);
   const safeContent = sanitizeArticleHtml(article.content || '');
   const serviceLink = getArticleServiceLink(article.slug);
+  const relatedArticles = (options.relatedArticles || []).filter((item) => item?.slug && item.slug !== article.slug);
+  const freshArticles = (options.freshArticles || []).filter((item) => item?.slug && item.slug !== article.slug);
+  const hasCover = typeof hasCustomCover === 'function'
+    ? hasCustomCover(article.image)
+    : Boolean(article.image && article.image !== '/og-image-v2.jpg');
 
   return `<!doctype html>
 <html lang="ru">
@@ -287,6 +369,7 @@ export function renderArticleHtml(siteUrl: string, article: Article, sectionPath
   <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
   <meta name="twitter:url" content="${escapeHtml(canonical)}" />
   <link rel="canonical" href="${escapeHtml(canonical)}" />
+  <link rel="alternate" type="application/rss+xml" title="Whale Wizard Blog Feed" href="/feed.xml" />
   <link rel="alternate" hreflang="ru" href="${escapeHtml(canonical)}" />
   <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
   <script type="application/ld+json">${articleJsonLd(siteUrl, article, sectionPath)}</script>
@@ -303,6 +386,7 @@ export function renderArticleHtml(siteUrl: string, article: Article, sectionPath
         <h1>${escapeHtml(article.title)}</h1>
         <p>${escapeHtml(description)}</p>
         <p><strong>Категория:</strong> ${escapeHtml(article.category)} | <strong>Дата:</strong> ${escapeHtml(articleDateLabel(article))}${article.readTime ? ` | <strong>Время чтения:</strong> ${escapeHtml(formatReadTime(article.readTime))}` : ''}</p>
+        ${hasCover ? `<figure><img src="${escapeHtml(ogImage)}" alt="${escapeHtml(article.title)}" loading="eager" /></figure>` : ''}
       </header>
       ${article.summary ? `<aside><h2>Краткий ответ</h2><p>${escapeHtml(article.summary)}</p></aside>` : ''}
       ${keyTakeaways.length > 0 ? `<section><h2>Ключевые тезисы</h2><ul>${keyTakeaways.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}
@@ -311,10 +395,14 @@ ${safeContent}
       </section>
       ${serviceLink ? `<p><a href="${escapeHtml(serviceLink.href)}">${escapeHtml(serviceLink.label)}</a></p>` : ''}
       ${faqItems.length > 0 ? `<section><h2>FAQ</h2>${faqItems.map((item) => `<details><summary>${escapeHtml(item.question)}</summary><p>${escapeHtml(item.answer)}</p></details>`).join('')}</section>` : ''}
+      ${relatedArticles.length > 0 ? `<section aria-label="${sectionPath === '/cases' ? 'Похожие кейсы' : 'Похожие статьи'}"><h2>${sectionPath === '/cases' ? 'Похожие кейсы' : 'Похожие статьи'}</h2><ul>${relatedArticles.map((item) => `<li><a href="${escapeHtml(getArticlePath(item))}">${escapeHtml(item.title)}</a>${item.description ? ` — ${escapeHtml(item.description)}` : ''}</li>`).join('')}</ul></section>` : ''}
+      ${freshArticles.length > 0 ? `<section aria-label="Свежие материалы"><h2>Свежие материалы</h2><ul>${freshArticles.map((item) => `<li><a href="${escapeHtml(getArticlePath(item))}">${escapeHtml(item.title)}</a>${item.publishedAt || item.date ? ` (${escapeHtml(articleDateLabel(item))})` : ''}</li>`).join('')}</ul></section>` : ''}
       <footer style="margin-top:40px;padding-top:20px;border-top:1px solid #eee">
         <h2>Услуги performance-маркетинга и аналитика</h2>
         <nav aria-label="Связанные услуги и материалы">
           <ul>
+            <li><a href="/">Главная</a></li>
+            <li><a href="/blog/">Все статьи блога</a></li>
             <li><a href="/meta-ads/">Таргетированная реклама в Instagram и Facebook (Meta Ads)</a></li>
             <li><a href="/meta-apps/">Продвижение мобильных приложений в Meta Ads под ключ</a></li>
             <li><a href="/google-ads/">Контекстная реклама в Google Ads: Поиск, PMax, Ремаркетинг</a></li>
@@ -326,6 +414,195 @@ ${safeContent}
         </nav>
       </footer>
     </article>
+  </main>
+</body>
+</html>`;
+}
+
+export interface BotCatalogRenderOptions {
+  sectionPath: '/blog' | '/cases';
+  articles: Article[];
+  totalCount: number;
+  allSectionCount?: number;
+  page: number;
+  totalPages: number;
+  topic?: string;
+  topicLabel?: string;
+  topics?: Array<{ id: string; label: string; count: number }>;
+  isSearchNoIndex?: boolean;
+}
+
+function buildCatalogPageUrl(siteUrl: string, sectionPath: '/blog' | '/cases', page: number, topic?: string): string {
+  const params = new URLSearchParams();
+  if (topic) params.set('topic', topic);
+  if (page > 1) params.set('page', String(page));
+  const query = params.toString();
+  return `${siteUrl}${sectionPath}/${query ? `?${query}` : ''}`;
+}
+
+function buildCatalogPageHref(sectionPath: '/blog' | '/cases', page: number, topic?: string): string {
+  const params = new URLSearchParams();
+  if (topic) params.set('topic', topic);
+  if (page > 1) params.set('page', String(page));
+  const query = params.toString();
+  return `${sectionPath}/${query ? `?${query}` : ''}`;
+}
+
+/**
+ * Серверная HTML-версия каталога `/blog/` и `/cases/` для поисковых и AI-роботов.
+ *
+ * Статический `dist/blog/index.html` содержит лишь первые 24 статьи от даты
+ * последнего деплоя, а пагинация в SPA выполнена кнопкой. Этот рендер отдаёт
+ * ботам живой список из D1 со всеми вышедшими по расписанию статьями и
+ * реальными HTML-ссылками пагинации (`?page=2`, `?page=3`...) и разделов.
+ */
+export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRenderOptions): string {
+  const {
+    sectionPath,
+    articles,
+    totalCount,
+    allSectionCount = totalCount,
+    page,
+    totalPages,
+    topic = '',
+    topicLabel = '',
+    topics = [],
+    isSearchNoIndex = false,
+  } = options;
+  const isCases = sectionPath === '/cases';
+  const sectionLabel = getSectionLabel(sectionPath);
+  const baseTitle = isCases
+    ? 'Кейсы по таргету и Google Ads: бюджеты, цена заявки, ROI'
+    : topicLabel
+      ? `${topicLabel}: статьи о рекламе и аналитике`
+      : 'Блог о таргете и Google Ads: как получать заявки из рекламы';
+  const pageSuffix = page > 1 ? ` — страница ${page}` : '';
+  const title = `${baseTitle}${pageSuffix} | Whale Wizard`;
+  const description = isCases
+    ? 'Кейсы рекламы в Instagram, Facebook и Google: задача, бюджет, цена заявки, ROI и что сработало. Премиум-услуги, e-commerce, инфобизнес, B2C, мобильные приложения.'
+    : 'Статьи о рекламе в Instagram, Facebook и Google Ads: запуск, снижение цены заявки, аналитика, продвижение мобильных приложений. Практика без воды и обещаний.';
+  const canonical = isSearchNoIndex
+    ? `${siteUrl}${sectionPath}/`
+    : buildCatalogPageUrl(siteUrl, sectionPath, page, topic);
+  const prevUrl = !isSearchNoIndex && page > 1 ? buildCatalogPageUrl(siteUrl, sectionPath, page - 1, topic) : '';
+  const nextUrl = !isSearchNoIndex && page < totalPages ? buildCatalogPageUrl(siteUrl, sectionPath, page + 1, topic) : '';
+  const h1 = isCases
+    ? 'Кейсы и разборы'
+    : topicLabel
+      ? `Блог: ${topicLabel}`
+      : 'Решения для реальных задач';
+  const lead = isCases
+    ? 'В каждом материале — исходная задача, принятые решения, цифры и ограничения результата.'
+    : 'Разборы, которые помогают принять решение: запуск рекламы, снижение цены заявки, аналитика, продвижение приложений.';
+
+  const breadcrumbJson = safeJsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Главная', item: `${siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: sectionLabel, item: `${siteUrl}${sectionPath}/` },
+    ],
+  });
+
+  const collectionJson = safeJsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: baseTitle,
+    description,
+    url: canonical,
+    inLanguage: 'ru',
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: totalCount,
+      itemListElement: articles.map((article, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        url: `${siteUrl}${getArticlePath(article)}`,
+        name: article.title,
+      })),
+    },
+  });
+
+  const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
+
+  return `<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
+  <meta name="robots" content="${isSearchNoIndex ? 'noindex, follow, noarchive' : 'index, follow'}" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(description)}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="${escapeHtml(canonical)}" />
+  <meta property="og:image" content="${escapeHtml(`${siteUrl}/og-image-v2.jpg`)}" />
+  <meta property="og:site_name" content="Whale Wizard" />
+  <meta property="og:locale" content="ru_RU" />
+  <link rel="canonical" href="${escapeHtml(canonical)}" />
+  ${prevUrl ? `<link rel="prev" href="${escapeHtml(prevUrl)}" />` : ''}
+  ${nextUrl ? `<link rel="next" href="${escapeHtml(nextUrl)}" />` : ''}
+  <link rel="alternate" type="application/rss+xml" title="Whale Wizard Blog Feed" href="/feed.xml" />
+  <link rel="alternate" hreflang="ru" href="${escapeHtml(canonical)}" />
+  <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
+  <script type="application/ld+json">${breadcrumbJson}</script>
+  <script type="application/ld+json">${collectionJson}</script>
+</head>
+<body>
+  <main>
+    <nav aria-label="breadcrumb">
+      <a href="/">Главная</a> › <span>${escapeHtml(sectionLabel)}</span>
+    </nav>
+    <header>
+      <h1>${escapeHtml(h1)}${page > 1 ? ` — страница ${page}` : ''}</h1>
+      <p>${escapeHtml(lead)} Всего материалов: ${totalCount}.</p>
+    </header>
+    ${!isCases && topics.length > 0 ? `<nav aria-label="Разделы блога">
+      <ul>
+        <li><a href="/blog/">Все темы (${allSectionCount})</a></li>
+        ${topics.map((item) => `<li><a href="/blog/?topic=${encodeURIComponent(item.id)}">${escapeHtml(item.label)} (${item.count})</a></li>`).join('\n        ')}
+      </ul>
+    </nav>` : ''}
+    <section aria-label="${escapeHtml(sectionLabel)}">
+      ${articles.map((article) => {
+        const href = getArticlePath(article);
+        const label = categoryDisplayLabel(article.category);
+        const readTime = formatReadTime(article.readTime);
+        const dateLabel = articleDateLabel(article);
+        const excerpt = buildSeoDescription(article);
+        return `<article>
+        <h2><a href="${escapeHtml(href)}">${escapeHtml(article.title)}</a></h2>
+        <p>${escapeHtml([label, dateLabel, readTime].filter(Boolean).join(' · '))}</p>
+        <p>${escapeHtml(excerpt)}</p>
+      </article>`;
+      }).join('\n      ')}
+    </section>
+    ${totalPages > 1 ? `<nav aria-label="Страницы">
+      <ul>
+        ${pageNumbers.map((num) => `<li>${num === page ? `<strong>${num}</strong>` : `<a href="${escapeHtml(buildCatalogPageHref(sectionPath, num, topic))}">${num}</a>`}</li>`).join(' ')}
+      </ul>
+    </nav>` : ''}
+    <footer style="margin-top:40px;padding-top:20px;border-top:1px solid #eee">
+      <nav aria-label="Навигация по сайту">
+        <ul>
+          <li><a href="/">Главная</a></li>
+          <li><a href="/meta-ads/">Таргетированная реклама Meta Ads</a></li>
+          <li><a href="/meta-apps/">Продвижение мобильных приложений</a></li>
+          <li><a href="/google-ads/">Контекстная реклама Google Ads</a></li>
+          <li><a href="/consult/">Консультация маркетолога ($70)</a></li>
+          <li><a href="/blog/">Блог</a></li>
+          <li><a href="/cases/">Кейсы</a></li>
+          <li><a href="/faq/">Вопросы и ответы</a></li>
+          <li><a href="/marketing-glossary/">Словарь метрик</a></li>
+          <li><a href="/calculator/">Калькулятор бюджета</a></li>
+          <li><a href="/roi-calculator/">Калькулятор окупаемости</a></li>
+          <li><a href="/about/">Обо мне</a></li>
+          <li><a href="/sitemap.xml">Карта сайта (XML)</a></li>
+          <li><a href="/feed.xml">RSS-лента</a></li>
+        </ul>
+      </nav>
+    </footer>
   </main>
 </body>
 </html>`;

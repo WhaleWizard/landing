@@ -20546,3 +20546,194 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
 .admin-root .admin-sidebar__signout:focus-visible { outline: 2px solid var(--adm-primary); outline-offset: 2px; }
 .admin-root[data-sidebar-collapsed='true'] .admin-sidebar__signout span { display: none; }
 
+/* ==========================================================================
+   Индексация и Sitemap (AdminIndexing)
+   ========================================================================== */
+
+.admin-root .admin-idx-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.admin-root .admin-idx-panel {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-root .admin-idx-panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-root .admin-idx-action-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-root .admin-idx-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+}
+
+.admin-root .admin-idx-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 14px;
+}
+
+.admin-root .admin-idx-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.admin-root .admin-idx-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--adm-primary-tint);
+  border-bottom: 1px solid var(--adm-border);
+  font-size: 0.8125rem;
+}
+
+.admin-root .admin-idx-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-root .admin-idx-page-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 420px;
+}
+
+.admin-root .admin-idx-path-link {
+  font-size: 0.75rem;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.admin-root .admin-idx-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-root .admin-idx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-root .admin-idx-badge--ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.admin-root .admin-idx-badge--warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.admin-root .admin-idx-badge--err {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.admin-root .admin-idx-badge--muted {
+  background: var(--adm-surface-subtle);
+  color: var(--adm-text-secondary);
+  border: 1px solid var(--adm-border);
+}
+
+.admin-root .admin-idx-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.admin-root .admin-idx-copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--adm-surface-subtle);
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-root .admin-idx-code {
+  margin: 0;
+  padding: 12px;
+  background: var(--adm-surface-subtle);
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.admin-root .admin-idx-status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.admin-root .admin-idx-status-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.admin-root .admin-idx-status-list svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+@media (max-width: 480px) {
+  .admin-root .admin-idx-top-grid,
+  .admin-root .admin-idx-setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .admin-root .admin-idx-row-actions .admin-button--compact {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+

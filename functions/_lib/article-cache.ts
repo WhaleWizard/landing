@@ -1,4 +1,5 @@
 import { deleteCacheByUrl } from './cache';
+import { staticPageCacheKey } from './static-page-cache-key';
 import type { Env } from './types';
 
 /**
@@ -16,6 +17,11 @@ export function buildSeoCacheTargets(siteUrl: string, articleSlugs: string[]): s
     // показывали прежнюю версию до пяти минут после правки.
     `${siteUrl}/llms.txt`,
     `${siteUrl}/llms-full.txt`,
+    `${siteUrl}/`,
+    `${siteUrl}/blog/`,
+    `${siteUrl}/blog/?page=2`,
+    `${siteUrl}/blog/?page=3`,
+    `${siteUrl}/cases/`,
     ...articleSlugs.flatMap((slug) => [
       `${siteUrl}/api/articles?slug=${encodeURIComponent(slug)}`,
       `${siteUrl}/blog/${slug}`,
@@ -60,7 +66,17 @@ export async function purgeCloudflareEdgeCache(env: Env, urls: string[]): Promis
 }
 
 export async function invalidateSeoCaches(targets: string[]): Promise<CacheInvalidationReport> {
-  const settled = await Promise.allSettled(targets.map((url) => deleteCacheByUrl(url)));
+  const settled = await Promise.allSettled(
+    targets.map(async (url) => {
+      await deleteCacheByUrl(url);
+      if (typeof caches !== 'undefined' && caches?.default && typeof caches.default.delete === 'function') {
+        const parsed = new URL(url);
+        if (!parsed.pathname.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(parsed.pathname) && !parsed.search) {
+          await caches.default.delete(staticPageCacheKey(parsed));
+        }
+      }
+    }),
+  );
   const successful: string[] = [];
   const failed: string[] = [];
 

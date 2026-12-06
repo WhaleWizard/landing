@@ -1,6 +1,6 @@
 import { renamedArticleSlug } from '../../shared/article-redirects';
 import { CACHE_CONTROL, matchCache, putCache } from './cache';
-import { fetchArticleCandidatesWithFallback, filterVisibleArticles } from './articles';
+import { fetchArticleCandidatesWithFallback, fetchArticleSummariesWithFallback, filterVisibleArticles } from './articles';
 import {
   buildArticleMeta,
   findArticleBySlugPrefix,
@@ -9,6 +9,8 @@ import {
   isBotRequest,
   renderArticleHtml,
   renderArticleNotFoundHtml,
+  selectBotFreshArticles,
+  selectBotRelatedArticles,
 } from './seo';
 import type { Article, Env } from './types';
 
@@ -402,8 +404,15 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
       });
     }
 
+    const visibleSummaries = await fetchArticleSummariesWithFallback(env, request)
+      .then((rows) => filterVisibleArticles(rows))
+      .catch(() => [] as Article[]);
+    const relatedArticles = selectBotRelatedArticles(visibleSummaries, article, 3);
+    const excludedSlugs = new Set([article.slug, ...relatedArticles.map((item) => item.slug)]);
+    const freshArticles = selectBotFreshArticles(visibleSummaries, excludedSlugs, 3);
+
     const response = htmlResponse(
-      renderArticleHtml(siteUrl, article, sectionPath),
+      renderArticleHtml(siteUrl, article, sectionPath, { relatedArticles, freshArticles }),
       200,
       CACHE_CONTROL.botArticle,
     );

@@ -87,6 +87,9 @@ export interface Env {
   PAGESPEED_API_KEY?: string;
   INDEXNOW_KEY?: string;
   INDEXNOW_ENDPOINT?: string;
+  BING_WEBMASTER_API_KEY?: string;
+  YANDEX_WEBMASTER_TOKEN?: string;
+  YANDEX_WEBMASTER_HOST_ID?: string;
   // Глобальная очистка кэша Cloudflare после сохранения статей (опционально):
   // без них чистится только кэш текущего дата-центра.
   CF_ZONE_ID?: string;

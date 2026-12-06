@@ -10,6 +10,7 @@ import {
 } from './_lib/page-locks';
 import type { Env } from './_lib/types';
 import { staticPageCacheKey } from './_lib/static-page-cache-key';
+import { isBotRequest } from './_lib/seo';
 import { CHUNK_RECOVERY_QUERY, isRecentChunkRecovery } from '../shared/chunk-recovery';
 
 const CANONICAL_HOST = 'www.whalewzrd.com';
@@ -224,9 +225,15 @@ async function staticPage(
   next: () => Promise<Response>,
   waitUntil: (promise: Promise<unknown>) => void,
 ): Promise<Response> {
-  // Article handlers own their cache. A crawler's HTML is stored under the
-  // canonical URL, the same key the static cache would look up for a browser.
-  if (request.method !== 'GET' || /^\/(?:blog|cases)\/[^/]+\/?$/.test(url.pathname)) return next();
+  // Article handlers and bot catalog handlers own their cache. A crawler's HTML
+  // varies by User-Agent, so bots on /blog/ and /cases/ must bypass staticPage.
+  if (
+    request.method !== 'GET'
+    || /^\/(?:blog|cases)\/[^/]+\/?$/.test(url.pathname)
+    || (/^\/(?:blog|cases)\/?$/.test(url.pathname) && isBotRequest(request))
+  ) {
+    return next();
+  }
   const key = staticPageCacheKey(url);
   const recovering = isRecentChunkRecovery(url.searchParams.get(CHUNK_RECOVERY_QUERY));
   try {

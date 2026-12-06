@@ -4,6 +4,7 @@ import { getArticlePath, renderSitemapXml } from './_lib/seo';
 import { findPageLock, readPageLockSnapshot } from './_lib/page-locks';
 import { xml } from './_lib/http';
 import { headFromGet } from './_lib/article-page';
+import { compareBlogArticlesNewest } from '../src/app/utils/blogListing';
 import type { Env } from './_lib/types';
 
 const STATIC_ROUTES = ['/', '/blog', '/cases', '/about', '/faq', '/marketing-glossary', '/calculator', '/roi-calculator', '/privacy-policy', '/offer', '/cookie-policy', '/meta-ads', '/meta-apps', '/google-ads', '/consult'];
@@ -28,7 +29,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     const { locks } = await readPageLockSnapshot(env, waitUntil);
     const now = new Date();
     const cacheControl = articleCollectionCacheControl(CACHE_CONTROL.sitemap, allArticles, now.getTime());
-    const articles = filterVisibleArticles(allArticles, now.toISOString());
+    const articles = filterVisibleArticles(allArticles, now.toISOString()).sort(compareBlogArticlesNewest);
     const articleRoutes = articles.map((article) => getArticlePath(article));
     const articleDates = Object.fromEntries(
       articles.map((article) => [

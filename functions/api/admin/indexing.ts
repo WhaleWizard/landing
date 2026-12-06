@@ -1,0 +1,515 @@
+import { verifyAdminPassword } from '../../_lib/auth';
+import { CACHE_CONTROL } from '../../_lib/cache';
+import { json, readCappedJsonBody } from '../../_lib/http';
+import { isMissingSchemaError, migrationRequiredResponse } from '../../_lib/migration-guard';
+import { enforceRateLimit } from '../../_lib/rate-limit';
+import {
+  DEFAULT_INDEXNOW_KEY,
+  collectIndexableInventory,
+  extractGoogleServiceAccountEmail,
+  fetchGscSitemapsStatus,
+  inspectGoogleUrls,
+  persistGoogleInspectionResults,
+  persistUrlChannelResults,
+  readIndexingSettings,
+  readRecentIndexingRuns,
+  recordIndexingRun,
+  refreshSitemapCaches,
+  runDailyIndexingPipeline,
+  saveIndexingSettings,
+  selectPrioritizedPendingUrls,
+  submitGscSitemap,
+  submitToBingWebmaster,
+  submitToIndexNow,
+  submitToYandexWebmaster,
+  tashkentClock,
+  triggerStaticRebuild,
+  type GscSitemapSummary,
+  type InventoryUrlItem,
+} from '../../_lib/seo-indexing';
+import type { Env } from '../../_lib/types';
+
+const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
+
+interface IndexingPostBody {
+  action?: string;
+  settings?: Record<string, unknown>;
+  urls?: unknown;
+  limit?: unknown;
+  force?: unknown;
+}
+
+function dbMissingResponse(): Response {
+  return json(
+    { success: false, error: 'База данных D1 (DB) не подключена.' },
+    { status: 503, headers: noStore },
+  );
+}
+
+function indexingMigrationResponse(error: unknown): Response {
+  return migrationRequiredResponse(
+    error,
+    '0049_seo_indexing.sql',
+    'до неё раздел «Индексация и Sitemap» не может хранить настройки автоотправки, статусы URL и журнал уведомлений.',
+  );
+}
+
+function parseUrlSelection(raw: unknown, items: InventoryUrlItem[], maxCount: number): InventoryUrlItem[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const byUrl = new Map<string, InventoryUrlItem>();
+  for (const item of items) {
+    byUrl.set(item.url, item);
+    byUrl.set(item.path, item);
+  }
+  const picked: InventoryUrlItem[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const matched = byUrl.get(entry.trim());
+    if (!matched || seen.has(matched.url)) continue;
+    seen.add(matched.url);
+    picked.push(matched);
+    if (picked.length >= maxCount) break;
+  }
+  return picked;
+}
+
+function selectUrlsForGoogleInspection(items: InventoryUrlItem[], limit = 15): InventoryUrlItem[] {
+  const rank = (item: InventoryUrlItem): number => {
+    if (!item.state?.googleInspectedAt) {
+      if (item.publishedToday) return 0;
+      if (item.kind !== 'static') return 1;
+      return 2;
+    }
+    if (item.state.googleVerdict && item.state.googleVerdict !== 'PASS') return 3;
+    return 4;
+  };
+  return [...items]
+    .sort((a, b) => {
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) return rankDiff;
+      const aInspect = Date.parse(a.state?.googleInspectedAt || '') || 0;
+      const bInspect = Date.parse(b.state?.googleInspectedAt || '') || 0;
+      if (aInspect !== bInspect) return aInspect - bInspect;
+      const aPub = Date.parse(a.publishedAt || a.updatedAt || '') || 0;
+      const bPub = Date.parse(b.publishedAt || b.updatedAt || '') || 0;
+      return bPub - aPub;
+    })
+    .slice(0, Math.min(15, Math.max(1, limit)));
+}
+
+function slugFromItem(item: InventoryUrlItem): string {
+  const match = /^\/(?:blog|cases)\/([^/]+)\/?$/.exec(item.path);
+  return match?.[1] || '';
+}
+
+export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if (!verifyAdminPassword(request.headers.get('X-Admin-Password') || '', env)) {
+    return json({ success: false, error: 'Unauthorized' }, { status: 401, headers: noStore });
+  }
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+  if (!env.DB) return dbMissingResponse();
+
+  const includeGsc = new URL(request.url).searchParams.get('gsc') !== '0';
+
+  try {
+    const [settings, inventory, runs] = await Promise.all([
+      readIndexingSettings(env.DB),
+      collectIndexableInventory(env, request, waitUntil),
+      readRecentIndexingRuns(env.DB, 30),
+    ]);
+
+    const rawCredentials = env.GSC_SERVICE_ACCOUNT_JSON || env.GOOGLE_SEARCH_CONSOLE_KEY;
+    const gscConfigured = Boolean(String(rawCredentials || '').trim());
+    const gscClientEmail = extractGoogleServiceAccountEmail(rawCredentials);
+    const gscProperty = env.GSC_PROPERTY?.trim() || 'sc-domain:whalewzrd.com';
+
+    const gscSitemap: GscSitemapSummary = includeGsc
+      ? await fetchGscSitemapsStatus(env, inventory.siteUrl)
+      : {
+          configured: gscConfigured,
+          ok: false,
+          propertyName: gscProperty,
+          clientEmail: gscClientEmail,
+          sitemapUrl: `${inventory.siteUrl}/sitemap.xml`,
+          sitemapFound: false,
+          lastSubmitted: settings.lastGscSitemapAt,
+          lastDownloaded: null,
+          isPending: false,
+          errors: 0,
+          warnings: 0,
+          submittedUrls: null,
+          indexedUrls: null,
+        };
+
+    const visiblePaths = new Set(inventory.visibleArticles.map((article) => article.slug));
+    const scheduledFutureCount = inventory.allArticles.filter((article) => (
+      article.status !== 'draft'
+      && !visiblePaths.has(article.slug)
+      && Boolean(article.publishedAt)
+    )).length;
+
+    const articlesCount = inventory.items.filter((item) => item.kind === 'article').length;
+    const casesCount = inventory.items.filter((item) => item.kind === 'case').length;
+    const staticCount = inventory.items.filter((item) => item.kind === 'static').length;
+    const publishedTodayCount = inventory.items.filter((item) => item.publishedToday).length;
+    const pendingIndexNowCount = inventory.items.filter((item) => item.needsIndexNow).length;
+    const sentIndexNowCount = inventory.items.filter((item) => !item.needsIndexNow).length;
+    const googleInspectedCount = inventory.items.filter((item) => Boolean(item.state?.googleInspectedAt)).length;
+    const googleIndexedCount = inventory.items.filter((item) => item.state?.googleVerdict === 'PASS').length;
+    const googleNotIndexedCount = inventory.items.filter(
+      (item) => Boolean(item.state?.googleInspectedAt) && item.state?.googleVerdict !== 'PASS',
+    ).length;
+    const bingSentCount = inventory.items.filter(
+      (item) => item.state?.bingStatus === 'sent' && item.state?.bingStamp === item.contentStamp,
+    ).length;
+    const yandexSentCount = inventory.items.filter(
+      (item) => item.state?.yandexStatus === 'sent' && item.state?.yandexStamp === item.contentStamp,
+    ).length;
+
+    const nextBatch = selectPrioritizedPendingUrls(inventory.items, settings.dailyLimit, 'indexnow')
+      .map((item) => item.url);
+
+    let host = 'www.whalewzrd.com';
+    try {
+      host = new URL(inventory.siteUrl).host;
+    } catch {
+      host = 'www.whalewzrd.com';
+    }
+    const indexNowKey = env.INDEXNOW_KEY || (host === 'www.whalewzrd.com' ? DEFAULT_INDEXNOW_KEY : '');
+
+    return json({
+      success: true,
+      siteUrl: inventory.siteUrl,
+      sitemapUrl: `${inventory.siteUrl}/sitemap.xml`,
+      rssUrl: `${inventory.siteUrl}/feed.xml`,
+      todayDay: inventory.todayDay,
+      tashkentNow: tashkentClock(),
+      settings,
+      gscSitemap,
+      stats: {
+        totalUrls: inventory.items.length,
+        articlesCount,
+        casesCount,
+        staticCount,
+        publishedTodayCount,
+        scheduledFutureCount,
+        pendingIndexNowCount,
+        sentIndexNowCount,
+        googleInspectedCount,
+        googleIndexedCount,
+        googleNotIndexedCount,
+        bingSentCount,
+        yandexSentCount,
+      },
+      nextBatch,
+      config: {
+        gscConfigured,
+        gscClientEmail,
+        gscProperty,
+        indexNowConfigured: Boolean(indexNowKey),
+        indexNowKeyLocation: indexNowKey ? `${inventory.siteUrl}/${indexNowKey}.txt` : '',
+        bingConfigured: Boolean(String(env.BING_WEBMASTER_API_KEY || '').trim()),
+        yandexConfigured: Boolean(String(env.YANDEX_WEBMASTER_TOKEN || '').trim()),
+        deployHookConfigured: Boolean(String(env.CF_PAGES_DEPLOY_HOOK_URL || env.CF_PAGES_DEPLOY_HOOK_URI || '').trim()),
+        edgePurgeConfigured: Boolean(env.CF_ZONE_ID && env.CF_CACHE_PURGE_TOKEN),
+        cronSecretConfigured: Boolean(env.META_CAPI_DEBUG_SECRET),
+      },
+      items: inventory.items,
+      runs,
+    }, { headers: noStore });
+  } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return indexingMigrationResponse(error);
+    }
+    return json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Не удалось загрузить данные индексации.',
+      },
+      { status: 500, headers: noStore },
+    );
+  }
+};
+
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if (!verifyAdminPassword(request.headers.get('X-Admin-Password') || '', env)) {
+    return json({ success: false, error: 'Unauthorized' }, { status: 401, headers: noStore });
+  }
+  const rateLimited = await enforceRateLimit(request, 'admin');
+  if (rateLimited) return rateLimited;
+  if (!env.DB) return dbMissingResponse();
+
+  const rawBody = await readCappedJsonBody(request).catch(() => null);
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return json({ success: false, error: 'Некорректное тело запроса.' }, { status: 400, headers: noStore });
+  }
+  const body = rawBody as IndexingPostBody;
+
+  const action = String(body.action || '').trim();
+
+  try {
+    if (action === 'save_settings') {
+      const raw = body.settings || {};
+      const settings = await saveIndexingSettings(env.DB, {
+        ...(raw.autoEnabled !== undefined ? { autoEnabled: Boolean(raw.autoEnabled) } : {}),
+        ...(raw.scheduleHour !== undefined ? { scheduleHour: Number(raw.scheduleHour) } : {}),
+        ...(raw.scheduleMinute !== undefined ? { scheduleMinute: Number(raw.scheduleMinute) } : {}),
+        ...(raw.dailyLimit !== undefined ? { dailyLimit: Number(raw.dailyLimit) } : {}),
+        ...(raw.pingIndexNow !== undefined ? { pingIndexNow: Boolean(raw.pingIndexNow) } : {}),
+        ...(raw.pingGscSitemap !== undefined ? { pingGscSitemap: Boolean(raw.pingGscSitemap) } : {}),
+        ...(raw.pingBingApi !== undefined ? { pingBingApi: Boolean(raw.pingBingApi) } : {}),
+        ...(raw.pingYandexApi !== undefined ? { pingYandexApi: Boolean(raw.pingYandexApi) } : {}),
+        ...(raw.triggerDeployHook !== undefined ? { triggerDeployHook: Boolean(raw.triggerDeployHook) } : {}),
+      });
+      return json({ success: true, settings }, { headers: noStore });
+    }
+
+    if (action === 'refresh_sitemap') {
+      const inventory = await collectIndexableInventory(env, request, waitUntil);
+      const slugs = inventory.visibleArticles.slice(0, 20).map((article) => article.slug);
+      const cache = await refreshSitemapCaches(env, inventory.siteUrl, slugs);
+      const summary = `Sitemap и edge-кэш обновлены (очищено записей на узле: ${cache.invalidatedCount}${cache.globalPurgeOk ? ', глобальный кэш Cloudflare сброшен' : ''}).`;
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'sitemap',
+        status: 'ok',
+        urls: [`${inventory.siteUrl}/sitemap.xml`, `${inventory.siteUrl}/feed.xml`],
+        summary,
+        details: cache,
+      });
+      return json({ success: true, cache, summary }, { headers: noStore });
+    }
+
+    if (action === 'submit_gsc_sitemap') {
+      const inventory = await collectIndexableInventory(env, request, waitUntil);
+      await refreshSitemapCaches(env, inventory.siteUrl, inventory.visibleArticles.slice(0, 10).map((a) => a.slug));
+      const res = await submitGscSitemap(env, inventory.siteUrl);
+      const statusText = res.ok ? 'ok' : (res.error || `HTTP ${res.status}`).slice(0, 200);
+      await env.DB.prepare(
+        `INSERT INTO seo_indexing_settings (id, last_gsc_sitemap_at, last_gsc_sitemap_status, updated_at)
+         VALUES (1, ?, ?, datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET last_gsc_sitemap_at = excluded.last_gsc_sitemap_at, last_gsc_sitemap_status = excluded.last_gsc_sitemap_status, updated_at = datetime('now')`,
+      ).bind(new Date().toISOString(), statusText).run();
+
+      const summary = res.ok
+        ? `Sitemap (${res.sitemapUrl}) отправлен в Google Search Console.`
+        : `Google Search Console: ${res.error || `HTTP ${res.status}`}`;
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'gsc_sitemap',
+        status: res.ok ? 'ok' : 'error',
+        urls: [res.sitemapUrl],
+        summary,
+        details: res,
+      });
+      return json({ success: res.ok, summary, ...res }, { status: res.ok ? 200 : (res.status >= 400 ? res.status : 502), headers: noStore });
+    }
+
+    if (action === 'inspect_google') {
+      const inventory = await collectIndexableInventory(env, request, waitUntil);
+      const requestedLimit = Math.min(15, Math.max(1, Math.trunc(Number(body.limit) || 15)));
+      const explicit = parseUrlSelection(body.urls, inventory.items, 15);
+      const targets = explicit.length > 0 ? explicit : selectUrlsForGoogleInspection(inventory.items, requestedLimit);
+      const targetUrls = targets.map((item) => item.url);
+      if (targetUrls.length === 0) {
+        return json({ success: true, inspected: [], summary: 'Нет доступных URL для проверки.' }, { headers: noStore });
+      }
+
+      const res = await inspectGoogleUrls(env, targetUrls);
+      const itemMap = new Map(targets.map((item) => [item.url, item]));
+      const persistRows = res.inspected.map((entry) => {
+        const meta = itemMap.get(entry.url);
+        return {
+          ...entry,
+          path: meta?.path || new URL(entry.url).pathname,
+          contentStamp: meta?.contentStamp || 'v1',
+        };
+      });
+      await persistGoogleInspectionResults(env.DB, persistRows);
+
+      const indexedNow = res.inspected.filter((entry) => entry.ok && entry.verdict === 'PASS').length;
+      const checkedOk = res.inspected.filter((entry) => entry.ok).length;
+      const summary = res.ok
+        ? `Google проверил ${checkedOk} из ${res.inspected.length} URL (в индексе: ${indexedNow}).`
+        : `Проверка Google завершилась ошибкой: ${res.error || 'нет ответа'}`;
+
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'google_inspect',
+        status: res.ok ? (checkedOk === res.inspected.length ? 'ok' : 'partial') : 'error',
+        urls: targetUrls,
+        summary,
+        details: { indexedNow, checkedOk, total: res.inspected.length, hint: res.hint, error: res.error },
+      });
+
+      return json(
+        { success: res.ok, summary, ...res },
+        { status: res.ok ? 200 : 502, headers: noStore },
+      );
+    }
+
+    if (action === 'send_indexnow') {
+      const [settings, inventory] = await Promise.all([
+        readIndexingSettings(env.DB),
+        collectIndexableInventory(env, request, waitUntil),
+      ]);
+      const requestedLimit = Math.min(200, Math.max(1, Math.trunc(Number(body.limit) || settings.dailyLimit)));
+      const explicit = parseUrlSelection(body.urls, inventory.items, 200);
+      const targets = explicit.length > 0
+        ? explicit
+        : selectPrioritizedPendingUrls(inventory.items, requestedLimit, 'indexnow');
+
+      if (targets.length === 0) {
+        return json({
+          success: true,
+          acceptedCount: 0,
+          urls: [],
+          summary: 'Все актуальные страницы уже отправлены в IndexNow — повторная массовая рассылка не требуется.',
+        }, { headers: noStore });
+      }
+
+      const slugs = targets.map(slugFromItem).filter(Boolean);
+      await refreshSitemapCaches(env, inventory.siteUrl, slugs);
+
+      const res = await submitToIndexNow(env, inventory.siteUrl, targets.map((t) => t.url));
+      await persistUrlChannelResults(env.DB, 'indexnow', targets, res.ok, res.error);
+      const summary = res.ok
+        ? `IndexNow (Bing/Яндекс) принял ${res.acceptedCount} URL.`
+        : `IndexNow ошибка: ${res.error || `HTTP ${res.status}`}`;
+
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'indexnow',
+        status: res.ok ? 'ok' : 'error',
+        urls: targets.map((t) => t.url),
+        summary,
+        details: res,
+      });
+
+      return json(
+        { success: res.ok, summary, urls: targets.map((t) => t.url), ...res },
+        { status: res.ok ? 200 : 502, headers: noStore },
+      );
+    }
+
+    if (action === 'send_bing') {
+      const [settings, inventory] = await Promise.all([
+        readIndexingSettings(env.DB),
+        collectIndexableInventory(env, request, waitUntil),
+      ]);
+      const explicit = parseUrlSelection(body.urls, inventory.items, 200);
+      const targets = explicit.length > 0
+        ? explicit
+        : selectPrioritizedPendingUrls(inventory.items, Math.min(200, Number(body.limit) || settings.dailyLimit), 'bing');
+      if (targets.length === 0) {
+        return json({ success: true, acceptedCount: 0, urls: [], summary: 'Нет новых URL для Bing API.' }, { headers: noStore });
+      }
+      const res = await submitToBingWebmaster(env, inventory.siteUrl, targets.map((t) => t.url));
+      if (res.configured) {
+        await persistUrlChannelResults(env.DB, 'bing', targets, res.ok, res.error);
+      }
+      const summary = res.ok
+        ? `Bing Webmaster API принял ${res.acceptedCount} URL.`
+        : `Bing API: ${res.error || `HTTP ${res.status}`}`;
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'bing',
+        status: res.ok ? 'ok' : 'error',
+        urls: targets.map((t) => t.url),
+        summary,
+        details: res,
+      });
+      return json(
+        { success: res.ok, summary, urls: targets.map((t) => t.url), ...res },
+        { status: res.ok ? 200 : (res.configured ? 502 : 400), headers: noStore },
+      );
+    }
+
+    if (action === 'send_yandex') {
+      const [settings, inventory] = await Promise.all([
+        readIndexingSettings(env.DB),
+        collectIndexableInventory(env, request, waitUntil),
+      ]);
+      const explicit = parseUrlSelection(body.urls, inventory.items, 10);
+      const targets = explicit.length > 0
+        ? explicit
+        : selectPrioritizedPendingUrls(inventory.items, Math.min(10, Number(body.limit) || settings.dailyLimit), 'yandex');
+      if (targets.length === 0) {
+        return json({ success: true, acceptedCount: 0, urls: [], summary: 'Нет новых URL для Яндекс Переобхода.' }, { headers: noStore });
+      }
+      const res = await submitToYandexWebmaster(env, inventory.siteUrl, targets.map((t) => t.url));
+      if (res.configured) {
+        const acceptedSet = new Set(res.acceptedUrls);
+        const succeeded = targets.filter((t) => acceptedSet.has(t.url));
+        const failed = targets.filter((t) => !acceptedSet.has(t.url)).slice(0, res.failedCount);
+        if (succeeded.length > 0) await persistUrlChannelResults(env.DB, 'yandex', succeeded, true);
+        if (failed.length > 0) await persistUrlChannelResults(env.DB, 'yandex', failed, false, res.error);
+      }
+      const summary = res.ok
+        ? `Яндекс Вебмастер принял на переобход ${res.acceptedCount} URL.`
+        : `Яндекс Вебмастер: ${res.error || 'ошибка отправки'}`;
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'yandex',
+        status: res.ok ? (res.failedCount > 0 ? 'partial' : 'ok') : 'error',
+        urls: targets.map((t) => t.url),
+        summary,
+        details: res,
+      });
+      return json(
+        { success: res.ok, summary, urls: targets.map((t) => t.url), ...res },
+        { status: res.ok ? 200 : (res.configured ? 502 : 400), headers: noStore },
+      );
+    }
+
+    if (action === 'trigger_deploy') {
+      const deployRes = await triggerStaticRebuild(env, env.DB, { manual: true, force: Boolean(body.force) });
+      const summary = !deployRes.configured
+        ? 'Секрет CF_PAGES_DEPLOY_HOOK_URL не задан в Cloudflare Pages.'
+        : deployRes.triggered
+          ? 'Запущена полная пересборка статических страниц на Cloudflare Pages.'
+          : deployRes.skippedCooldown
+            ? `Пересборка уже запускалась недавно. Следующий запуск через ~${deployRes.waitMinutes} мин.`
+            : `Не удалось запустить сборку: ${deployRes.error || 'ошибка'}`;
+
+      if (deployRes.triggered || deployRes.error) {
+        await recordIndexingRun(env.DB, {
+          triggerSource: 'manual',
+          channel: 'deploy',
+          status: deployRes.triggered ? 'ok' : 'error',
+          summary,
+          details: deployRes,
+        });
+      }
+      return json(
+        { success: deployRes.triggered || Boolean(deployRes.skippedCooldown), summary, ...deployRes },
+        { status: deployRes.triggered || deployRes.skippedCooldown ? 200 : (deployRes.configured ? 502 : 400), headers: noStore },
+      );
+    }
+
+    if (action === 'run_daily_now') {
+      const result = await runDailyIndexingPipeline(env, env.DB, {
+        triggerSource: 'manual',
+        request,
+        waitUntil,
+        force: true,
+      });
+      return json({ success: true, ...result }, { headers: noStore });
+    }
+
+    return json({ success: false, error: `Неизвестное действие: ${action || 'пусто'}` }, { status: 400, headers: noStore });
+  } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return indexingMigrationResponse(error);
+    }
+    return json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Ошибка выполнения операции индексации.',
+      },
+      { status: 500, headers: noStore },
+    );
+  }
+};
