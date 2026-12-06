@@ -59,10 +59,14 @@ test('F-076: isBotUserAgent matches major search bots and AI crawlers', () => {
   assert.ok(isBotUserAgent('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'));
   assert.ok(isBotUserAgent('Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)'));
   assert.ok(isBotUserAgent('Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)'));
+  assert.ok(isBotUserAgent('Mozilla/5.0 (compatible; YandexAdditional/1.0)'));
   assert.ok(isBotUserAgent('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)'));
   assert.ok(isBotUserAgent('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)'));
   assert.ok(!isBotUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'));
   assert.ok(!isBotUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'));
+  assert.ok(!isBotUserAgent('Mozilla/5.0 (Linux; arm_64; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 YaApp_Android/24.10.1 YandexSearch/24.10.1 Mobile Safari/537.36'));
+  assert.ok(!isBotUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 WhatsApp/2.24.24.78'));
+  assert.ok(!isBotUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Viber/23.9.0.0'));
 });
 
 test('F-118 & F-119: generate-pages.js has correct hero shell title separation and page meta', () => {

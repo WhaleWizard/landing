@@ -807,7 +807,11 @@ test('F-109: Claude-User and every AI agent allowed in robots.txt receive the bo
   for (const agent of agents) {
     assert.ok(asBot(`Mozilla/5.0 (compatible; ${agent}/1.0; +https://example.com/bot)`), `allowed in robots.txt but served the empty shell: ${agent}`);
   }
+  assert.ok(asBot('WhatsApp/2.24.24.78 A'));
+  assert.ok(asBot('Viber/23.9.0.0'));
   assert.equal(asBot(BROWSER_UA), false);
+  assert.equal(asBot('Mozilla/5.0 (Linux; arm_64; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 YaApp_Android/24.10.1 YandexSearch/24.10.1 Mobile Safari/537.36'), false);
+  assert.equal(asBot('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 WhatsApp/2.24.24.78'), false);
 });
 
 // ===========================================================================

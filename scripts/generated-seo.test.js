@@ -563,6 +563,8 @@ test('crawlers that verify indexing are recognised as bots', () => {
     'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
     'AdsBot-Google (+http://www.google.com/adsbot.html)',
     'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+    'Mozilla/5.0 (compatible; YandexMobileBot/3.0; +http://yandex.com/bots)',
+    'Mozilla/5.0 (compatible; Mail.RU_Bot/2.0; +http://go.mail.ru/help/robots)',
     'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
     'Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)',
     'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
@@ -577,10 +579,16 @@ test('crawlers that verify indexing are recognised as bots', () => {
   const mustNotMatch = [
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (Linux; arm_64; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 YaApp_Android/24.10.1 YandexSearch/24.10.1 Mobile Safari/537.36',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 WhatsApp/2.24.24.78',
   ];
   for (const userAgent of mustNotMatch) {
     assert.ok(!pattern.test(userAgent), `must be treated as a visitor: ${userAgent}`);
   }
+
+  const indexHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('ww_boot_reload_v1:'), 'bootstrapScript must use bounded timestamp cooldown');
+  assert.ok(indexHtml.includes("next.searchParams.set('_v',stamp)"), 'bootstrapScript must bypass static edge cache with _v');
 });
 
 test('unknown addresses answer with a noindex 404 page', () => {
