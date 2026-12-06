@@ -5,6 +5,7 @@ import {
   ServerCog, Sparkles, X,
 } from 'lucide-react';
 import { AdminSectionSkeleton, notify } from './AdminFeedback';
+import { withPlural } from '../../utils/plural';
 import type {
   GscSitemapSummary,
   IndexingRunRecord,
@@ -358,13 +359,121 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
   body: '{}',
 });`;
 
+  const tashkentClock = data
+    ? `${String(data.tashkentNow.hour).padStart(2, '0')}:${String(data.tashkentNow.minute).padStart(2, '0')}`
+    : '';
+
+  const scheduleClock = data
+    ? `${String(data.settings.scheduleHour).padStart(2, '0')}:${String(data.settings.scheduleMinute).padStart(2, '0')}`
+    : '';
+
+  const googlePercent = data && data.stats.googleInspectedCount > 0
+    ? Math.round((data.stats.googleIndexedCount / data.stats.googleInspectedCount) * 100)
+    : 0;
+
+  const gscStatusView = useMemo(() => {
+    if (!data) return { value: '—', tone: 'muted' as const, detail: '' };
+    if (data.gscSitemap.sitemapFound && data.gscSitemap.errors > 0) {
+      return {
+        value: withPlural(data.gscSitemap.errors, ['ошибка', 'ошибки', 'ошибок']),
+        tone: 'err' as const,
+        detail: data.gscSitemap.error || 'Проверьте отчёт в\u00A0Google Search Console',
+      };
+    }
+    if (data.gscSitemap.sitemapFound) {
+      return {
+        value: 'Принят Google',
+        tone: 'ok' as const,
+        detail: data.gscSitemap.lastDownloaded
+          ? `Скачан: ${formatTashkentDateTime(data.gscSitemap.lastDownloaded)}`
+          : data.gscSitemap.lastSubmitted
+            ? `Отправлен: ${formatTashkentDateTime(data.gscSitemap.lastSubmitted)}`
+            : 'Статус актуален',
+      };
+    }
+    if (data.gscSitemap.lastSubmitted) {
+      return {
+        value: 'Отправлен',
+        tone: 'ok' as const,
+        detail: `Ждёт обработки · ${formatTashkentDateTime(data.gscSitemap.lastSubmitted)}`,
+      };
+    }
+    if (data.config.gscConfigured) {
+      return {
+        value: 'Ожидает',
+        tone: 'muted' as const,
+        detail: data.gscSitemap.error || 'Нажмите «Отправить Sitemap в\u00A0Google»',
+      };
+    }
+    return {
+      value: 'Не подключён',
+      tone: 'warn' as const,
+      detail: 'Настройте ключ во\u00A0вкладке «Подключения»',
+    };
+  }, [data]);
+
+  const connectionItems = useMemo(() => {
+    if (!data) return [];
+    return [
+      {
+        id: 'indexnow',
+        name: 'IndexNow (Bing, Яндекс, Naver, Seznam)',
+        ok: data.config.indexNowConfigured,
+        warn: false,
+        statusLabel: data.config.indexNowConfigured ? 'Активен' : 'Не задан',
+        desc: 'Один запрос сразу уведомляет ключевые поисковики об\u00A0изменённых и\u00A0новых статьях без спама.',
+        url: data.config.indexNowKeyLocation,
+      },
+      {
+        id: 'bing',
+        name: 'Прямой Bing Webmaster API',
+        ok: data.config.bingConfigured,
+        warn: !data.config.bingConfigured,
+        statusLabel: data.config.bingConfigured ? 'Подключён' : 'Опционально',
+        desc: data.config.bingConfigured
+          ? 'Переменная BING_WEBMASTER_API_KEY активна — URL отправляются напрямую по\u00A0дневной квоте Bing.'
+          : 'Добавьте BING_WEBMASTER_API_KEY (Bing Webmaster → Settings → API Access) для\u00A0прямого API.',
+      },
+      {
+        id: 'yandex',
+        name: 'Яндекс Вебмастер Переобход',
+        ok: data.config.yandexConfigured,
+        warn: !data.config.yandexConfigured,
+        statusLabel: data.config.yandexConfigured ? 'Подключён' : 'Опционально',
+        desc: data.config.yandexConfigured
+          ? 'Переменная YANDEX_WEBMASTER_TOKEN активна — приоритетная очередь переобхода до\u00A010\u00A0URL/сутки.'
+          : 'Добавьте OAuth-токен YANDEX_WEBMASTER_TOKEN с\u00A0правами webmaster:hostinfo и\u00A0webmaster:verify.',
+      },
+      {
+        id: 'edge_purge',
+        name: 'Глобальный сброс кэша Cloudflare',
+        ok: data.config.edgePurgeConfigured,
+        warn: false,
+        statusLabel: data.config.edgePurgeConfigured ? 'Подключён' : 'Только локальный узел',
+        desc: data.config.edgePurgeConfigured
+          ? 'Переменные CF_ZONE_ID и CF_CACHE_PURGE_TOKEN активны — Sitemap и\u00A0разделы сбрасываются во\u00A0всех ЦОД.'
+          : 'Для моментального сброса во\u00A0всех дата-центрах мира задайте CF_ZONE_ID и\u00A0CF_CACHE_PURGE_TOKEN.',
+      },
+      {
+        id: 'deploy_hook',
+        name: 'Пересборка статических страниц',
+        ok: data.config.deployHookConfigured,
+        warn: false,
+        statusLabel: data.config.deployHookConfigured ? 'Подключена' : 'Не задана',
+        desc: data.config.deployHookConfigured
+          ? 'Переменная CF_PAGES_DEPLOY_HOOK_URL активна — после выхода статей пересобирается статическая резервная копия.'
+          : 'Блог и\u00A0статьи отдаются поисковикам динамически; пересборка статики нужна только для\u00A0резервного кэша.',
+      },
+    ];
+  }, [data]);
+
   if (migration) {
     return (
-      <div className="admin-gsc-container">
+      <div className="admin-idx-shell">
         <div className="admin-notice admin-notice--warning" role="alert">
           <strong>Раздел «Индексация и Sitemap» ждёт обновления базы</strong>
           <p>
-            Примените миграцию <code>{migration}</code> в разделе «Миграции» или на сервере базы — до этого настройки авто-отправки в конце дня, дневные лимиты, статусы Google и журнал отправок негде сохранять.
+            Примените миграцию <code>{migration}</code> в&nbsp;разделе «Миграции» или на&nbsp;сервере базы — до этого настройки авто-отправки, дневные лимиты, статусы Google и&nbsp;журнал запусков негде сохранять.
           </p>
         </div>
       </div>
@@ -372,66 +481,69 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
   }
 
   return (
-    <div className="admin-gsc-container">
-      {/* Шапка раздела */}
-      <div className="admin-gsc-header">
-        <div className="admin-gsc-title-block">
-          <div className="admin-gsc-title-row">
-            <h2 className="admin-gsc-title">
-              <Radar className="admin-gsc-title-icon" aria-hidden="true" />
-              <span>Индексация и Sitemap</span>
-            </h2>
-            {data && (data.settings.autoEnabled ? (
-              <span className="admin-gsc-status-pill admin-gsc-status-pill--active">
-                <Clock3 size={13} aria-hidden="true" />
-                Авто в {String(data.settings.scheduleHour).padStart(2, '0')}:{String(data.settings.scheduleMinute).padStart(2, '0')} (Ташкент)
-              </span>
-            ) : (
-              <span className="admin-gsc-status-pill admin-gsc-status-pill--demo">
-                <Info size={13} aria-hidden="true" />
-                Авто-отправка выключена
-              </span>
-            ))}
+    <div className="admin-idx-shell">
+      {/* Hero-шапка */}
+      <section className="admin-card admin-card--hero admin-idx-hero">
+        <div className="admin-section-header">
+          <div className="admin-idx-hero__main">
+            <p className="admin-eyebrow">SEO и обход поисковиками</p>
+            <div className="admin-idx-title-row">
+              <h2 className="admin-title">
+                <Radar size={21} aria-hidden="true" />
+                <span>Индексация и Sitemap</span>
+              </h2>
+              {data && (data.settings.autoEnabled ? (
+                <span className="admin-idx-badge admin-idx-badge--ok">
+                  <Clock3 size={13} aria-hidden="true" />
+                  <span>Авто в {scheduleClock} · Ташкент</span>
+                </span>
+              ) : (
+                <span className="admin-idx-badge admin-idx-badge--muted">
+                  <Info size={13} aria-hidden="true" />
+                  <span>Ручной режим</span>
+                </span>
+              ))}
+            </div>
+            <p className="admin-subtitle">
+              Обновление Sitemap и&nbsp;кэша, бережная очередь новых статей без «массового залива», проверка индексации Google и&nbsp;автопрогон в&nbsp;конце дня.
+            </p>
           </div>
-          <p className="admin-gsc-subtitle">
-            Обновление Sitemap и кэша, бережная отправка новых статей без «массового залива», проверка индексации Google и автопрогон в конце дня.
-          </p>
-        </div>
 
-        <div className="admin-gsc-actions">
-          {data && (
-            <>
-              <a
-                href={data.sitemapUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="admin-button admin-button--secondary admin-button--compact"
-              >
-                <span>sitemap.xml</span>
-                <ExternalLink size={13} aria-hidden="true" />
-              </a>
-              <a
-                href={data.rssUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="admin-button admin-button--secondary admin-button--compact"
-              >
-                <span>RSS</span>
-                <ExternalLink size={13} aria-hidden="true" />
-              </a>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => void loadData(true)}
-            disabled={loading || Boolean(busyAction)}
-            className="admin-button"
-          >
-            <RefreshCw className={loading ? 'animate-spin' : ''} size={15} aria-hidden="true" />
-            <span>{loading ? 'Обновление…' : 'Обновить'}</span>
-          </button>
+          <div className="admin-idx-hero-actions">
+            {data && (
+              <>
+                <a
+                  href={data.sitemapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="admin-button admin-button--secondary admin-button--compact"
+                >
+                  <span>sitemap.xml</span>
+                  <ExternalLink size={13} aria-hidden="true" />
+                </a>
+                <a
+                  href={data.rssUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="admin-button admin-button--secondary admin-button--compact"
+                >
+                  <span>RSS</span>
+                  <ExternalLink size={13} aria-hidden="true" />
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadData(true)}
+              disabled={loading || Boolean(busyAction)}
+              className="admin-button admin-button--compact"
+            >
+              <RefreshCw className={loading ? 'animate-spin' : ''} size={14} aria-hidden="true" />
+              <span>{loading ? 'Обновление…' : 'Обновить'}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {loading && !data && <AdminSectionSkeleton tiles={4} rows={5} />}
 
@@ -451,77 +563,104 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
 
       {data && (
         <>
-          {/* KPI-сводка */}
-          <div className="admin-gsc-kpi-grid">
-            <div className="admin-gsc-kpi-card">
-              <div className="admin-gsc-kpi-label">Страниц в Sitemap сейчас</div>
-              <div className="admin-gsc-kpi-value">{data.stats.totalUrls}</div>
-              <div className="admin-gsc-kpi-subtext">
-                {data.stats.articlesCount} статей · {data.stats.casesCount} кейсов · {data.stats.staticCount} разделов
-                {data.stats.scheduledFutureCount > 0 ? ` · +${data.stats.scheduledFutureCount} запланировано` : ''}
+          {/* 4 KPI-плитки */}
+          <div className="admin-idx-kpis">
+            <div className="admin-idx-kpi">
+              <div className="admin-idx-kpi__top">
+                <span className="admin-idx-kpi__label">Страниц в Sitemap</span>
+              </div>
+              <div className="admin-idx-kpi__val-row">
+                <span className="admin-idx-kpi__value">{data.stats.totalUrls}</span>
+                {data.stats.scheduledFutureCount > 0 && (
+                  <span className="admin-idx-kpi__extra">+{data.stats.scheduledFutureCount} по&nbsp;графику</span>
+                )}
+              </div>
+              <div className="admin-idx-kpi__sub">
+                {withPlural(data.stats.articlesCount, ['статья', 'статьи', 'статей'])} · {withPlural(data.stats.casesCount, ['кейс', 'кейса', 'кейсов'])} · {withPlural(data.stats.staticCount, ['раздел', 'раздела', 'разделов'])}
               </div>
             </div>
 
-            <div className="admin-gsc-kpi-card">
-              <div className="admin-gsc-kpi-label">Ждут отправки в поисковики</div>
-              <div className="admin-gsc-kpi-value">{data.stats.pendingIndexNowCount}</div>
-              <div className="admin-gsc-kpi-subtext">
-                Вышли сегодня: {data.stats.publishedTodayCount} · Отправлено: {data.stats.sentIndexNowCount}
+            <div className="admin-idx-kpi">
+              <div className="admin-idx-kpi__top">
+                <span className="admin-idx-kpi__label">Ждут отправки в поисковики</span>
+              </div>
+              <div className="admin-idx-kpi__val-row">
+                <span className={`admin-idx-kpi__value${data.stats.pendingIndexNowCount === 0 ? ' admin-idx-kpi__value--ok' : ''}`}>
+                  {data.stats.pendingIndexNowCount}
+                </span>
+                {data.stats.publishedTodayCount > 0 && (
+                  <span className="admin-idx-kpi__extra">Сегодня: {data.stats.publishedTodayCount}</span>
+                )}
+              </div>
+              <div className="admin-idx-kpi__sub">
+                Уже отправлено в&nbsp;поисковики: {data.stats.sentIndexNowCount}
               </div>
             </div>
 
-            <div className="admin-gsc-kpi-card">
-              <div className="admin-gsc-kpi-label">Статус в Google (выборка)</div>
-              <div className="admin-gsc-kpi-value">
+            <div className="admin-idx-kpi">
+              <div className="admin-idx-kpi__top">
+                <span className="admin-idx-kpi__label">В&nbsp;индексе Google</span>
+                {data.stats.googleInspectedCount > 0 && (
+                  <span className="admin-idx-kpi__extra">{googlePercent}%</span>
+                )}
+              </div>
+              <div className="admin-idx-kpi__value">
                 {data.stats.googleIndexedCount} / {data.stats.googleInspectedCount}
               </div>
-              <div className="admin-gsc-kpi-subtext">
-                В индексе / проверено{data.stats.googleNotIndexedCount > 0 ? ` · ждут обхода: ${data.stats.googleNotIndexedCount}` : ''}
+              {data.stats.googleInspectedCount > 0 && (
+                <div className="admin-idx-progress" aria-hidden="true">
+                  <div className="admin-idx-progress__fill" style={{ width: `${googlePercent}%` }} />
+                </div>
+              )}
+              <div className="admin-idx-kpi__sub">
+                Выборка{data.stats.googleNotIndexedCount > 0 ? ` · ждут обхода: ${data.stats.googleNotIndexedCount}` : ' · все проверенные в\u00A0индексе'}
               </div>
             </div>
 
-            <div className="admin-gsc-kpi-card">
-              <div className="admin-gsc-kpi-label">Sitemap в Google</div>
-              <div className="admin-gsc-kpi-value">
-                {data.gscSitemap.sitemapFound
-                  ? (data.gscSitemap.errors > 0 ? `Ошибок: ${data.gscSitemap.errors}` : 'Принят')
-                  : data.config.gscConfigured
-                    ? 'Нет статуса'
-                    : 'Не подключён'}
+            <div className="admin-idx-kpi">
+              <div className="admin-idx-kpi__top">
+                <span className="admin-idx-kpi__label">Sitemap в Google</span>
               </div>
-              <div className="admin-gsc-kpi-subtext">
-                {data.gscSitemap.lastDownloaded
-                  ? `Скачан: ${formatTashkentDateTime(data.gscSitemap.lastDownloaded)}`
-                  : data.gscSitemap.lastSubmitted
-                    ? `Отправлен: ${formatTashkentDateTime(data.gscSitemap.lastSubmitted)}`
-                    : data.gscSitemap.error || 'Нажмите «Отправить Sitemap в Google»'}
+              <div
+                className={`admin-idx-kpi__value${
+                  gscStatusView.tone === 'ok'
+                    ? ' admin-idx-kpi__value--ok'
+                    : gscStatusView.tone === 'warn'
+                      ? ' admin-idx-kpi__value--warn'
+                      : gscStatusView.tone === 'err'
+                        ? ' admin-idx-kpi__value--err'
+                        : ''
+                }`}
+              >
+                {gscStatusView.value}
               </div>
+              <div className="admin-idx-kpi__sub">{gscStatusView.detail}</div>
             </div>
           </div>
 
-          {/* Панель ручных действий + авторасписание */}
-          <div className="admin-idx-top-grid">
+          {/* Рабочий центр: Быстрые действия + Расписание */}
+          <div className="admin-idx-workspace">
             <div className="admin-card admin-idx-panel">
-              <div className="admin-idx-panel-head">
+              <div className="admin-idx-panel__head">
                 <div>
-                  <h3 className="admin-gsc-card-title">Ручные действия</h3>
-                  <p className="admin-gsc-card-subtitle">
-                    Отправка идёт приоритетной очередью (сначала статьи за сегодня и каталоги, не больше дневного лимита).
+                  <h3 className="admin-idx-panel__title">Ручные действия</h3>
+                  <p className="admin-idx-panel__sub">
+                    Приоритет — статьям за&nbsp;сегодня и&nbsp;каталогам, строго в&nbsp;пределах дневного лимита.
                   </p>
                 </div>
               </div>
 
-              <div className="admin-idx-action-grid">
-                <button
-                  type="button"
-                  className="admin-button admin-button--primary"
-                  disabled={Boolean(busyAction)}
-                  onClick={() => void runAction('run_daily_now')}
-                >
-                  <Play size={15} aria-hidden="true" />
-                  <span>{busyAction === 'run_daily_now' ? 'Выполняю…' : 'Запустить дневную индексацию сейчас'}</span>
-                </button>
+              <button
+                type="button"
+                className="admin-button admin-button--primary admin-idx-primary-cta"
+                disabled={Boolean(busyAction)}
+                onClick={() => void runAction('run_daily_now')}
+              >
+                <Play size={15} aria-hidden="true" />
+                <span>{busyAction === 'run_daily_now' ? 'Выполняю дневную индексацию…' : 'Запустить дневную индексацию сейчас'}</span>
+              </button>
 
+              <div className="admin-idx-action-grid">
                 <button
                   type="button"
                   className="admin-button admin-button--secondary"
@@ -529,7 +668,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   onClick={() => void runAction('refresh_sitemap')}
                 >
                   <RefreshCw className={busyAction === 'refresh_sitemap' ? 'animate-spin' : ''} size={15} aria-hidden="true" />
-                  <span>Обновить Sitemap и кэш</span>
+                  <span>Обновить Sitemap и&nbsp;кэш</span>
                 </button>
 
                 <button
@@ -539,7 +678,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   onClick={() => void runAction('submit_gsc_sitemap')}
                 >
                   <Globe size={15} aria-hidden="true" />
-                  <span>Отправить Sitemap в Google</span>
+                  <span>Отправить Sitemap в&nbsp;Google</span>
                 </button>
 
                 <button
@@ -549,7 +688,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   onClick={() => void runAction('inspect_google', { limit: 15 })}
                 >
                   <Search size={15} aria-hidden="true" />
-                  <span>Проверить 15 URL в Google</span>
+                  <span>Проверить 15&nbsp;URL в&nbsp;Google</span>
                 </button>
 
                 <button
@@ -559,121 +698,197 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   onClick={() => void runAction('send_indexnow', { limit: data.settings.dailyLimit })}
                 >
                   <Send size={15} aria-hidden="true" />
-                  <span>Отправить пакет в IndexNow</span>
+                  <span>Отправить пакет в&nbsp;IndexNow</span>
                 </button>
 
                 {data.config.deployHookConfigured && (
                   <button
                     type="button"
-                    className="admin-button admin-button--quiet"
+                    className="admin-button admin-button--secondary admin-idx-action-grid__wide"
                     disabled={Boolean(busyAction)}
                     onClick={() => void runAction('trigger_deploy')}
                   >
                     <Sparkles size={15} aria-hidden="true" />
-                    <span>Пересобрать статические страницы</span>
+                    <span>Пересобрать статические страницы сайта</span>
                   </button>
                 )}
               </div>
 
-              {data.nextBatch.length > 0 ? (
-                <p className="admin-meta">
-                  В ближайшем пакете ({data.nextBatch.length} URL):{' '}
-                  {data.nextBatch.slice(0, 3).map((u) => {
-                    try {
-                      return new URL(u).pathname;
-                    } catch {
-                      return u;
-                    }
-                  }).join(', ')}
-                  {data.nextBatch.length > 3 ? ` и ещё ${data.nextBatch.length - 3}` : ''}.
-                </p>
-              ) : (
-                <p className="admin-meta">
-                  Все текущие статьи и разделы уже отправлены в IndexNow после последнего изменения — лишних пингов не будет.
-                </p>
-              )}
+              <div className="admin-idx-batch-box">
+                <div className="admin-idx-batch-box__head">
+                  <span>Ближайший пакет в&nbsp;очередь</span>
+                  <span className={`admin-idx-badge admin-idx-badge--${data.nextBatch.length > 0 ? 'muted' : 'ok'}`}>
+                    {data.nextBatch.length > 0 ? `${data.nextBatch.length}\u00A0URL` : 'Очередь пуста'}
+                  </span>
+                </div>
+                {data.nextBatch.length > 0 ? (
+                  <div className="admin-idx-batch-chips">
+                    {data.nextBatch.slice(0, 3).map((u) => {
+                      let label = u;
+                      try {
+                        label = new URL(u).pathname;
+                      } catch {
+                        // keep raw value
+                      }
+                      return (
+                        <code key={u} className="admin-idx-path-chip" title={u}>
+                          {label}
+                        </code>
+                      );
+                    })}
+                    {data.nextBatch.length > 3 && (
+                      <span className="admin-idx-path-chip">+ ещё {data.nextBatch.length - 3}</span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="admin-meta" style={{ margin: 0 }}>
+                    Все текущие статьи и&nbsp;разделы уже отправлены в&nbsp;поисковики — повторных пингов не будет.
+                  </p>
+                )}
+              </div>
             </div>
 
             <form className="admin-card admin-idx-panel" onSubmit={handleSaveSettings}>
-              <div className="admin-idx-panel-head">
+              <div className="admin-idx-panel__head">
                 <div>
-                  <h3 className="admin-gsc-card-title">Автоиндексация в конце дня</h3>
-                  <p className="admin-gsc-card-subtitle">
-                    Сейчас в Ташкенте {String(data.tashkentNow.hour).padStart(2, '0')}:{String(data.tashkentNow.minute).padStart(2, '0')}.
-                    {data.settings.lastAutoRunAt ? ` Последний запуск: ${formatTashkentDateTime(data.settings.lastAutoRunAt)}.` : ''}
+                  <h3 className="admin-idx-panel__title">Автоиндексация в&nbsp;конце дня</h3>
+                  <p className="admin-idx-panel__sub">
+                    Бережная ежедневная отправка накопившихся публикаций по&nbsp;ташкентскому времени.
                   </p>
+                </div>
+                <span className="admin-idx-clock-pill">
+                  <Clock3 size={13} aria-hidden="true" />
+                  <span>Ташкент · {tashkentClock}</span>
+                </span>
+              </div>
+
+              <div className="admin-idx-toggle-row">
+                <div className="admin-idx-toggle-row__text">
+                  <span className="admin-idx-toggle-row__title">Ежедневный автозапуск</span>
+                  <span className="admin-idx-toggle-row__desc">
+                    Отправляет новые URL раз в&nbsp;сутки после выхода статей
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoEnabled}
+                  aria-label="Автоматически запускать индексацию раз в сутки после выхода статей"
+                  className="admin-idx-switch"
+                  onClick={() => setAutoEnabled((prev) => !prev)}
+                >
+                  <span className="admin-idx-switch__thumb" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="admin-idx-schedule-row">
+                <div className="admin-idx-time-group">
+                  <span className="admin-idx-field-label">Время запуска (Ташкент)</span>
+                  <div className="admin-idx-time-inputs">
+                    <input
+                      type="number"
+                      min={0}
+                      max={23}
+                      aria-label="Час (Ташкент)"
+                      className="admin-input"
+                      value={scheduleHour}
+                      onChange={(e) => setScheduleHour(e.target.value)}
+                    />
+                    <span className="admin-idx-time-sep" aria-hidden="true">:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      aria-label="Минута"
+                      className="admin-input"
+                      value={scheduleMinute}
+                      onChange={(e) => setScheduleMinute(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <label className="admin-idx-time-group">
+                  <span className="admin-idx-field-label">Дневной лимит</span>
+                  <div className="admin-idx-limit-inputs">
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      className="admin-input"
+                      value={dailyLimit}
+                      onChange={(e) => setDailyLimit(e.target.value)}
+                    />
+                    <span className="admin-idx-limit-unit">URL в&nbsp;сутки</span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="admin-idx-channels-wrap">
+                <span className="admin-idx-field-label">Каналы автоматической отправки</span>
+                <div className="admin-idx-channels-grid">
+                  <label className={`admin-idx-channel${pingIndexNow ? ' is-checked' : ''}`}>
+                    <span className="admin-idx-channel__left">
+                      <input type="checkbox" checked={pingIndexNow} onChange={(e) => setPingIndexNow(e.target.checked)} />
+                      <span className="admin-idx-channel__title">IndexNow</span>
+                    </span>
+                    <span className="admin-idx-channel__state">
+                      <span className={`admin-idx-dot${data.config.indexNowConfigured ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{data.config.indexNowConfigured ? 'готов' : 'не задан'}</span>
+                    </span>
+                  </label>
+
+                  <label className={`admin-idx-channel${pingGscSitemap ? ' is-checked' : ''}`}>
+                    <span className="admin-idx-channel__left">
+                      <input type="checkbox" checked={pingGscSitemap} onChange={(e) => setPingGscSitemap(e.target.checked)} />
+                      <span className="admin-idx-channel__title">Google Sitemap</span>
+                    </span>
+                    <span className="admin-idx-channel__state">
+                      <span className={`admin-idx-dot${data.config.gscConfigured ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{data.config.gscConfigured ? 'готов' : 'нет ключа'}</span>
+                    </span>
+                  </label>
+
+                  <label className={`admin-idx-channel${pingBingApi ? ' is-checked' : ''}`}>
+                    <span className="admin-idx-channel__left">
+                      <input type="checkbox" checked={pingBingApi} onChange={(e) => setPingBingApi(e.target.checked)} />
+                      <span className="admin-idx-channel__title">Bing Webmaster API</span>
+                    </span>
+                    <span className="admin-idx-channel__state">
+                      <span className={`admin-idx-dot${data.config.bingConfigured ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{data.config.bingConfigured ? 'готов' : 'нет ключа'}</span>
+                    </span>
+                  </label>
+
+                  <label className={`admin-idx-channel${pingYandexApi ? ' is-checked' : ''}`}>
+                    <span className="admin-idx-channel__left">
+                      <input type="checkbox" checked={pingYandexApi} onChange={(e) => setPingYandexApi(e.target.checked)} />
+                      <span className="admin-idx-channel__title">Яндекс Переобход</span>
+                    </span>
+                    <span className="admin-idx-channel__state">
+                      <span className={`admin-idx-dot${data.config.yandexConfigured ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{data.config.yandexConfigured ? 'готов' : 'нет токена'}</span>
+                    </span>
+                  </label>
+
+                  <label className={`admin-idx-channel admin-idx-channel--wide${triggerDeployHook ? ' is-checked' : ''}`}>
+                    <span className="admin-idx-channel__left">
+                      <input type="checkbox" checked={triggerDeployHook} onChange={(e) => setTriggerDeployHook(e.target.checked)} />
+                      <span className="admin-idx-channel__title">Пересобирать статику сайта при&nbsp;новых статьях</span>
+                    </span>
+                    <span className="admin-idx-channel__state">
+                      <span className={`admin-idx-dot${data.config.deployHookConfigured ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{data.config.deployHookConfigured ? 'подключено' : 'опционально'}</span>
+                    </span>
+                  </label>
                 </div>
               </div>
 
-              <label className="admin-field admin-field--check">
-                <input
-                  type="checkbox"
-                  checked={autoEnabled}
-                  onChange={(e) => setAutoEnabled(e.target.checked)}
-                />
-                <span>Автоматически запускать индексацию раз в сутки после выхода статей</span>
-              </label>
-
-              <div className="admin-idx-form-row">
-                <label className="admin-field">
-                  <span className="admin-field__label">Час (Ташкент)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    className="admin-input"
-                    value={scheduleHour}
-                    onChange={(e) => setScheduleHour(e.target.value)}
-                  />
-                </label>
-                <label className="admin-field">
-                  <span className="admin-field__label">Минута</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={59}
-                    className="admin-input"
-                    value={scheduleMinute}
-                    onChange={(e) => setScheduleMinute(e.target.value)}
-                  />
-                </label>
-                <label className="admin-field">
-                  <span className="admin-field__label">Лимит URL в сутки</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    className="admin-input"
-                    value={dailyLimit}
-                    onChange={(e) => setDailyLimit(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div className="admin-idx-checks-grid">
-                <label className="admin-field admin-field--check">
-                  <input type="checkbox" checked={pingIndexNow} onChange={(e) => setPingIndexNow(e.target.checked)} />
-                  <span>IndexNow (Bing, Яндекс)</span>
-                </label>
-                <label className="admin-field admin-field--check">
-                  <input type="checkbox" checked={pingGscSitemap} onChange={(e) => setPingGscSitemap(e.target.checked)} />
-                  <span>Google Search Console Sitemap</span>
-                </label>
-                <label className="admin-field admin-field--check">
-                  <input type="checkbox" checked={pingBingApi} onChange={(e) => setPingBingApi(e.target.checked)} />
-                  <span>Bing Webmaster API {data.config.bingConfigured ? '' : '(ключ не задан)'}</span>
-                </label>
-                <label className="admin-field admin-field--check">
-                  <input type="checkbox" checked={pingYandexApi} onChange={(e) => setPingYandexApi(e.target.checked)} />
-                  <span>Яндекс Переобход {data.config.yandexConfigured ? '' : '(токен не задан)'}</span>
-                </label>
-                <label className="admin-field admin-field--check">
-                  <input type="checkbox" checked={triggerDeployHook} onChange={(e) => setTriggerDeployHook(e.target.checked)} />
-                  <span>Пересобирать статику при новых статьях {data.config.deployHookConfigured ? '' : '(хук не задан)'}</span>
-                </label>
-              </div>
-
-              <div className="admin-idx-form-actions">
+              <div className="admin-idx-form-footer">
+                <span className="admin-meta">
+                  {data.settings.lastAutoRunAt
+                    ? `Последний автозапуск: ${formatTashkentDateTime(data.settings.lastAutoRunAt)}`
+                    : 'Автозапуск ещё не выполнялся'}
+                </span>
                 <button
                   type="submit"
                   className="admin-button admin-button--primary"
@@ -685,24 +900,24 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
             </form>
           </div>
 
-          {/* Навигация вкладок */}
-          <div className="admin-gsc-tabs-bar" role="tablist" aria-label="Разделы индексации">
+          {/* Переключатель вкладок */}
+          <div className="admin-segmented admin-idx-tabs" role="tablist" aria-label="Разделы индексации">
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'pages'}
-              className={`admin-gsc-tab-btn ${activeTab === 'pages' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'pages'}
               onClick={() => setActiveTab('pages')}
             >
               <Globe size={15} aria-hidden="true" />
               <span>Страницы и статусы</span>
-              <span className="admin-gsc-tab-counter">{data.items.length}</span>
+              <span className="admin-idx-tab-count">{data.items.length}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'connections'}
-              className={`admin-gsc-tab-btn ${activeTab === 'connections' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'connections'}
               onClick={() => setActiveTab('connections')}
             >
               <ServerCog size={15} aria-hidden="true" />
@@ -712,38 +927,43 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
               type="button"
               role="tab"
               aria-selected={activeTab === 'runs'}
-              className={`admin-gsc-tab-btn ${activeTab === 'runs' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'runs'}
               onClick={() => setActiveTab('runs')}
             >
               <History size={15} aria-hidden="true" />
               <span>Журнал отправок</span>
-              <span className="admin-gsc-tab-counter">{data.runs.length}</span>
+              <span className="admin-idx-tab-count">{data.runs.length}</span>
             </button>
           </div>
 
           {/* Вкладка 1: Страницы и статусы */}
           {activeTab === 'pages' && (
             <div className="admin-card admin-gsc-table-card">
-              <div className="admin-gsc-filter-row">
-                <div className="admin-gsc-search-box">
-                  <Search className="admin-gsc-search-icon" size={14} aria-hidden="true" />
-                  <input
-                    type="text"
-                    className="admin-input admin-gsc-search-input"
-                    placeholder="Поиск по заголовку, адресу или статусу Google…"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      className="admin-gsc-search-clear"
-                      aria-label="Очистить поиск"
-                      onClick={() => setSearchQuery('')}
-                    >
-                      <X size={13} aria-hidden="true" />
-                    </button>
-                  )}
+              <div className="admin-idx-toolbar">
+                <div className="admin-idx-toolbar__top">
+                  <div className="admin-gsc-search-box">
+                    <Search className="admin-gsc-search-icon" size={14} aria-hidden="true" />
+                    <input
+                      type="text"
+                      className="admin-input admin-gsc-search-input"
+                      placeholder="Поиск по заголовку, адресу или статусу Google…"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        className="admin-gsc-search-clear"
+                        aria-label="Очистить поиск"
+                        onClick={() => setSearchQuery('')}
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <span className="admin-meta">
+                    Показано: {Math.min(120, filteredItems.length)} из {filteredItems.length}
+                  </span>
                 </div>
 
                 <div className="admin-gsc-filter-chips">
@@ -753,8 +973,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     ['today', `Сегодня (${data.stats.publishedTodayCount})`],
                     ['articles', 'Статьи'],
                     ['cases', 'Кейсы'],
-                    ['google_indexed', 'В индексе Google'],
-                    ['google_missing', 'Не в индексе Google'],
+                    ['google_indexed', 'В\u00A0индексе Google'],
+                    ['google_missing', 'Не\u00A0в\u00A0индексе Google'],
                     ['google_unchecked', 'Не проверялись'],
                   ].map(([key, label]) => (
                     <button
@@ -780,7 +1000,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       onClick={() => void runAction('send_indexnow', { urls: selectedUrls })}
                     >
                       <Send size={13} aria-hidden="true" />
-                      <span>Отправить в IndexNow</span>
+                      <span>Отправить в&nbsp;IndexNow</span>
                     </button>
                     <button
                       type="button"
@@ -789,7 +1009,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       onClick={() => void runAction('inspect_google', { urls: selectedUrls.slice(0, 15) })}
                     >
                       <Search size={13} aria-hidden="true" />
-                      <span>Проверить в Google (до 15)</span>
+                      <span>Проверить в&nbsp;Google (до&nbsp;15)</span>
                     </button>
                     {data.config.bingConfigured && (
                       <button
@@ -823,7 +1043,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
               )}
 
               <div className="admin-gsc-table-scroll">
-                <table className="admin-gsc-table">
+                <table className="admin-gsc-table admin-idx-table">
                   <thead>
                     <tr>
                       <th style={{ width: 42 }}>
@@ -838,10 +1058,10 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                         />
                       </th>
                       <th style={{ textAlign: 'left' }}>Страница</th>
-                      <th>Выход</th>
-                      <th>IndexNow (Bing / Яндекс)</th>
-                      <th>Статус в Google</th>
-                      <th>Действия</th>
+                      <th className="admin-idx-th-nowrap">Выход</th>
+                      <th className="admin-idx-th-nowrap">IndexNow</th>
+                      <th className="admin-idx-th-nowrap">Статус в Google</th>
+                      <th className="admin-idx-th-nowrap">Действия</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -862,7 +1082,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                           : item.state?.indexnowStatus === 'error'
                             ? { label: 'Ошибка', tone: 'err' as const }
                             : item.state?.indexnowStatus === 'sent'
-                              ? { label: 'Обновлено (ждёт)', tone: 'warn' as const }
+                              ? { label: 'Обновлено', tone: 'warn' as const }
                               : { label: 'Ждёт отправки', tone: 'warn' as const };
                         return (
                           <tr key={item.url}>
@@ -876,7 +1096,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                             </td>
                             <td style={{ textAlign: 'left' }}>
                               <div className="admin-idx-page-cell">
-                                <span className="admin-gsc-query-text">{item.title}</span>
+                                <span className="admin-idx-page-title">{item.title}</span>
                                 <a
                                   href={item.url}
                                   target="_blank"
@@ -889,54 +1109,60 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                               </div>
                             </td>
                             <td className="admin-gsc-td-num">
-                              <span>{item.publishedAt ? formatTashkentDateTime(item.publishedAt) : 'Статика'}</span>
-                              {item.publishedToday && (
-                                <span className="admin-idx-badge admin-idx-badge--ok" style={{ marginLeft: 6 }}>
-                                  Сегодня
+                              <div className="admin-idx-date-cell">
+                                <span>{item.publishedAt ? formatTashkentDateTime(item.publishedAt) : 'Статика'}</span>
+                                {item.publishedToday && (
+                                  <span className="admin-idx-badge admin-idx-badge--ok">Сегодня</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="admin-gsc-td-num">
+                              <div className="admin-idx-status-cell">
+                                <span
+                                  className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
+                                  title={item.state?.indexnowError || undefined}
+                                >
+                                  {inowStatus.label}
                                 </span>
-                              )}
+                                {item.state?.indexnowSentAt && (
+                                  <span className="admin-meta">{formatTashkentDateTime(item.state.indexnowSentAt)}</span>
+                                )}
+                              </div>
                             </td>
                             <td className="admin-gsc-td-num">
-                              <span
-                                className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
-                                title={item.state?.indexnowError || undefined}
-                              >
-                                {inowStatus.label}
-                              </span>
-                              {item.state?.indexnowSentAt && (
-                                <div className="admin-meta">{formatTashkentDateTime(item.state.indexnowSentAt)}</div>
-                              )}
-                            </td>
-                            <td className="admin-gsc-td-num">
-                              <span
-                                className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
-                                title={item.state?.googleError || item.state?.googleCanonical || undefined}
-                              >
-                                {googleBadge.label}
-                              </span>
-                              {item.state?.googleLastCrawlAt && (
-                                <div className="admin-meta">Обход: {formatTashkentDateTime(item.state.googleLastCrawlAt)}</div>
-                              )}
+                              <div className="admin-idx-status-cell">
+                                <span
+                                  className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
+                                  title={item.state?.googleError || item.state?.googleCanonical || undefined}
+                                >
+                                  {googleBadge.label}
+                                </span>
+                                {item.state?.googleLastCrawlAt && (
+                                  <span className="admin-meta">Обход: {formatTashkentDateTime(item.state.googleLastCrawlAt)}</span>
+                                )}
+                              </div>
                             </td>
                             <td className="admin-gsc-td-num">
                               <div className="admin-idx-row-actions">
                                 <button
                                   type="button"
-                                  className="admin-button admin-button--quiet admin-button--compact"
+                                  className="admin-idx-icon-btn"
                                   disabled={Boolean(busyAction)}
                                   title="Проверить эту страницу в Google Search Console"
+                                  aria-label={`Проверить ${item.path} в Google Search Console`}
                                   onClick={() => void runAction('inspect_google', { urls: [item.url] })}
                                 >
-                                  <Search size={13} aria-hidden="true" />
+                                  <Search size={14} aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
-                                  className="admin-button admin-button--quiet admin-button--compact"
+                                  className="admin-idx-icon-btn"
                                   disabled={Boolean(busyAction)}
                                   title="Отправить этот адрес в IndexNow"
+                                  aria-label={`Отправить ${item.path} в IndexNow`}
                                   onClick={() => void runAction('send_indexnow', { urls: [item.url] })}
                                 >
-                                  <Send size={13} aria-hidden="true" />
+                                  <Send size={14} aria-hidden="true" />
                                 </button>
                               </div>
                             </td>
@@ -948,7 +1174,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                 </table>
               </div>
               {filteredItems.length > 120 && (
-                <p className="admin-meta" style={{ padding: '12px 16px' }}>
+                <p className="admin-meta" style={{ padding: '12px 18px', margin: 0 }}>
                   Показаны первые 120 из {filteredItems.length} страниц. Уточните поиск или фильтр, чтобы увидеть конкретный адрес.
                 </p>
               )}
@@ -959,33 +1185,53 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
           {activeTab === 'connections' && (
             <div className="admin-idx-setup-grid">
               <div className="admin-card admin-idx-panel">
-                <div className="admin-idx-panel-title-row">
-                  <h3 className="admin-gsc-card-title">1. Google Search Console (Sitemap и проверка URL)</h3>
+                <div className="admin-idx-panel__head">
+                  <div>
+                    <h3 className="admin-idx-panel__title">1. Google Search Console</h3>
+                    <p className="admin-idx-panel__sub">
+                      Менять Google-аккаунт не нужно: добавьте сервисный email как пользователя ресурса <code className="admin-idx-inline-code">{data.config.gscProperty}</code>.
+                    </p>
+                  </div>
                   <span className={`admin-idx-badge admin-idx-badge--${data.config.gscConfigured ? 'ok' : 'warn'}`}>
-                    {data.config.gscConfigured ? 'Ключ подключён' : 'Нет ключа'}
+                    {data.config.gscConfigured ? 'Ключ подключён' : 'Нужен ключ'}
                   </span>
                 </div>
-                <p className="admin-gsc-card-subtitle">
-                  Менять почту Google-аккаунта не нужно: вы просто добавляете сервисный адрес как пользователя ресурса в вашем Search Console.
-                </p>
+
                 {data.config.gscClientEmail && (
                   <div className="admin-idx-copy-row">
                     <code>{data.config.gscClientEmail}</code>
                     <button
                       type="button"
-                      className="admin-button admin-button--quiet admin-button--compact"
+                      className="admin-button admin-button--secondary admin-button--compact"
                       onClick={() => void copyText(data.config.gscClientEmail || '', 'Email сервисного аккаунта')}
                     >
                       <Copy size={13} aria-hidden="true" />
-                      <span>Скопировать</span>
+                      <span>Копировать</span>
                     </button>
                   </div>
                 )}
-                <ol className="admin-gsc-setup-steps list-decimal pl-5">
-                  <li>В Google Cloud Console для проекта с этим сервисным аккаунтом включите API <strong>Google Search Console API</strong>.</li>
-                  <li>В вашем Google Search Console откройте <strong>Настройки → Пользователи и разрешения</strong> и добавьте email выше с уровнем <strong>Владелец</strong> (нужно для переотправки Sitemap; уровень «Полный» позволяет проверять URL, но возвращает 403 при отправке Sitemap).</li>
-                  <li>Проверьте переменные Cloudflare Pages: <code>GSC_SERVICE_ACCOUNT_JSON</code> и при необходимости <code>GSC_PROPERTY</code> ({data.config.gscProperty}).</li>
+
+                <ol className="admin-idx-steps">
+                  <li className="admin-idx-step">
+                    <span className="admin-idx-step__num" aria-hidden="true">1</span>
+                    <span>
+                      В Google Cloud Console для проекта этого аккаунта включите <strong>Google Search Console API</strong>.
+                    </span>
+                  </li>
+                  <li className="admin-idx-step">
+                    <span className="admin-idx-step__num" aria-hidden="true">2</span>
+                    <span>
+                      В Search Console откройте <strong>Настройки → Пользователи и&nbsp;разрешения</strong> и&nbsp;добавьте адрес выше с&nbsp;ролью <strong>Владелец</strong> (роль «Полный» проверяет URL, но даёт 403 на&nbsp;отправке Sitemap).
+                    </span>
+                  </li>
+                  <li className="admin-idx-step">
+                    <span className="admin-idx-step__num" aria-hidden="true">3</span>
+                    <span>
+                      Переменные Cloudflare Pages: <code>GSC_SERVICE_ACCOUNT_JSON</code> и&nbsp;при необходимости <code>GSC_PROPERTY</code>.
+                    </span>
+                  </li>
                 </ol>
+
                 {data.gscSitemap.hint && (
                   <div className="admin-notice admin-notice--warning">
                     <p>{data.gscSitemap.hint}</p>
@@ -994,83 +1240,74 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
               </div>
 
               <div className="admin-card admin-idx-panel">
-                <div className="admin-idx-panel-title-row">
-                  <h3 className="admin-gsc-card-title">2. Автоматический запуск в конце дня (Cron Worker)</h3>
-                  <span className={`admin-idx-badge admin-idx-badge--${data.config.cronSecretConfigured ? 'ok' : 'warn'}`}>
-                    {data.config.cronSecretConfigured ? 'Секрет задан' : 'Нужен META_CAPI_DEBUG_SECRET'}
+                <div className="admin-idx-panel__head">
+                  <div>
+                    <h3 className="admin-idx-panel__title">2. Поисковые каналы и ускорение</h3>
+                    <p className="admin-idx-panel__sub">
+                      Состояние интеграций для мгновенного оповещения поисковиков и&nbsp;сброса кэша сайта во&nbsp;всех регионах.
+                    </p>
+                  </div>
+                  <span className={`admin-idx-badge admin-idx-badge--${data.config.indexNowConfigured ? 'ok' : 'warn'}`}>
+                    {data.config.indexNowConfigured ? 'IndexNow активен' : 'Не настроен'}
                   </span>
                 </div>
-                <p className="admin-gsc-card-subtitle">
-                  Чтобы индексация срабатывала сама даже без входа в админку, добавьте вызов ниже в ваш уже настроенный Cloudflare Worker <code>meta-outbox-cron</code> (он уже запускается каждые 15 минут с тем же секретом). Точка сама ждёт заданный час по Ташкенту и отправляет пакет ровно 1 раз в сутки.
-                </p>
-                <pre className="admin-idx-code">{workerCronSnippet}</pre>
-                <div className="admin-idx-form-actions">
-                  <button
-                    type="button"
-                    className="admin-button admin-button--secondary admin-button--compact"
-                    onClick={() => void copyText(workerCronSnippet, 'Код для Cloudflare Worker')}
-                  >
-                    <Copy size={13} aria-hidden="true" />
-                    <span>Скопировать код для Worker</span>
-                  </button>
-                </div>
+
+                <ul className="admin-idx-conn-list">
+                  {connectionItems.map((conn) => (
+                    <li key={conn.id} className="admin-idx-conn-item">
+                      <div className="admin-idx-conn-item__top">
+                        <span className="admin-idx-conn-item__name">
+                          {conn.ok
+                            ? <CheckCircle2 size={15} style={{ color: 'var(--adm-success)' }} aria-hidden="true" />
+                            : conn.warn
+                              ? <AlertTriangle size={15} style={{ color: 'var(--adm-warning)' }} aria-hidden="true" />
+                              : <Info size={15} style={{ color: 'var(--adm-text-tertiary)' }} aria-hidden="true" />}
+                          <span>{conn.name}</span>
+                        </span>
+                        <span className={`admin-idx-badge admin-idx-badge--${conn.ok ? 'ok' : conn.warn ? 'warn' : 'muted'}`}>
+                          {conn.statusLabel}
+                        </span>
+                      </div>
+                      <p className="admin-idx-conn-item__desc">{conn.desc}</p>
+                      {conn.url && (
+                        <a
+                          href={conn.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="admin-idx-key-url"
+                        >
+                          <span>{conn.url}</span>
+                          <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              <div className="admin-card admin-idx-panel">
-                <div className="admin-idx-panel-title-row">
-                  <h3 className="admin-gsc-card-title">3. IndexNow, Bing и Яндекс Вебмастер</h3>
-                  <span className={`admin-idx-badge admin-idx-badge--${data.config.indexNowConfigured ? 'ok' : 'warn'}`}>
-                    {data.config.indexNowConfigured ? 'IndexNow активен' : 'IndexNow не настроен'}
-                  </span>
+              <div className="admin-card admin-idx-panel admin-idx-setup-card--full">
+                <div className="admin-idx-panel__head">
+                  <div>
+                    <h3 className="admin-idx-panel__title">3. Автоматический запуск в&nbsp;конце дня (Cloudflare Worker)</h3>
+                    <p className="admin-idx-panel__sub">
+                      Добавьте этот вызов в ваш воркер <code>meta-outbox-cron</code> (он уже запускается каждые 15&nbsp;минут с&nbsp;тем же секретом). Сервер сам дожидается выбранного часа по&nbsp;Ташкенту и&nbsp;выполняет отправку ровно 1&nbsp;раз в&nbsp;сутки.
+                    </p>
+                  </div>
+                  <div className="admin-idx-hero-actions">
+                    <span className={`admin-idx-badge admin-idx-badge--${data.config.cronSecretConfigured ? 'ok' : 'warn'}`}>
+                      {data.config.cronSecretConfigured ? 'Секрет задан' : 'Нужен META_CAPI_DEBUG_SECRET'}
+                    </span>
+                    <button
+                      type="button"
+                      className="admin-button admin-button--secondary admin-button--compact"
+                      onClick={() => void copyText(workerCronSnippet, 'Код для Cloudflare Worker')}
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      <span>Копировать код для Worker</span>
+                    </button>
+                  </div>
                 </div>
-                <ul className="admin-idx-status-list">
-                  <li>
-                    <CheckCircle2 size={15} className="text-emerald-500" aria-hidden="true" />
-                    <span>
-                      <strong>IndexNow:</strong> ключ подтверждён по адресу{' '}
-                      <a href={data.config.indexNowKeyLocation} target="_blank" rel="noopener noreferrer" className="admin-gsc-page-link">
-                        {data.config.indexNowKeyLocation}
-                      </a>
-                      . Один запрос оповещает Bing, Яндекс, Naver и Seznam без спама.
-                    </span>
-                  </li>
-                  <li>
-                    {data.config.bingConfigured
-                      ? <CheckCircle2 size={15} className="text-emerald-500" aria-hidden="true" />
-                      : <AlertTriangle size={15} className="text-amber-500" aria-hidden="true" />}
-                    <span>
-                      <strong>Прямой Bing Webmaster API (опционально):</strong> переменная <code>BING_WEBMASTER_API_KEY</code>{' '}
-                      {data.config.bingConfigured ? 'подключена.' : 'не задана (можно получить API-ключ в Bing Webmaster → Settings → API Access).'}
-                    </span>
-                  </li>
-                  <li>
-                    {data.config.yandexConfigured
-                      ? <CheckCircle2 size={15} className="text-emerald-500" aria-hidden="true" />
-                      : <AlertTriangle size={15} className="text-amber-500" aria-hidden="true" />}
-                    <span>
-                      <strong>Яндекс Вебмастер Переобход (опционально):</strong> переменная <code>YANDEX_WEBMASTER_TOKEN</code>{' '}
-                      {data.config.yandexConfigured ? 'подключена.' : 'не задана (OAuth-токен Яндекс Вебмастера с правами webmaster:hostinfo и webmaster:verify для приоритетной очереди до 10 URL/сутки).'}
-                    </span>
-                  </li>
-                  <li>
-                    {data.config.edgePurgeConfigured
-                      ? <CheckCircle2 size={15} className="text-emerald-500" aria-hidden="true" />
-                      : <Info size={15} className="text-amber-500" aria-hidden="true" />}
-                    <span>
-                      <strong>Глобальный сброс кэша Cloudflare:</strong> <code>CF_ZONE_ID</code> и <code>CF_CACHE_PURGE_TOKEN</code>{' '}
-                      {data.config.edgePurgeConfigured ? 'подключены — Sitemap и /blog/ сбрасываются во всех ЦОД.' : 'не заданы (сбрасывается кэш текущего edge-узла).'}
-                    </span>
-                  </li>
-                  <li>
-                    {data.config.deployHookConfigured
-                      ? <CheckCircle2 size={15} className="text-emerald-500" aria-hidden="true" />
-                      : <Info size={15} className="text-amber-500" aria-hidden="true" />}
-                    <span>
-                      <strong>Пересборка статических страниц:</strong> <code>CF_PAGES_DEPLOY_HOOK_URL</code>{' '}
-                      {data.config.deployHookConfigured ? 'подключена.' : 'не задана (страницы статей и каталог /blog/ всё равно отдаются поисковикам динамически из базы, а пересборка нужна только для статической копии на резерве).'}
-                    </span>
-                  </li>
-                </ul>
+                <pre className="admin-idx-code">{workerCronSnippet}</pre>
               </div>
             </div>
           )}
@@ -1079,14 +1316,14 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
           {activeTab === 'runs' && (
             <div className="admin-card admin-gsc-table-card">
               <div className="admin-gsc-table-scroll">
-                <table className="admin-gsc-table">
+                <table className="admin-gsc-table admin-idx-runs-table">
                   <thead>
                     <tr>
-                      <th style={{ textAlign: 'left' }}>Время (Ташкент)</th>
-                      <th style={{ textAlign: 'left' }}>Источник</th>
-                      <th style={{ textAlign: 'left' }}>Канал</th>
-                      <th>Статус</th>
-                      <th>URL</th>
+                      <th className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>Время (Ташкент)</th>
+                      <th className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>Источник</th>
+                      <th className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>Канал</th>
+                      <th className="admin-idx-col-nowrap">Статус</th>
+                      <th className="admin-idx-col-nowrap">URL</th>
                       <th style={{ textAlign: 'left' }}>Результат</th>
                     </tr>
                   </thead>
@@ -1113,23 +1350,27 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                               : 'Ошибка';
                         return (
                           <tr key={run.id}>
-                            <td style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
+                            <td className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>
                               {formatTashkentDateTime(run.createdAt)}
                             </td>
-                            <td style={{ textAlign: 'left' }}>{formatTriggerLabel(run.triggerSource)}</td>
-                            <td style={{ textAlign: 'left' }}>{formatChannelLabel(run.channel)}</td>
-                            <td className="admin-gsc-td-num">
+                            <td className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>
+                              {formatTriggerLabel(run.triggerSource)}
+                            </td>
+                            <td className="admin-idx-col-nowrap" style={{ textAlign: 'left', fontWeight: 600 }}>
+                              {formatChannelLabel(run.channel)}
+                            </td>
+                            <td className="admin-gsc-td-num admin-idx-col-nowrap">
                               <span className={`admin-idx-badge admin-idx-badge--${tone}`}>{statusLabel}</span>
                             </td>
-                            <td className="admin-gsc-td-num">{run.urlsCount}</td>
-                            <td style={{ textAlign: 'left' }}>
+                            <td className="admin-gsc-td-num admin-idx-col-nowrap">{run.urlsCount}</td>
+                            <td className="admin-idx-run-result" style={{ textAlign: 'left' }}>
                               <div>{run.summary}</div>
                               {run.urls.length > 0 && (
-                                <details className="admin-meta" style={{ marginTop: 4 }}>
-                                  <summary style={{ cursor: 'pointer' }}>Показать адреса ({run.urls.length})</summary>
-                                  <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <details className="admin-idx-run-urls">
+                                  <summary>Показать адреса ({run.urls.length})</summary>
+                                  <div className="admin-idx-run-urls__list">
                                     {run.urls.slice(0, 30).map((u) => (
-                                      <code key={u} style={{ fontSize: '0.75rem' }}>{u}</code>
+                                      <code key={u} className="admin-idx-run-urls__chip">{u}</code>
                                     ))}
                                   </div>
                                 </details>
