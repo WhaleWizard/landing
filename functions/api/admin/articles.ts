@@ -342,10 +342,6 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
       scheduleD1ArticlesSnapshot(env, updated, waitUntil);
     }
 
-    const allSlugs = Array.from(new Set([...existing, ...updated].map((article) => article.slug)));
-    const siteUrl = getSiteUrl(env, request);
-    const cacheTargets = buildSeoCacheTargets(siteUrl, allSlugs);
-
     const existingBySlug = new Map(existing.map((article) => [article.slug, article]));
     const changedPublished = updated.filter((article) => {
       if (!isPublishedArticle(article)) return false;
@@ -360,6 +356,25 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
         || prev.updatedAt !== article.updatedAt
       );
     });
+
+    const changedSlugs = Array.from(new Set(
+      updated
+        .filter((article) => {
+          const prev = existingBySlug.get(article.slug);
+          return !prev
+            || prev.status !== article.status
+            || prev.publishedAt !== article.publishedAt
+            || prev.updatedAt !== article.updatedAt
+            || prev.title !== article.title;
+        })
+        .map((article) => article.slug),
+    ));
+    const removedSlugs = existing
+      .filter((article) => !updated.some((item) => item.slug === article.slug))
+      .map((article) => article.slug);
+    const purgeSlugs = Array.from(new Set([...changedSlugs, ...removedSlugs])).slice(0, 6);
+    const siteUrl = getSiteUrl(env, request);
+    const cacheTargets = buildSeoCacheTargets(siteUrl, purgeSlugs);
 
     const invalidationPromise = invalidateSeoCaches(cacheTargets);
     waitUntil(invalidationPromise.then(() => undefined));

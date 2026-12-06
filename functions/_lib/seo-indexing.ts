@@ -1106,15 +1106,46 @@ export async function submitToYandexWebmaster(
   }
 }
 
-export async function refreshSitemapCaches(env: Env, siteUrl: string, slugs: string[] = []): Promise<{
+export async function refreshSitemapCaches(
+  env: Env,
+  siteUrl: string,
+  articlePathsOrSlugs: string[] = [],
+): Promise<{
   invalidatedCount: number;
   globalPurgeAttempted: boolean;
   globalPurgeOk: boolean;
 }> {
-  const targets = buildSeoCacheTargets(siteUrl, slugs);
+  const normalizedPaths = Array.from(new Set(
+    articlePathsOrSlugs
+      .map((entry) => String(entry || '').trim())
+      .filter(Boolean)
+      .flatMap((entry) => (entry.startsWith('/') ? [entry] : [`/blog/${entry}`, `/cases/${entry}`])),
+  ));
+
+  // Локально в Cache API удаляем только ключевые витрины (8) + первые 2 статьи (итого <= 13 подзапросов),
+  // чтобы гарантированно оставить запас до 50 подзапросов на запросы в Google/IndexNow/Bing/Яндекс.
+  const localTargets = [
+    `${siteUrl}/api/articles`,
+    `${siteUrl}/api/articles?view=summary`,
+    `${siteUrl}/sitemap.xml`,
+    `${siteUrl}/feed.xml`,
+    `${siteUrl}/llms.txt`,
+    `${siteUrl}/`,
+    `${siteUrl}/blog/`,
+    `${siteUrl}/cases/`,
+    ...normalizedPaths.slice(0, 2).map((path) => `${siteUrl}${path}`),
+  ];
+
+  // В глобальный Cloudflare Cache Purge укладываем 11 общих + до 19 точных URL (= 30 в одном fetch).
+  const baseGlobal = buildSeoCacheTargets(siteUrl, []);
+  const globalTargets = Array.from(new Set([
+    ...baseGlobal,
+    ...normalizedPaths.slice(0, Math.max(0, 30 - baseGlobal.length)).map((path) => `${siteUrl}${path}`),
+  ])).slice(0, 30);
+
   const [local, globalPurge] = await Promise.all([
-    invalidateSeoCaches(targets),
-    purgeCloudflareEdgeCache(env, targets),
+    invalidateSeoCaches(localTargets),
+    purgeCloudflareEdgeCache(env, globalTargets),
   ]);
   return {
     invalidatedCount: local.successful.length,
@@ -1424,10 +1455,10 @@ export async function runDailyIndexingPipeline(
     };
   }
 
-  const newSlugs = inventory.visibleArticles
+  const newPaths = inventory.visibleArticles
     .filter((article) => toTashkentDay(article.publishedAt) === clock.day)
-    .map((article) => article.slug);
-  const cacheResult = await refreshSitemapCaches(env, inventory.siteUrl, newSlugs);
+    .map((article) => getArticlePath(article));
+  const cacheResult = await refreshSitemapCaches(env, inventory.siteUrl, newPaths);
 
   const details: Record<string, unknown> = { cache: cacheResult };
   const summaryParts: string[] = [];
@@ -1477,24 +1508,29 @@ export async function runDailyIndexingPipeline(
     }
   }
 
-  if (settings.pingYandexApi && env.YANDEX_WEBMASTER_TOKEN && pendingYandex.length > 0) {
-    const yaRes = await submitToYandexWebmaster(env, inventory.siteUrl, pendingYandex.map((item) => item.url));
-    const acceptedSet = new Set(yaRes.acceptedUrls);
-    const yaSucceeded = pendingYandex.filter((item) => acceptedSet.has(item.url));
-    const yaFailed = pendingYandex.filter((item) => !acceptedSet.has(item.url)).slice(0, yaRes.failedCount);
-    if (yaSucceeded.length > 0) {
-      await persistUrlChannelResults(db, 'yandex', yaSucceeded, true);
-    }
-    if (yaFailed.length > 0) {
-      await persistUrlChannelResults(db, 'yandex', yaFailed, false, yaRes.error);
-    }
-    details.yandex = yaRes;
-    if (yaRes.ok) {
-      hasSuccess = true;
-      summaryParts.push(`Яндекс Вебмастер: ${yaRes.acceptedCount} URL`);
-    } else {
-      hasFailure = true;
-      summaryParts.push(`Яндекс API: ${yaRes.error}`);
+  if (settings.pingYandexApi && env.YANDEX_WEBMASTER_TOKEN) {
+    const yandexCap = env.YANDEX_WEBMASTER_HOST_ID ? 8 : 7;
+    const yandexLimit = Math.min(yandexCap, settings.dailyLimit);
+    const yaPendingList = pendingYandex.slice(0, yandexLimit);
+    if (yaPendingList.length > 0) {
+      const yaRes = await submitToYandexWebmaster(env, inventory.siteUrl, yaPendingList.map((item) => item.url));
+      const acceptedSet = new Set(yaRes.acceptedUrls);
+      const yaSucceeded = yaPendingList.filter((item) => acceptedSet.has(item.url));
+      const yaFailed = yaPendingList.filter((item) => !acceptedSet.has(item.url)).slice(0, yaRes.failedCount);
+      if (yaSucceeded.length > 0) {
+        await persistUrlChannelResults(db, 'yandex', yaSucceeded, true);
+      }
+      if (yaFailed.length > 0) {
+        await persistUrlChannelResults(db, 'yandex', yaFailed, false, yaRes.error);
+      }
+      details.yandex = yaRes;
+      if (yaRes.ok) {
+        hasSuccess = true;
+        summaryParts.push(`Яндекс Вебмастер: ${yaRes.acceptedCount} URL`);
+      } else {
+        hasFailure = true;
+        summaryParts.push(`Яндекс API: ${yaRes.error}`);
+      }
     }
   }
 

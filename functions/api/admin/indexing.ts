@@ -27,6 +27,7 @@ import {
   type GscSitemapSummary,
   type InventoryUrlItem,
 } from '../../_lib/seo-indexing';
+import { getArticlePath } from '../../_lib/seo';
 import type { Env } from '../../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -98,9 +99,8 @@ function selectUrlsForGoogleInspection(items: InventoryUrlItem[], limit = 15): I
     .slice(0, Math.min(15, Math.max(1, limit)));
 }
 
-function slugFromItem(item: InventoryUrlItem): string {
-  const match = /^\/(?:blog|cases)\/([^/]+)\/?$/.exec(item.path);
-  return match?.[1] || '';
+function pathsForCachePurge(items: InventoryUrlItem[]): string[] {
+  return items.filter((item) => item.kind !== 'static').map((item) => item.path).slice(0, 19);
 }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
@@ -268,8 +268,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
     if (action === 'refresh_sitemap') {
       const inventory = await collectIndexableInventory(env, request, waitUntil);
-      const slugs = inventory.visibleArticles.slice(0, 20).map((article) => article.slug);
-      const cache = await refreshSitemapCaches(env, inventory.siteUrl, slugs);
+      const paths = inventory.visibleArticles.slice(0, 19).map((article) => getArticlePath(article));
+      const cache = await refreshSitemapCaches(env, inventory.siteUrl, paths);
       const summary = `Sitemap и edge-кэш обновлены (очищено записей на узле: ${cache.invalidatedCount}${cache.globalPurgeOk ? ', глобальный кэш Cloudflare сброшен' : ''}).`;
       await recordIndexingRun(env.DB, {
         triggerSource: 'manual',
@@ -284,7 +284,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
     if (action === 'submit_gsc_sitemap') {
       const inventory = await collectIndexableInventory(env, request, waitUntil);
-      await refreshSitemapCaches(env, inventory.siteUrl, inventory.visibleArticles.slice(0, 10).map((a) => a.slug));
+      await refreshSitemapCaches(env, inventory.siteUrl, inventory.visibleArticles.slice(0, 15).map((a) => getArticlePath(a)));
       const res = await submitGscSitemap(env, inventory.siteUrl);
       const statusText = res.ok ? 'ok' : (res.error || `HTTP ${res.status}`).slice(0, 200);
       await env.DB.prepare(
@@ -370,8 +370,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         }, { headers: noStore });
       }
 
-      const slugs = targets.map(slugFromItem).filter(Boolean);
-      await refreshSitemapCaches(env, inventory.siteUrl, slugs);
+      await refreshSitemapCaches(env, inventory.siteUrl, pathsForCachePurge(targets));
 
       const res = await submitToIndexNow(env, inventory.siteUrl, targets.map((t) => t.url));
       await persistUrlChannelResults(env.DB, 'indexnow', targets, res.ok, res.error);

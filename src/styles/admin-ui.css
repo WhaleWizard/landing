@@ -20717,6 +20717,16 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
   gap: 8px;
 }
 
+.admin-root .admin-idx-status-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-root .admin-idx-status-list .admin-gsc-page-link {
+  display: inline;
+  word-break: break-all;
+}
+
 .admin-root .admin-idx-status-list svg {
   flex: none;
   margin-top: 3px;

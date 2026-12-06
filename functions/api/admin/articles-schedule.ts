@@ -115,7 +115,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
 
     if (scheduled.length > 0) {
       const siteUrl = getSiteUrl(env, request);
-      const targets = buildSeoCacheTargets(siteUrl, scheduled);
+      const targets = buildSeoCacheTargets(siteUrl, scheduled.slice(0, 6));
       waitUntil(invalidateSeoCaches(targets).then(() => undefined));
       waitUntil(purgeCloudflareEdgeCache(env, targets).then(() => undefined));
     }

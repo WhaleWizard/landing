@@ -627,3 +627,67 @@ test('троттлинг, отправка в IndexNow/Google/Bing/Яндекс,
   assert.ok(calls.some((c) => c.url.startsWith('https://ssl.bing.com/webmaster/')));
   assert.ok(calls.some((c) => c.url.includes('/recrawl/queue')));
 });
+
+test('сброс кэша и run_daily_now укладываются с запасом в 50 subrequests Cloudflare даже с purge и Deploy Hook', async (t) => {
+  const sqlite = createDb();
+  const todayIso = new Date().toISOString();
+  for (let i = 1; i <= 25; i += 1) {
+    seedArticle(sqlite, {
+      id: i,
+      slug: `today-batch-${i}`,
+      title: `Статья ${i}`,
+      publishedAt: todayIso,
+    });
+  }
+
+  const serviceJson = createTestServiceAccountJson();
+  const env = makeEnv(sqlite, {
+    GSC_SERVICE_ACCOUNT_JSON: serviceJson,
+    CF_ZONE_ID: 'zone-test-123',
+    CF_CACHE_PURGE_TOKEN: 'purge-token-test',
+    CF_PAGES_DEPLOY_HOOK_URL: 'https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/test-hook',
+  });
+
+  let cacheOps = 0;
+  let fetchOps = 0;
+  const origCache = globalThis.caches.default;
+  const origFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.caches.default = origCache;
+    globalThis.fetch = origFetch;
+  });
+
+  globalThis.caches.default = {
+    match: async () => { cacheOps += 1; return undefined; },
+    put: async () => { cacheOps += 1; },
+    delete: async () => { cacheOps += 1; return true; },
+  };
+  globalThis.fetch = async (input, init = {}) => {
+    fetchOps += 1;
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'mock-token' }), { status: 200 });
+    }
+    if (url.includes('/purge_cache')) {
+      const payload = JSON.parse(String(init.body || '{}'));
+      assert.ok(Array.isArray(payload.files) && payload.files.length <= 30);
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }
+    if (url.startsWith('https://api.indexnow.org/')) return new Response(null, { status: 202 });
+    if (url.includes('/sitemaps/')) return new Response(null, { status: 204 });
+    if (url.includes('/deploy_hooks/')) return new Response(JSON.stringify({ success: true }), { status: 200 });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  const res = await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'run_daily_now' },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+  assert.equal(res.status, 200);
+  const totalSubrequests = cacheOps + fetchOps;
+  assert.ok(totalSubrequests < 30, `Ожидалось < 30 subrequests, фактически: ${totalSubrequests} (cache=${cacheOps}, fetch=${fetchOps})`);
+});

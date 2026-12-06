@@ -65,13 +65,25 @@ export async function purgeCloudflareEdgeCache(env: Env, urls: string[]): Promis
   }
 }
 
+const MAX_LOCAL_CACHE_DELETIONS = 25;
+
 export async function invalidateSeoCaches(targets: string[]): Promise<CacheInvalidationReport> {
+  // На тарифе Cloudflare Workers Free лимит — 50 подзапросов на весь HTTP-вызов,
+  // и каждый caches.default.delete() считается за 1 подзапрос. При массовых
+  // операциях чистим ключевые витрины и первые цели, остальное покрывает
+  // глобальный purgeCloudflareEdgeCache (30 адресов за 1 запрос).
+  const boundedTargets = targets.slice(0, MAX_LOCAL_CACHE_DELETIONS);
   const settled = await Promise.allSettled(
-    targets.map(async (url) => {
+    boundedTargets.map(async (url) => {
       await deleteCacheByUrl(url);
       if (typeof caches !== 'undefined' && caches?.default && typeof caches.default.delete === 'function') {
         const parsed = new URL(url);
-        if (!parsed.pathname.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(parsed.pathname) && !parsed.search) {
+        if (
+          !parsed.pathname.startsWith('/api/')
+          && !/\.[a-z0-9]+$/i.test(parsed.pathname)
+          && !parsed.search
+          && !/^\/(?:blog|cases)\/[^/]+\/?$/.test(parsed.pathname)
+        ) {
           await caches.default.delete(staticPageCacheKey(parsed));
         }
       }
@@ -81,9 +93,9 @@ export async function invalidateSeoCaches(targets: string[]): Promise<CacheInval
   const failed: string[] = [];
 
   settled.forEach((result, index) => {
-    if (result.status === 'fulfilled') successful.push(targets[index]);
-    else failed.push(targets[index]);
+    if (result.status === 'fulfilled') successful.push(boundedTargets[index]);
+    else failed.push(boundedTargets[index]);
   });
 
-  return { targets, successful, failed };
+  return { targets: boundedTargets, successful, failed };
 }
