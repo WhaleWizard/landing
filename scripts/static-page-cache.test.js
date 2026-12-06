@@ -118,3 +118,37 @@ test('HEAD не кэшируется и не читает кэш как GET', as
   assert.equal(r.headers.get('X-WW-Static-Cache'), null);
   assert.equal(store.size, 0);
 });
+
+test('Вебвизор разрешён только на публичных страницах, а админка и API заперты в SAMEORIGIN', async () => {
+  store.clear();
+  const publicRes = await call('https://www.whalewzrd.com/', async () => html('public'));
+  const publicCsp = publicRes.headers.get('Content-Security-Policy') || '';
+  assert.match(publicCsp, /frame-ancestors 'self' https:\/\/metrika\.yandex\.ru/);
+  assert.match(publicCsp, /https:\/\/\*\.webvisor\.com/);
+  assert.match(publicCsp, /child-src 'self' blob: https:\/\/mc\.yandex\.ru/);
+  assert.match(publicCsp, /worker-src 'self' blob:/);
+  assert.equal(publicRes.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+
+  const metrikaRefererRes = await mod.onRequest({
+    request: new Request('https://www.whalewzrd.com/', {
+      headers: { Referer: 'https://metrika.yandex.ru/108699980?tab=webvisor' },
+    }),
+    env: {},
+    next: async () => html('public'),
+    waitUntil: (p) => p,
+  });
+  assert.equal(metrikaRefererRes.headers.get('X-Frame-Options'), null);
+
+  for (const restricted of ['https://www.whalewzrd.com/admin/', 'https://www.whalewzrd.com/api/admin/overview']) {
+    const res = await mod.onRequest({
+      request: new Request(restricted, {
+        headers: { Referer: 'https://metrika.yandex.ru/' },
+      }),
+      env: {},
+      next: async () => html('restricted'),
+      waitUntil: (p) => p,
+    });
+    assert.equal(res.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+    assert.match(res.headers.get('Content-Security-Policy') || '', /frame-ancestors 'self';/);
+  }
+});

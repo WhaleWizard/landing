@@ -53,7 +53,9 @@ function buildCsp(): string {
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    "frame-ancestors 'self'",
+    // Плеер Вебвизора и карты кликов/скроллинга Метрики загружают публичные страницы во фрейме.
+    // Для `/admin` и `/api/*` в `withSecurityHeaders()` политика всё равно сжимается до `'self'`.
+    "frame-ancestors 'self' https://metrika.yandex.ru https://metrika.yandex.by https://metrika.yandex.kz https://metrika.yandex.uz https://metrika.yandex.com https://metrika.yandex.com.tr https://metrica.yandex.com https://metrica.yandex.com.tr https://metrica.yandex.kz https://metrica.yandex.uz https://metrica.ya.ru https://webvisor.com https://*.webvisor.com",
     // Формы сайта уходят через fetch на собственный /api/lead и никуда больше,
     // поэтому GTM и прочие домены здесь не нужны.
     //
@@ -76,13 +78,17 @@ function buildCsp(): string {
     // www.googleadservices.com в script-src и connect-src, а td.doubleclick.net —
     // в frame-src: без них браузер молча заблокирует теги (CL-21). Заранее не
     // открываем — лишний домен в политике только расширяет поверхность атаки.
-    "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://mc.yandex.ru https://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com https://connect.facebook.net https://analytics.tiktok.com",
-    "connect-src 'self' https://challenges.cloudflare.com https://www.google-analytics.com https://region1.google-analytics.com https://stats.g.doubleclick.net https://www.googletagmanager.com https://www.google.com https://mc.yandex.ru https://mc.yandex.com wss://mc.yandex.ru wss://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com https://connect.facebook.net https://www.facebook.com https://graph.facebook.com https://analytics.tiktok.com https://ipwho.is",
+    "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com https://mc.yandex.ru https://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com https://yastatic.net https://connect.facebook.net https://analytics.tiktok.com",
+    "connect-src 'self' https://challenges.cloudflare.com https://www.google-analytics.com https://region1.google-analytics.com https://stats.g.doubleclick.net https://www.googletagmanager.com https://www.google.com https://mc.yandex.ru https://mc.yandex.com wss://mc.yandex.ru wss://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com wss://mc.webvisor.org wss://mc.webvisor.com https://yastatic.net https://connect.facebook.net https://www.facebook.com https://graph.facebook.com https://analytics.tiktok.com https://ipwho.is",
+    // Вебвизор 2.0, карты кликов и скроллинга используют blob-воркеры и фреймы,
+    // а без `child-src` / `worker-src` с `blob:` Chrome откатывается к `script-src` и режет запись.
+    "child-src 'self' blob: https://mc.yandex.ru https://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com",
+    "worker-src 'self' blob:",
     // Метрика ставит собственный кадр на mc.yandex.ru и без него писала в
     // консоль ошибку CSP на каждой странице: домены счётчика есть в script-src
     // и connect-src, а во frame-src их забыли. Вебвизор живёт на своих доменах,
     // поэтому они здесь тоже нужны.
-    "frame-src 'self' https://challenges.cloudflare.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://mc.yandex.ru https://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com",
+    "frame-src 'self' blob: https://challenges.cloudflare.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://mc.yandex.ru https://mc.yandex.com https://mc.webvisor.org https://mc.webvisor.com",
     "manifest-src 'self'",
     'upgrade-insecure-requests',
   ];
@@ -90,6 +96,34 @@ function buildCsp(): string {
   if (IS_DEV) directives.push("script-src-elem 'self' 'unsafe-inline' 'unsafe-eval'");
 
   return directives.join('; ');
+}
+
+const STRICT_FRAME_ANCESTORS_PATHS = /^\/(?:admin|api)(?:\/|$)/;
+const YANDEX_METRIKA_FRAME_HOSTS = new Set([
+  'metrika.yandex.ru',
+  'metrika.yandex.by',
+  'metrika.yandex.kz',
+  'metrika.yandex.uz',
+  'metrika.yandex.com',
+  'metrika.yandex.com.tr',
+  'metrica.yandex.com',
+  'metrica.yandex.com.tr',
+  'metrica.yandex.kz',
+  'metrica.yandex.uz',
+  'metrica.ya.ru',
+  'webvisor.com',
+]);
+
+function isYandexMetrikaReferer(referer: string | null): boolean {
+  if (!referer) return false;
+  try {
+    const { protocol, hostname } = new URL(referer);
+    if (protocol !== 'https:' && protocol !== 'http:') return false;
+    const lower = hostname.toLowerCase();
+    return YANDEX_METRIKA_FRAME_HOSTS.has(lower) || lower.endsWith('.webvisor.com');
+  } catch {
+    return false;
+  }
 }
 
 /** Ответ 200 с HTML из статики Pages — то, что можно положить в кэш дата-центра. */
@@ -122,12 +156,21 @@ function withSecurityHeaders(response: Response, request: Request, previewActive
     headers.set('Cache-Control', 'private, no-store');
   }
 
+  const isRestrictedFrame = STRICT_FRAME_ANCESTORS_PATHS.test(url.pathname);
+  const csp = buildCsp();
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('X-Frame-Options', 'SAMEORIGIN');
+  if (isRestrictedFrame || !isYandexMetrikaReferer(request.headers.get('Referer'))) {
+    headers.set('X-Frame-Options', 'SAMEORIGIN');
+  } else {
+    headers.delete('X-Frame-Options');
+  }
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-  headers.set('Content-Security-Policy', buildCsp());
+  headers.set(
+    'Content-Security-Policy',
+    isRestrictedFrame ? csp.replace(/frame-ancestors [^;]+/, "frame-ancestors 'self'") : csp,
+  );
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
 
   return new Response(response.body, {
