@@ -9,6 +9,83 @@ import type { Env } from '../../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
 
+/**
+ * Убирает SQL-комментарии (-- и /* *\/) из текста миграции перед отдачей
+ * кнопке «Скопировать SQL»: веб-консоль Cloudflare D1 при вставке способна
+ * склеивать переводы строк, из-за чего закомментированная шапка превращает весь
+ * запрос в комментарий и таблицы не создаются. Строковые литералы '...' и
+ * идентификаторы "..." сохраняются без искажений.
+ */
+function stripSqlCommentsForExecution(sql: string): string {
+  let out = '';
+  let i = 0;
+  let inSingle = false;
+  let inDouble = false;
+
+  while (i < sql.length) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    if (inSingle) {
+      out += ch;
+      if (ch === "'" && next === "'") {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === "'") inSingle = false;
+      i += 1;
+      continue;
+    }
+
+    if (inDouble) {
+      out += ch;
+      if (ch === '"' && next === '"') {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inDouble = false;
+      i += 1;
+      continue;
+    }
+
+    if (ch === "'") {
+      inSingle = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '-' && next === '-') {
+      i += 2;
+      while (i < sql.length && sql[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i += 1;
+      i += 2;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line, index, arr) => line.length > 0 || (index > 0 && arr[index - 1].length > 0))
+    .join('\n')
+    .trim();
+}
+
 type MigrationState = 'applied' | 'pending' | 'partial';
 
 interface MigrationReport {
@@ -49,8 +126,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const requested = new URL(request.url).searchParams.get('sql');
   if (requested) {
     // Собственное свойство, а не унаследованное: иначе «?sql=__proto__» отдавал {} как текст миграции (CL-24).
-    const sql = Object.prototype.hasOwnProperty.call(MIGRATION_SQL, requested) ? MIGRATION_SQL[requested] : '';
-    if (typeof sql !== 'string' || !sql) {
+    const rawSql = Object.prototype.hasOwnProperty.call(MIGRATION_SQL, requested) ? MIGRATION_SQL[requested] : '';
+    const sql = typeof rawSql === 'string' && rawSql ? stripSqlCommentsForExecution(rawSql) : '';
+    if (!sql) {
       return json({ success: false, error: 'Такой миграции нет' }, { status: 404, headers: noStore });
     }
     return json({ success: true, file: requested, sql }, { headers: noStore });

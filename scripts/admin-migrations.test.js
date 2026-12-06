@@ -153,10 +153,21 @@ test('у каждой миграции подписан её смысл для �
   }
 });
 
-test('текст миграции отдаётся по одной штуке и только известной', async () => {
+test('текст миграции отдаётся по одной штуке, без комментариев и только известной', async () => {
   const { payload } = await report(null, { query: '?sql=0040_versions_retention.sql' });
   assert.equal(payload.success, true);
   assert.match(payload.sql, /CREATE TRIGGER IF NOT EXISTS trg_article_versions_retention/);
+  assert.equal(payload.sql.includes('--'), false);
+  assert.equal(payload.sql.includes('/*'), false);
+
+  const sqlite = new DatabaseSync(':memory:');
+  for (const file of ALL_MIGRATIONS) {
+    const res = await report(null, { query: `?sql=${encodeURIComponent(file)}` });
+    assert.equal(res.status, 200);
+    assert.equal(res.payload.sql.includes('--'), false, `${file} не должен содержать --`);
+    assert.equal(res.payload.sql.includes('/*'), false, `${file} не должен содержать /*`);
+    sqlite.exec(res.payload.sql.replace(/\n+/g, ' '));
+  }
 
   const missing = await report(null, { query: '?sql=9999_nope.sql' });
   assert.equal(missing.status, 404);
