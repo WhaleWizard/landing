@@ -1,3 +1,4 @@
+import { invalidateSeoCaches, purgeCloudflareEdgeCache } from '../../_lib/article-cache';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { json, readCappedJsonBody } from '../../_lib/http';
@@ -264,7 +265,31 @@ async function writeEvent(db: D1Database, path: string, action: string, hash: st
   }
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+async function invalidateLockDependentCaches(
+  env: Env,
+  request: Request,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<void> {
+  const baseUrl = siteUrl(env, request);
+  const targets = [
+    `${baseUrl}/api/page-locks`,
+    `${baseUrl}/sitemap.xml`,
+    `${baseUrl}/feed.xml`,
+    `${baseUrl}/llms.txt`,
+    `${baseUrl}/llms-full.txt`,
+  ];
+  const localPurge = invalidateSeoCaches(targets).then(() => undefined);
+  const edgePurge = purgeCloudflareEdgeCache(env, targets).then(() => undefined);
+  if (waitUntil) {
+    waitUntil(localPurge);
+    waitUntil(edgePurge);
+  } else {
+    await Promise.allSettled([localPurge, edgePurge]);
+  }
+  await localPurge;
+}
+
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const rateLimited = await enforceRateLimit(request, 'admin');
   if (rateLimited) return rateLimited;
   if (isForeignOrigin(request)) return unauthorized();
@@ -305,6 +330,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         await writeEvent(env.DB, normalizePagePath(row.path), 'unlock', hash);
       }
       await invalidatePageLockCache();
+      await invalidateLockDependentCaches(env, request, waitUntil);
       return json({ success: true, opened: (opened.results || []).length }, { headers: noStore });
     }
 
@@ -404,6 +430,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       }
       await writeEvent(env.DB, path, wasLocked === locked ? 'update' : (locked ? 'lock' : 'unlock'), hash);
       await invalidatePageLockCache();
+      await invalidateLockDependentCaches(env, request, waitUntil);
       return json({ success: true, path, locked }, { headers: noStore });
     }
 
@@ -443,6 +470,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     await writeEvent(env.DB, path, wasLocked === locked ? 'update' : (locked ? 'lock' : 'unlock'), hash);
     await invalidatePageLockCache();
+    await invalidateLockDependentCaches(env, request, waitUntil);
 
     return json({ success: true, path, locked }, { headers: noStore });
   } catch (error) {

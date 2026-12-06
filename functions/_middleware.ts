@@ -145,7 +145,12 @@ function withSecurityHeaders(response: Response, request: Request, previewActive
   // страница. Закрывать их в robots.txt нельзя: тогда Googlebot не сможет
   // прочитать /api/articles при рендеринге блога и увидит пустой список.
   // Технические Pages-адреса доступны для предпросмотра.
-  if (url.pathname.startsWith('/api/') || url.hostname.endsWith('.pages.dev')) {
+  if (
+    url.pathname.startsWith('/api/')
+    || url.pathname === '/admin'
+    || url.pathname.startsWith('/admin/')
+    || url.hostname.endsWith('.pages.dev')
+  ) {
     headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
 
@@ -313,7 +318,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, next, waitUn
   const url = new URL(request.url);
 
   if (url.pathname === '/BingSiteAuth.xml') {
-    return new Response(
+    return withSecurityHeaders(new Response(
       '<?xml version="1.0"?>\n<users>\n\t<user>CF36E6767E3B180DA717B912B2B9EA84</user>\n</users>',
       {
         headers: {
@@ -321,16 +326,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, next, waitUn
           'Cache-Control': 'public, max-age=86400',
         },
       },
-    );
+    ), request);
   }
 
   if (url.pathname === '/61487b66d6dc49dabfbd628839b66215.txt') {
-    return new Response('61487b66d6dc49dabfbd628839b66215', {
+    return withSecurityHeaders(new Response('61487b66d6dc49dabfbd628839b66215', {
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'public, max-age=86400',
       },
-    });
+    }), request);
   }
 
   if (LEGACY_HOSTS.has(url.hostname)) {

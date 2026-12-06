@@ -150,5 +150,18 @@ test('Вебвизор разрешён только на публичных с�
     });
     assert.equal(res.headers.get('X-Frame-Options'), 'SAMEORIGIN');
     assert.match(res.headers.get('Content-Security-Policy') || '', /frame-ancestors 'self';/);
+    assert.equal(res.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+  }
+
+  for (const verifyPath of ['https://www.whalewzrd.com/BingSiteAuth.xml', 'https://www.whalewzrd.com/61487b66d6dc49dabfbd628839b66215.txt']) {
+    const res = await mod.onRequest({
+      request: new Request(verifyPath),
+      env: {},
+      next: async () => html('unused'),
+      waitUntil: (p) => p,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(res.headers.get('X-Frame-Options'), 'SAMEORIGIN');
   }
 });

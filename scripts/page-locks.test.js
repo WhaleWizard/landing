@@ -261,3 +261,55 @@ test('телефон, телеграм и согласие на маркетин
   assert.ok(withMigration.includes('name="consent" value="1" required'));
   assert.ok(!/name="email"[^>]*required/.test(withMigration));
 });
+
+test('сохранение или снятие блокировки сбрасывает кэш sitemap, feed, llms и /api/page-locks', async (t) => {
+  const originalCaches = globalThis.caches;
+  const deletedUrls = [];
+  globalThis.caches = { default: {
+    match: async () => undefined,
+    put: async () => undefined,
+    delete: async (req) => {
+      deletedUrls.push(typeof req === 'string' ? req : req.url);
+      return true;
+    },
+  } };
+  const adminPageLocks = await importModule('functions/api/admin/page-locks.ts', 'adminLocks');
+  t.after(() => {
+    globalThis.caches = originalCaches;
+  });
+
+  const tasks = [];
+  const res = await adminPageLocks.onRequestPost({
+    request: new Request('https://www.whalewzrd.com/api/admin/page-locks', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': 'secret',
+      },
+      body: JSON.stringify({ action: 'unlock_all' }),
+    }),
+    env: {
+      ADMIN_PASSWORD: 'secret',
+      SITE_URL: 'https://www.whalewzrd.com',
+      DB: {
+        prepare: () => ({
+          bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }),
+          all: async () => ({ results: [{ path: '/faq' }] }),
+        }),
+      },
+    },
+    waitUntil: (promise) => tasks.push(promise),
+  });
+  await Promise.allSettled(tasks);
+
+  assert.equal(res.status, 200);
+  for (const dependentUrl of [
+    'https://www.whalewzrd.com/api/page-locks',
+    'https://www.whalewzrd.com/sitemap.xml',
+    'https://www.whalewzrd.com/feed.xml',
+    'https://www.whalewzrd.com/llms.txt',
+    'https://www.whalewzrd.com/llms-full.txt',
+  ]) {
+    assert.ok(deletedUrls.includes(dependentUrl), `должен очищаться кэш ${dependentUrl}`);
+  }
+});
