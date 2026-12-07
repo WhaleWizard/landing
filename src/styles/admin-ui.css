@@ -21488,5 +21488,198 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
   }
 }
 
+/* Плашка диагностики и подсказок индексации */
+.admin-root .admin-idx-diag-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.admin-root .admin-idx-diag-strip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.admin-root .admin-idx-diag-strip__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--adm-text-primary);
+}
+
+.admin-root .admin-idx-diag-strip__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-root .admin-idx-diag-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--adm-radius-md, 10px);
+  border: 1px solid var(--adm-border-subtle);
+  background: var(--adm-surface-raised);
+  font-size: 12.5px;
+  color: var(--adm-text-secondary);
+}
+
+.admin-root .admin-idx-diag-chip strong {
+  color: var(--adm-text-primary);
+}
+
+.admin-root .admin-idx-diag-chip--err {
+  border-color: color-mix(in srgb, var(--adm-danger) 38%, transparent);
+  background: color-mix(in srgb, var(--adm-danger) 8%, var(--adm-surface-raised));
+}
+
+.admin-root .admin-idx-diag-chip--warn {
+  border-color: color-mix(in srgb, var(--adm-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--adm-warning) 7%, var(--adm-surface-raised));
+}
+
+.admin-root .admin-idx-diag-chip__btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-root .admin-pill--danger {
+  border-color: color-mix(in srgb, var(--adm-danger) 38%, var(--adm-border-subtle));
+  color: var(--adm-danger);
+}
+
+.admin-root .admin-pill--danger.admin-pill--active {
+  background: color-mix(in srgb, var(--adm-danger) 16%, transparent);
+  border-color: color-mix(in srgb, var(--adm-danger) 55%, transparent);
+}
+
+.admin-root .admin-idx-page-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.admin-root .admin-idx-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--adm-text-tertiary);
+  background: var(--adm-surface-subtle);
+  border: 1px solid var(--adm-border-subtle);
+  white-space: nowrap;
+}
+
+.admin-root .admin-idx-link-pill--warn {
+  color: var(--adm-warning);
+  border-color: color-mix(in srgb, var(--adm-warning) 34%, transparent);
+  background: color-mix(in srgb, var(--adm-warning) 9%, transparent);
+}
+
+.admin-root .admin-idx-link-pill--info {
+  color: var(--adm-primary);
+  border-color: color-mix(in srgb, var(--adm-primary) 32%, transparent);
+  background: var(--adm-primary-tint);
+}
+
+.admin-root .admin-idx-mini-channels {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.admin-root .admin-idx-mini-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.admin-root .admin-idx-mini-chip--ok {
+  background: color-mix(in srgb, var(--adm-success) 13%, transparent);
+  color: var(--adm-success);
+  border: 1px solid color-mix(in srgb, var(--adm-success) 28%, transparent);
+}
+
+.admin-root .admin-idx-mini-chip--err {
+  background: color-mix(in srgb, var(--adm-danger) 13%, transparent);
+  color: var(--adm-danger);
+  border: 1px solid color-mix(in srgb, var(--adm-danger) 28%, transparent);
+}
+
+.admin-root .admin-idx-err-note {
+  color: var(--adm-danger);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-root .admin-idx-icon-btn.is-active {
+  color: var(--adm-primary);
+  border-color: var(--adm-primary);
+  background: var(--adm-primary-tint);
+}
+
+.admin-root .admin-idx-diag-row td {
+  padding: 0 18px 14px;
+  border-top: 0;
+  background: transparent;
+}
+
+.admin-root .admin-idx-diag-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 12px 14px;
+  border-radius: var(--adm-radius-md, 10px);
+  border: 1px solid color-mix(in srgb, var(--adm-primary) 28%, var(--adm-border-subtle));
+  background: var(--adm-surface-raised);
+  text-align: left;
+}
+
+.admin-root .admin-idx-diag-box__text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.admin-root .admin-idx-diag-box__text strong {
+  display: block;
+  font-size: 13px;
+  color: var(--adm-text-primary);
+  margin-bottom: 3px;
+}
+
+.admin-root .admin-idx-diag-box__text p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--adm-text-secondary);
+}
+
+.admin-root .admin-idx-diag-box__actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 
 

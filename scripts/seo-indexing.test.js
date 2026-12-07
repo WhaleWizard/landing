@@ -111,9 +111,11 @@ function seedArticle(sqlite, {
   title,
   category = 'Google Ads',
   publishedAt,
+  updatedAt = publishedAt,
   status = 'published',
   tagsJson = '["Google Ads","масштабирование"]',
   image = 'https://cdn.example.test/cover.webp',
+  content,
 }) {
   sqlite.prepare(`
     INSERT INTO articles (
@@ -127,7 +129,7 @@ function seedArticle(sqlite, {
     title,
     category,
     `Описание: ${title}`,
-    `<p>Текст статьи ${title}.</p><h2>Раздел</h2><p>Подробности.</p>`,
+    content || `<p>Текст статьи ${title}.</p><h2>Раздел</h2><p>Подробности.</p>`,
     image,
     title,
     `SEO описание: ${title}`,
@@ -135,7 +137,7 @@ function seedArticle(sqlite, {
     `Кратко о ${title}`,
     status,
     publishedAt,
-    publishedAt,
+    updatedAt,
   );
 }
 
@@ -822,4 +824,174 @@ test('ручной запуск не сжигает ночной cron, тайм�
     waitUntil: () => {},
   });
   assert.equal(inspectedOrder[0], 'https://www.whalewzrd.com/blog/post-timeout');
+});
+
+test('автоповтор таймаутов Google, перелинковка, staleAfterUpdate, mode:errors, refresh_and_submit и фоновое самолечение в cron', async (t) => {
+  const sqlite = createDb();
+  const pastPub = '2026-12-01T10:00:00.000Z';
+  const freshUpdate = '2026-12-06T12:00:00.000Z';
+
+  seedArticle(sqlite, {
+    id: 1,
+    slug: 'hub-article',
+    title: 'Обзорная статья',
+    publishedAt: pastPub,
+    content: '<p>Смотрите разбор: <a href="/blog/target-linked">целевая статья</a>.</p>',
+  });
+  seedArticle(sqlite, {
+    id: 2,
+    slug: 'target-linked',
+    title: 'Целевая статья',
+    publishedAt: pastPub,
+    updatedAt: freshUpdate,
+  });
+  seedArticle(sqlite, {
+    id: 3,
+    slug: 'orphan-post',
+    title: 'Статья без входящих ссылок',
+    publishedAt: pastPub,
+  });
+
+  // Засеваем 1 проиндексированную (но обновившуюся после обхода) и 1 старую ошибку (> 40 мин назад)
+  sqlite.prepare(`
+    INSERT INTO seo_indexing_urls (
+      url, path, content_stamp, google_verdict, google_coverage_state,
+      google_last_crawl_at, google_inspected_at, google_error
+    ) VALUES (?, ?, 'v1', 'PASS', 'Страница проиндексирована', '2026-12-05T10:00:00.000Z', datetime('now', '-2 hours'), NULL)
+  `).run('https://www.whalewzrd.com/blog/target-linked', '/blog/target-linked');
+
+  sqlite.prepare(`
+    INSERT INTO seo_indexing_urls (
+      url, path, content_stamp, google_verdict, google_coverage_state,
+      google_inspected_at, google_error
+    ) VALUES (?, ?, 'v1', NULL, NULL, datetime('now', '-45 minutes'), 'Старый таймаут')
+  `).run('https://www.whalewzrd.com/blog/orphan-post', '/blog/orphan-post');
+
+  const env = makeEnv(sqlite, {
+    GSC_SERVICE_ACCOUNT_JSON: createTestServiceAccountJson(),
+    BING_WEBMASTER_API_KEY: 'bing-key-test',
+  });
+
+  const inspectCalls = new Map();
+  let modeFlag = 'flaky_once_plus_dead';
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'mock-token' }), { status: 200 });
+    }
+    if (url.includes('/webmasters/v3/') && url.endsWith('/sitemaps') && (init.method || 'GET') === 'GET') {
+      return new Response(JSON.stringify({ sitemap: [] }), { status: 200 });
+    }
+    if (url.includes('/webmasters/v3/') && url.includes('/sitemaps/')) {
+      return new Response(null, { status: 204 });
+    }
+    if (url.startsWith('https://api.indexnow.org/')) return new Response('', { status: 202 });
+    if (url.startsWith('https://ssl.bing.com/webmaster/')) return new Response(JSON.stringify({ d: null }), { status: 200 });
+    if (url === 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect') {
+      const payload = JSON.parse(String(init.body || '{}'));
+      const count = (inspectCalls.get(payload.inspectionUrl) || 0) + 1;
+      inspectCalls.set(payload.inspectionUrl, count);
+
+      // Первый запрос к hub-article падает с таймаутом, повтор (retry) внутри inspectGoogleUrls успешен
+      if (modeFlag === 'flaky_once_plus_dead' && payload.inspectionUrl.endsWith('/hub-article') && count === 1) {
+        throw new Error('The operation was aborted due to timeout');
+      }
+      // target-linked всегда падает для проверки русской нормализации ошибки
+      if (modeFlag === 'flaky_once_plus_dead' && payload.inspectionUrl.endsWith('/target-linked')) {
+        throw new Error('The operation was aborted due to timeout');
+      }
+      return new Response(JSON.stringify({
+        inspectionResult: {
+          indexStatusResult: {
+            verdict: 'PASS',
+            coverageState: 'Страница проиндексирована',
+            indexingState: 'INDEXING_ALLOWED',
+            lastCrawlTime: '2026-12-06T15:00:00Z',
+            googleCanonical: payload.inspectionUrl,
+          },
+        },
+      }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  // 1. GET диагностика: входящие ссылки, orphanArticlesCount и staleAfterUpdate
+  const dash1 = await (await adminIndexing.onRequestGet({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing'),
+    env,
+    waitUntil: () => {},
+  })).json();
+  const linkedItem = dash1.items.find((item) => item.path === '/blog/target-linked');
+  const orphanItem = dash1.items.find((item) => item.path === '/blog/orphan-post');
+  assert.equal(linkedItem.inboundLinksCount, 1);
+  assert.equal(orphanItem.inboundLinksCount, 0);
+  assert.equal(linkedItem.staleAfterUpdate, true);
+  assert.ok(dash1.stats.orphanArticlesCount >= 2);
+  assert.equal(dash1.stats.staleCrawlCount, 1);
+
+  // 2. Автоповтор в inspectGoogleUrls: hub-article спасается на 2-й попытке, а неуспешная ошибка нормализуется на русском
+  const retryRes = await (await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: {
+        action: 'inspect_google',
+        urls: ['https://www.whalewzrd.com/blog/hub-article', 'https://www.whalewzrd.com/blog/target-linked'],
+      },
+    }),
+    env,
+    waitUntil: () => {},
+  })).json();
+  assert.equal(retryRes.ok, true);
+  const hubEntry = retryRes.inspected.find((e) => e.url.endsWith('/hub-article'));
+  const deadEntry = retryRes.inspected.find((e) => e.url.endsWith('/target-linked'));
+  assert.equal(hubEntry.ok, true);
+  assert.equal(inspectCalls.get('https://www.whalewzrd.com/blog/hub-article'), 2);
+  assert.equal(deadEntry.ok, false);
+  assert.match(deadEntry.error, /Таймаут ответа Google/);
+
+  // 3. Фоновое самолечение в cron (before_schedule): лечит старую ошибку orphan-post (>30 мин)
+  modeFlag = 'all_ok';
+  const healResult = await seoIndexingLib.runCronBackgroundGoogleMaintenance(
+    env,
+    env.DB,
+    { reason: 'before_schedule' },
+  );
+  assert.equal(healResult.ran, true);
+  assert.equal(healResult.checkedCount, 1);
+
+  // 4. action: 'refresh_and_submit' с включённым Bing сбрасывает кэш и отправляет во все активные каналы
+  await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'save_settings', settings: { pingBingApi: true } },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+  const refreshRes = await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'refresh_and_submit', urls: ['https://www.whalewzrd.com/blog/orphan-post'] },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+  assert.equal(refreshRes.status, 200);
+  const refreshJson = await refreshRes.json();
+  assert.match(refreshJson.summary, /IndexNow: 1/);
+  assert.match(refreshJson.summary, /Bing: 1/);
+
+  // 5. inspect_google с mode:'errors' возвращает ровный статус, когда ошибок больше нет (после исцеления orphan-post)
+  const noErrRes = await (await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'inspect_google', mode: 'errors', limit: 10 },
+    }),
+    env,
+    waitUntil: () => {},
+  })).json();
+  assert.equal(noErrRes.success, true);
 });

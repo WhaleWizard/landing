@@ -6,6 +6,8 @@ import { enforceRateLimit } from '../../_lib/rate-limit';
 import {
   DEFAULT_INDEXNOW_KEY,
   collectIndexableInventory,
+  computeArticleInboundLinks,
+  enrichInventoryDiagnostics,
   extractGoogleServiceAccountEmail,
   fetchGscSitemapsStatus,
   inspectGoogleUrls,
@@ -18,6 +20,7 @@ import {
   runDailyIndexingPipeline,
   saveIndexingSettings,
   selectPrioritizedPendingUrls,
+  selectUrlsForGoogleInspection,
   submitGscSitemap,
   submitToBingWebmaster,
   submitToIndexNow,
@@ -38,6 +41,7 @@ interface IndexingPostBody {
   urls?: unknown;
   limit?: unknown;
   force?: unknown;
+  mode?: unknown;
 }
 
 function dbMissingResponse(): Response {
@@ -75,36 +79,6 @@ function parseUrlSelection(raw: unknown, items: InventoryUrlItem[], maxCount: nu
   return picked;
 }
 
-function selectUrlsForGoogleInspection(items: InventoryUrlItem[], limit = 10): InventoryUrlItem[] {
-  const rank = (item: InventoryUrlItem): number => {
-    const needsFreshCheck = !item.state?.googleInspectedAt
-      || !item.state?.googleVerdict
-      || (Boolean(item.state?.googleError) && item.state.googleVerdict !== 'PASS');
-    if (needsFreshCheck) {
-      if (item.publishedToday) return 0;
-      if (item.kind !== 'static') return 1;
-      return 2;
-    }
-    if (item.state?.googleVerdict && item.state?.googleVerdict !== 'PASS') return 3;
-    return 4;
-  };
-  return [...items]
-    .sort((a, b) => {
-      const rankDiff = rank(a) - rank(b);
-      if (rankDiff !== 0) return rankDiff;
-      const aHasError = Boolean(a.state?.googleError) && !a.state?.googleVerdict ? 1 : 0;
-      const bHasError = Boolean(b.state?.googleError) && !b.state?.googleVerdict ? 1 : 0;
-      if (aHasError !== bHasError) return bHasError - aHasError;
-      const aInspect = Date.parse(a.state?.googleInspectedAt || '') || 0;
-      const bInspect = Date.parse(b.state?.googleInspectedAt || '') || 0;
-      if (aInspect !== bInspect) return aInspect - bInspect;
-      const aPub = Date.parse(a.publishedAt || a.updatedAt || '') || 0;
-      const bPub = Date.parse(b.publishedAt || b.updatedAt || '') || 0;
-      return bPub - aPub;
-    })
-    .slice(0, Math.min(15, Math.max(1, limit)));
-}
-
 function pathsForCachePurge(items: InventoryUrlItem[]): string[] {
   return items.filter((item) => item.kind !== 'static').map((item) => item.path).slice(0, 19);
 }
@@ -134,6 +108,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
         } | null)
         .catch(() => null) ?? Promise.resolve(null),
     ]);
+
+    const inboundLinks = await computeArticleInboundLinks(env.DB, inventory.visibleArticles, inventory.items);
+    enrichInventoryDiagnostics(inventory.items, inboundLinks);
 
     const rawCredentials = env.GSC_SERVICE_ACCOUNT_JSON || env.GOOGLE_SEARCH_CONSOLE_KEY;
     const gscConfigured = Boolean(String(rawCredentials || '').trim());
@@ -202,6 +179,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     const yandexSentCount = inventory.items.filter(
       (item) => item.state?.yandexStatus === 'sent' && item.state?.yandexStamp === item.contentStamp,
     ).length;
+    const orphanArticlesCount = inventory.items.filter(
+      (item) => item.kind !== 'static' && (item.inboundLinksCount || 0) === 0,
+    ).length;
+    const staleCrawlCount = inventory.items.filter((item) => Boolean(item.staleAfterUpdate)).length;
 
     const nextBatch = selectPrioritizedPendingUrls(inventory.items, settings.dailyLimit, 'indexnow')
       .map((item) => item.url);
@@ -242,6 +223,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
         googleCrawledNotIndexedCount,
         bingSentCount,
         yandexSentCount,
+        orphanArticlesCount,
+        staleCrawlCount,
       },
       cronHeartbeat,
       lastCronRunAt,
@@ -352,13 +335,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
     if (action === 'inspect_google') {
       const inventory = await collectIndexableInventory(env, request, waitUntil);
+      const inboundLinks = await computeArticleInboundLinks(env.DB, inventory.visibleArticles, inventory.items);
+      enrichInventoryDiagnostics(inventory.items, inboundLinks);
       const explicit = parseUrlSelection(body.urls, inventory.items, 15);
       const defaultLimit = explicit.length > 0 ? 15 : 10;
       const requestedLimit = Math.min(15, Math.max(1, Math.trunc(Number(body.limit) || defaultLimit)));
-      const targets = explicit.length > 0 ? explicit : selectUrlsForGoogleInspection(inventory.items, requestedLimit);
+      const inspectMode = body.mode === 'errors' || body.mode === 'unchecked' ? body.mode : 'all';
+      const targets = explicit.length > 0
+        ? explicit
+        : selectUrlsForGoogleInspection(inventory.items, requestedLimit, inspectMode);
       const targetUrls = targets.map((item) => item.url);
       if (targetUrls.length === 0) {
-        return json({ success: true, inspected: [], summary: 'Нет доступных URL для проверки.' }, { headers: noStore });
+        return json({
+          success: true,
+          inspected: [],
+          summary: inspectMode === 'errors'
+            ? 'Ошибок проверки Google больше нет.'
+            : inspectMode === 'unchecked'
+              ? 'Непроверенных страниц больше нет.'
+              : 'Нет доступных URL для проверки.',
+        }, { headers: noStore });
       }
 
       const res = await inspectGoogleUrls(env, targetUrls);
@@ -530,6 +526,95 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         { success: deployRes.triggered || Boolean(deployRes.skippedCooldown), summary, ...deployRes },
         { status: deployRes.triggered || deployRes.skippedCooldown ? 200 : (deployRes.configured ? 502 : 400), headers: noStore },
       );
+    }
+
+    if (action === 'refresh_and_submit') {
+      const [settings, inventory] = await Promise.all([
+        readIndexingSettings(env.DB),
+        collectIndexableInventory(env, request, waitUntil),
+      ]);
+      const explicit = parseUrlSelection(body.urls, inventory.items, 50);
+      const targets = explicit.length > 0
+        ? explicit
+        : inventory.items.filter((item) => item.needsIndexNow || item.staleAfterUpdate).slice(0, settings.dailyLimit);
+      if (targets.length === 0) {
+        return json({
+          success: true,
+          urls: [],
+          summary: 'Нет выбранных или обновлённых страниц для переотправки.',
+        }, { headers: noStore });
+      }
+
+      const targetUrls = targets.map((item) => item.url);
+      const cache = await refreshSitemapCaches(env, inventory.siteUrl, pathsForCachePurge(targets));
+      const summaryParts: string[] = [
+        `Кэш обновлён (${cache.globalPurgeOk ? 'локально и глобально' : 'на узле'})`,
+      ];
+      let hasSuccess = true;
+      let hasFailure = false;
+
+      if (settings.pingIndexNow) {
+        const inowRes = await submitToIndexNow(env, inventory.siteUrl, targetUrls);
+        await persistUrlChannelResults(env.DB, 'indexnow', targets, inowRes.ok, inowRes.error);
+        if (inowRes.ok) {
+          summaryParts.push(`IndexNow: ${inowRes.acceptedCount}`);
+        } else {
+          hasFailure = true;
+          summaryParts.push(`IndexNow ошибка: ${inowRes.error || inowRes.status}`);
+        }
+      }
+
+      if (settings.pingBingApi && env.BING_WEBMASTER_API_KEY) {
+        const bingRes = await submitToBingWebmaster(env, inventory.siteUrl, targetUrls);
+        if (bingRes.configured) {
+          await persistUrlChannelResults(env.DB, 'bing', targets, bingRes.ok, bingRes.error);
+        }
+        if (bingRes.ok) {
+          summaryParts.push(`Bing: ${bingRes.acceptedCount}`);
+        } else if (bingRes.configured) {
+          hasFailure = true;
+          summaryParts.push(`Bing: ${bingRes.error || bingRes.status}`);
+        }
+      }
+
+      if (settings.pingYandexApi && env.YANDEX_WEBMASTER_TOKEN) {
+        const yaTargets = targets.slice(0, 8);
+        const yaRes = await submitToYandexWebmaster(env, inventory.siteUrl, yaTargets.map((t) => t.url));
+        if (yaRes.configured) {
+          const acceptedSet = new Set(yaRes.acceptedUrls);
+          const succeeded = yaTargets.filter((t) => acceptedSet.has(t.url));
+          const failed = yaTargets.filter((t) => !acceptedSet.has(t.url)).slice(0, yaRes.failedCount);
+          if (succeeded.length > 0) await persistUrlChannelResults(env.DB, 'yandex', succeeded, true);
+          if (failed.length > 0) await persistUrlChannelResults(env.DB, 'yandex', failed, false, yaRes.error);
+        }
+        if (yaRes.ok) {
+          summaryParts.push(`Яндекс: ${yaRes.acceptedCount}`);
+        } else if (yaRes.configured) {
+          hasFailure = true;
+          summaryParts.push(`Яндекс: ${yaRes.error || 'ошибка'}`);
+        }
+      }
+
+      if (settings.pingGscSitemap && (env.GSC_SERVICE_ACCOUNT_JSON || env.GOOGLE_SEARCH_CONSOLE_KEY)) {
+        const gscRes = await submitGscSitemap(env, inventory.siteUrl);
+        if (gscRes.ok) {
+          summaryParts.push('Sitemap отправлен в Google');
+        } else {
+          hasFailure = true;
+          summaryParts.push(`Google Sitemap: ${gscRes.error || gscRes.status}`);
+        }
+      }
+
+      const summary = summaryParts.join(' · ');
+      await recordIndexingRun(env.DB, {
+        triggerSource: 'manual',
+        channel: 'refresh',
+        status: hasSuccess && !hasFailure ? 'ok' : hasFailure ? 'partial' : 'error',
+        urls: targetUrls,
+        summary,
+        details: { cache },
+      });
+      return json({ success: true, summary, urls: targetUrls, cache }, { headers: noStore });
     }
 
     if (action === 'run_daily_now') {

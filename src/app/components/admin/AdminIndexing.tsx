@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Clock3, Copy, ExternalLink,
-  Globe, History, Info, Play, Radar, RefreshCw, Search, Send,
-  ServerCog, Sparkles, X,
+  Globe, History, Info, Link2, Play, Radar, RefreshCw, Search, Send,
+  ServerCog, Sparkles, Wrench, X,
 } from 'lucide-react';
 import { AdminSectionSkeleton, notify } from './AdminFeedback';
 import { withPlural } from '../../utils/plural';
@@ -36,6 +36,8 @@ interface IndexingStats {
   googleCrawledNotIndexedCount?: number;
   bingSentCount: number;
   yandexSentCount: number;
+  orphanArticlesCount?: number;
+  staleCrawlCount?: number;
 }
 
 interface CronHeartbeatInfo {
@@ -89,7 +91,101 @@ type PageFilter =
   | 'cases'
   | 'google_indexed'
   | 'google_missing'
-  | 'google_unchecked';
+  | 'google_crawled'
+  | 'google_errors'
+  | 'google_unchecked'
+  | 'no_links'
+  | 'stale';
+
+interface RowDiagnosis {
+  title: string;
+  advice: string;
+  actionType: 'inspect' | 'refresh' | null;
+}
+
+function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
+  const verdict = item.state?.googleVerdict;
+  const coverage = String(item.state?.googleCoverageState || '').toLowerCase();
+  const err = item.state?.googleError;
+
+  if (err && !verdict) {
+    const isTimeout = /таймаут|aborted|timeout/i.test(err);
+    return {
+      title: isTimeout ? 'Ошибка проверки: таймаут ответа Google API' : `Ошибка проверки: ${err}`,
+      advice: isTimeout
+        ? 'Google Search Console API не успел ответить за отведённое время. Воркер каждые 15 минут автоматически повторяет такие проверки, либо нажмите «Перепроверить» вручную.'
+        : 'Повторите проверку вручную — если ошибка повторится, проверьте права сервисного аккаунта в Search Console.',
+      actionType: 'inspect',
+    };
+  }
+
+  if (verdict === 'PASS') {
+    if (item.staleAfterUpdate) {
+      return {
+        title: 'В индексе, но страница обновлялась после обхода',
+        advice: 'После последнего захода Google текст или метаданные менялись. Нажмите «Освежить кэш и отправить», чтобы поисковики быстрее подхватили изменения.',
+        actionType: 'refresh',
+      };
+    }
+    return {
+      title: 'Страница в индексе Google',
+      advice: 'Все проверки пройдены, дополнительных действий не требуется.',
+      actionType: null,
+    };
+  }
+
+  if (item.canonicalMismatch && item.state?.googleCanonical) {
+    return {
+      title: 'Google выбрал другой канонический адрес',
+      advice: `Google считает основной страницей: ${item.state.googleCanonical}. Проверьте перелинковку и дублирующие URL, затем освежите кэш и переотправьте.`,
+      actionType: 'refresh',
+    };
+  }
+
+  if (coverage.includes('просканирован') || coverage.includes('crawled')) {
+    const notes = ['Google уже сканировал эту страницу, но пока не включил её в поиск.'];
+    if (item.kind !== 'static' && (item.inboundLinksCount || 0) === 0) {
+      notes.push('На страницу нет ссылок из других статей (0 вх.) — добавьте 1–2 перелинковки из свежих или сильных материалов.');
+    }
+    if (item.staleAfterUpdate) {
+      notes.push('Материал обновлялся после последнего захода — освежите кэш и отправьте заново.');
+    }
+    if ((item.inboundLinksCount || 0) > 0 && !item.staleAfterUpdate) {
+      notes.push('Проверьте заголовок, уникальность интента и поставьте дополнительную ссылку из трафикового материала.');
+    }
+    return {
+      title: 'Просканирована, но пока не в индексе',
+      advice: notes.join(' '),
+      actionType: 'refresh',
+    };
+  }
+
+  if (coverage.includes('обнаружен') || coverage.includes('discovered')) {
+    return {
+      title: 'Найдена Google, ждёт сканирования в очереди',
+      advice: (item.inboundLinksCount || 0) === 0 && item.kind !== 'static'
+        ? 'Google уже видел URL в sitemap.xml и поставил в очередь на скачивание, но внутренних ссылок из статей пока 0 — добавление ссылок ускоряет обход.'
+        : 'Google уже видел URL в sitemap.xml и поставил его в очередь на скачивание — нужно время на обход, авто-крон в 22:45 сам обновит статус.',
+      actionType: 'refresh',
+    };
+  }
+
+  if (coverage.includes('неизвест') || coverage.includes('unknown') || verdict) {
+    return {
+      title: 'Google ещё не обходил этот адрес',
+      advice: (item.inboundLinksCount || 0) === 0 && item.kind !== 'static'
+        ? 'IndexNow в Google не работает — Google добирается до страниц через sitemap.xml и перелинковку. Сейчас на статью 0 ссылок из других статей; поставьте хотя бы 1–2 ссылки для ускорения обхода.'
+        : 'IndexNow в Google не работает — страница ждёт обхода по sitemap.xml и перелинковке. Ночной авто-крон в 22:45 сам перепроверит статус.',
+      actionType: 'refresh',
+    };
+  }
+
+  return {
+    title: 'Проверка в Google ещё не выполнялась',
+    advice: 'Запустите проверку пакета (10 URL) или дождитесь автоматического ночного прохода после 22:45 по Ташкенту.',
+    actionType: 'inspect',
+  };
+}
 
 function formatTashkentDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -148,6 +244,7 @@ function formatChannelLabel(channel: string): string {
     case 'indexnow': return 'IndexNow (Bing/Яндекс)';
     case 'bing': return 'Bing API';
     case 'yandex': return 'Яндекс Переобход';
+    case 'refresh': return 'Кэш + все поисковики';
     case 'deploy': return 'Пересборка статики';
     default: return channel;
   }
@@ -163,6 +260,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [pageFilter, setPageFilter] = useState('all' as PageFilter);
   const [selectedUrls, setSelectedUrls] = useState([] as string[]);
+  const [expandedUrl, setExpandedUrl] = useState(null as string | null);
   const [lastHint, setLastHint] = useState(null as string | null);
 
   // Локальная форма настроек авто-индексации
@@ -291,7 +389,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
       }
 
       notify.success(successTitle || json?.summary || 'Готово');
-      if (action === 'send_indexnow' || action === 'inspect_google' || action === 'run_daily_now') {
+      if (action === 'send_indexnow' || action === 'inspect_google' || action === 'run_daily_now' || action === 'refresh_and_submit') {
         setSelectedUrls([]);
       }
       await loadData(action === 'submit_gsc_sitemap' || action === 'run_daily_now');
@@ -345,16 +443,26 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
         pageFilter === 'google_missing'
         && (!item.state?.googleInspectedAt || !item.state?.googleVerdict || item.state?.googleVerdict === 'PASS')
       ) return false;
+      if (pageFilter === 'google_crawled') {
+        const cov = String(item.state?.googleCoverageState || '').toLowerCase();
+        if (item.state?.googleVerdict === 'PASS' || (!cov.includes('просканирован') && !cov.includes('crawled'))) return false;
+      }
+      if (
+        pageFilter === 'google_errors'
+        && (!item.state?.googleError || Boolean(item.state?.googleVerdict))
+      ) return false;
       if (
         pageFilter === 'google_unchecked'
-        && Boolean(item.state?.googleInspectedAt)
-        && Boolean(item.state?.googleVerdict)
+        && (Boolean(item.state?.googleInspectedAt) || Boolean(item.state?.googleVerdict) || Boolean(item.state?.googleError))
       ) return false;
+      if (pageFilter === 'no_links' && (item.kind === 'static' || (item.inboundLinksCount || 0) > 0)) return false;
+      if (pageFilter === 'stale' && !item.staleAfterUpdate) return false;
 
       if (q) {
         return item.title.toLowerCase().includes(q)
           || item.path.toLowerCase().includes(q)
-          || (item.state?.googleCoverageState || '').toLowerCase().includes(q);
+          || (item.state?.googleCoverageState || '').toLowerCase().includes(q)
+          || (item.state?.googleError || '').toLowerCase().includes(q);
       }
       return true;
     });
@@ -377,15 +485,43 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
     }
   };
 
-  const workerCronSnippet = `// Добавить внутрь scheduled() вашего Cloudflare Worker (meta-outbox-cron)
-const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    'x-meta-debug-secret': env.META_CAPI_DEBUG_SECRET,
+  const workerCronSnippet = `// Полный код воркера Cloudflare (meta-outbox-cron)
+export default {
+  async scheduled(event, env, ctx) {
+    const secret = (env.META_CAPI_DEBUG_SECRET || '').trim();
+    const headers = { 'x-meta-debug-secret': secret };
+
+    try {
+      const outboxRes = await fetch(
+        'https://www.whalewzrd.com/api/meta-outbox-process?limit=25',
+        { method: 'POST', headers },
+      );
+      console.log('meta-outbox-process:', outboxRes.status, (await outboxRes.text()).slice(0, 300));
+    } catch (err) {
+      console.error('meta-outbox-process error:', err);
+    }
+
+    try {
+      const indexingRes = await fetch(
+        'https://www.whalewzrd.com/api/seo-indexing-run',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: '{}',
+        },
+      );
+      console.log('seo-indexing-run:', indexingRes.status, (await indexingRes.text()).slice(0, 300));
+    } catch (err) {
+      console.error('seo-indexing-run error:', err);
+    }
   },
-  body: '{}',
-});`;
+
+  async fetch() {
+    return new Response('meta-outbox-cron работает по расписанию.', {
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  },
+};`;
 
   const tashkentClock = data
     ? `${String(data.tashkentNow.hour).padStart(2, '0')}:${String(data.tashkentNow.minute).padStart(2, '0')}`
@@ -949,6 +1085,118 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
             </form>
           </div>
 
+          {/* Плашка самолечения и SEO-подсказок */}
+          {(() => {
+            const errCount = data.stats.googleErrorCount || 0;
+            const unchCount = data.stats.googleUncheckedCount || 0;
+            const crawledCount = data.stats.googleCrawledNotIndexedCount || 0;
+            const orphanCount = data.stats.orphanArticlesCount || 0;
+            const staleCount = data.stats.staleCrawlCount || 0;
+            const hasAttention = errCount > 0 || unchCount > 0 || crawledCount > 0 || orphanCount > 0 || staleCount > 0;
+            if (!hasAttention) return null;
+            return (
+              <section className="admin-card admin-idx-diag-strip" aria-label="Авто-диагностика индексации">
+                <div className="admin-idx-diag-strip__head">
+                  <div className="admin-idx-diag-strip__title">
+                    <Wrench size={15} aria-hidden="true" />
+                    <span>Что можно улучшить и починить сейчас</span>
+                  </div>
+                  <span className="admin-meta">
+                    Крон каждые 15&nbsp;мин сам повторяет ошибки (до&nbsp;5&nbsp;URL), а в&nbsp;22:45 обновляет до&nbsp;10&nbsp;статусов Google.
+                  </span>
+                </div>
+                <div className="admin-idx-diag-strip__items">
+                  {errCount > 0 && (
+                    <div className="admin-idx-diag-chip admin-idx-diag-chip--err">
+                      <span>
+                        <strong>{withPlural(errCount, ['ошибка', 'ошибки', 'ошибок'])} проверки</strong> (таймаут API)
+                      </span>
+                      <div className="admin-idx-diag-chip__btns">
+                        <button
+                          type="button"
+                          className="admin-button admin-button--secondary admin-button--compact"
+                          onClick={() => { setActiveTab('pages'); setPageFilter('google_errors'); }}
+                        >
+                          Показать
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-button admin-button--primary admin-button--compact"
+                          disabled={Boolean(busyAction)}
+                          onClick={() => void runAction('inspect_google', { mode: 'errors', limit: 10 })}
+                        >
+                          {busyAction === 'inspect_google' ? 'Проверка…' : `Починить (${Math.min(10, errCount)})`}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {crawledCount > 0 && (
+                    <div className="admin-idx-diag-chip admin-idx-diag-chip--warn">
+                      <span>
+                        <strong>{withPlural(crawledCount, ['страница просканирована', 'страницы просканированы', 'страниц просканировано'])}</strong>, но не в&nbsp;индексе
+                      </span>
+                      <button
+                        type="button"
+                        className="admin-button admin-button--secondary admin-button--compact"
+                        onClick={() => { setActiveTab('pages'); setPageFilter('google_crawled'); }}
+                      >
+                        Разобрать
+                      </button>
+                    </div>
+                  )}
+
+                  {orphanCount > 0 && (
+                    <div className="admin-idx-diag-chip">
+                      <span>
+                        <strong>{withPlural(orphanCount, ['статья', 'статьи', 'статей'])}</strong> без ссылок из других статей (0&nbsp;вх.)
+                      </span>
+                      <button
+                        type="button"
+                        className="admin-button admin-button--secondary admin-button--compact"
+                        onClick={() => { setActiveTab('pages'); setPageFilter('no_links'); }}
+                      >
+                        Показать
+                      </button>
+                    </div>
+                  )}
+
+                  {staleCount > 0 && (
+                    <div className="admin-idx-diag-chip">
+                      <span>
+                        <strong>{withPlural(staleCount, ['страница обновлялась', 'страницы обновлялись', 'страниц обновлялось'])}</strong> после захода Google
+                      </span>
+                      <button
+                        type="button"
+                        className="admin-button admin-button--secondary admin-button--compact"
+                        disabled={Boolean(busyAction)}
+                        onClick={() => void runAction('refresh_and_submit')}
+                      >
+                        Освежить кэш и отправить
+                      </button>
+                    </div>
+                  )}
+
+                  {unchCount > 0 && (
+                    <div className="admin-idx-diag-chip">
+                      <span>
+                        Без проверки Google: <strong>{unchCount}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="admin-button admin-button--secondary admin-button--compact"
+                        disabled={Boolean(busyAction)}
+                        onClick={() => void runAction('inspect_google', { mode: 'unchecked', limit: 10 })}
+                      >
+                        Проверить {Math.min(10, unchCount)}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Переключатель вкладок */}
           <div className="admin-segmented admin-idx-tabs" role="tablist" aria-label="Разделы индексации">
             <button
@@ -1023,16 +1271,30 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     ['all', 'Все'],
                     ['pending', `Ждут отправки (${data.stats.pendingIndexNowCount})`],
                     ['today', `Сегодня (${data.stats.publishedTodayCount})`],
+                    ...((data.stats.googleErrorCount || 0) > 0
+                      ? [['google_errors', `Ошибки проверки (${data.stats.googleErrorCount})`]]
+                      : []),
+                    ...((data.stats.googleUncheckedCount || 0) > 0
+                      ? [['google_unchecked', `Не проверены (${data.stats.googleUncheckedCount})`]]
+                      : []),
+                    ['google_indexed', 'В\u00A0индексе Google'],
+                    ['google_missing', `Не\u00A0в\u00A0индексе Google (${data.stats.googleNotIndexedCount})`],
+                    ...((data.stats.googleCrawledNotIndexedCount || 0) > 0
+                      ? [['google_crawled', `Просканированы, не в индексе (${data.stats.googleCrawledNotIndexedCount})`]]
+                      : []),
+                    ...((data.stats.orphanArticlesCount || 0) > 0
+                      ? [['no_links', `0 вх. ссылок (${data.stats.orphanArticlesCount})`]]
+                      : []),
+                    ...((data.stats.staleCrawlCount || 0) > 0
+                      ? [['stale', `Обновлялись (${data.stats.staleCrawlCount})`]]
+                      : []),
                     ['articles', 'Статьи'],
                     ['cases', 'Кейсы'],
-                    ['google_indexed', 'В\u00A0индексе Google'],
-                    ['google_missing', 'Не\u00A0в\u00A0индексе Google'],
-                    ['google_unchecked', 'Не проверялись'],
                   ].map(([key, label]) => (
                     <button
                       key={key}
                       type="button"
-                      className={`admin-pill ${pageFilter === key ? 'admin-pill--active' : ''}`}
+                      className={`admin-pill ${pageFilter === key ? 'admin-pill--active' : ''}${key === 'google_errors' ? ' admin-pill--danger' : ''}`}
                       onClick={() => setPageFilter(key as PageFilter)}
                     >
                       {label}
@@ -1085,6 +1347,15 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     )}
                     <button
                       type="button"
+                      className="admin-button admin-button--secondary admin-button--compact"
+                      disabled={Boolean(busyAction)}
+                      onClick={() => void runAction('refresh_and_submit', { urls: selectedUrls.slice(0, 50) })}
+                    >
+                      <RefreshCw size={13} aria-hidden="true" />
+                      <span>Кэш + все каналы</span>
+                    </button>
+                    <button
+                      type="button"
                       className="admin-button admin-button--quiet admin-button--compact"
                       onClick={() => setSelectedUrls([])}
                     >
@@ -1113,7 +1384,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       </th>
                       <th style={{ textAlign: 'left' }}>Страница</th>
                       <th className="admin-idx-th-nowrap">Выход</th>
-                      <th className="admin-idx-th-nowrap">IndexNow</th>
+                      <th className="admin-idx-th-nowrap">Поисковики</th>
                       <th className="admin-idx-th-nowrap">Статус в Google</th>
                       <th className="admin-idx-th-nowrap">Действия</th>
                     </tr>
@@ -1139,90 +1410,182 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                             : item.state?.indexnowStatus === 'sent'
                               ? { label: 'Обновлено', tone: 'warn' as const }
                               : { label: 'Ждёт отправки', tone: 'warn' as const };
+                        const bingSent = item.state?.bingStatus === 'sent' && item.state?.bingStamp === item.contentStamp;
+                        const yandexSent = item.state?.yandexStatus === 'sent' && item.state?.yandexStamp === item.contentStamp;
+                        const diag = diagnoseUrlItem(item);
+                        const isExpanded = expandedUrl === item.url;
                         return (
-                          <tr key={item.url}>
-                            <td>
-                              <input
-                                name="selectedUrl"
-                                type="checkbox"
-                                aria-label={`Выбрать ${item.path}`}
-                                checked={selectedSet.has(item.url)}
-                                onChange={() => toggleSelect(item.url)}
-                              />
-                            </td>
-                            <td style={{ textAlign: 'left' }}>
-                              <div className="admin-idx-page-cell">
-                                <span className="admin-idx-page-title">{item.title}</span>
-                                <a
-                                  href={item.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="admin-gsc-page-link admin-idx-path-link"
-                                >
-                                  <span>{item.path}</span>
-                                  <ExternalLink size={11} aria-hidden="true" />
-                                </a>
-                              </div>
-                            </td>
-                            <td className="admin-gsc-td-num">
-                              <div className="admin-idx-date-cell">
-                                <span>{item.publishedAt ? formatTashkentDateTime(item.publishedAt) : 'Статика'}</span>
-                                {item.publishedToday && (
-                                  <span className="admin-idx-badge admin-idx-badge--ok">Сегодня</span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="admin-gsc-td-num">
-                              <div className="admin-idx-status-cell">
-                                <span
-                                  className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
-                                  title={item.state?.indexnowError || undefined}
-                                >
-                                  {inowStatus.label}
-                                </span>
-                                {item.state?.indexnowSentAt && (
-                                  <span className="admin-meta">{formatTashkentDateTime(item.state.indexnowSentAt)}</span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="admin-gsc-td-num">
-                              <div className="admin-idx-status-cell">
-                                <span
-                                  className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
-                                  title={item.state?.googleError || item.state?.googleCanonical || undefined}
-                                >
-                                  {googleBadge.label}
-                                </span>
-                                {item.state?.googleLastCrawlAt && (
-                                  <span className="admin-meta">Обход: {formatTashkentDateTime(item.state.googleLastCrawlAt)}</span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="admin-gsc-td-num">
-                              <div className="admin-idx-row-actions">
-                                <button
-                                  type="button"
-                                  className="admin-idx-icon-btn"
-                                  disabled={Boolean(busyAction)}
-                                  title="Проверить эту страницу в Google Search Console"
-                                  aria-label={`Проверить ${item.path} в Google Search Console`}
-                                  onClick={() => void runAction('inspect_google', { urls: [item.url] })}
-                                >
-                                  <Search size={14} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="admin-idx-icon-btn"
-                                  disabled={Boolean(busyAction)}
-                                  title="Отправить этот адрес в IndexNow"
-                                  aria-label={`Отправить ${item.path} в IndexNow`}
-                                  onClick={() => void runAction('send_indexnow', { urls: [item.url] })}
-                                >
-                                  <Send size={14} aria-hidden="true" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
+                          <Fragment key={item.url}>
+                            <tr>
+                              <td>
+                                <input
+                                  name="selectedUrl"
+                                  type="checkbox"
+                                  aria-label={`Выбрать ${item.path}`}
+                                  checked={selectedSet.has(item.url)}
+                                  onChange={() => toggleSelect(item.url)}
+                                />
+                              </td>
+                              <td style={{ textAlign: 'left' }}>
+                                <div className="admin-idx-page-cell">
+                                  <span className="admin-idx-page-title">{item.title}</span>
+                                  <div className="admin-idx-page-meta-row">
+                                    <a
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="admin-gsc-page-link admin-idx-path-link"
+                                    >
+                                      <span>{item.path}</span>
+                                      <ExternalLink size={11} aria-hidden="true" />
+                                    </a>
+                                    {item.kind !== 'static' && item.inboundLinksCount !== undefined && (
+                                      <span
+                                        className={`admin-idx-link-pill${item.inboundLinksCount === 0 ? ' admin-idx-link-pill--warn' : ''}`}
+                                        title="Количество других опубликованных статей, ссылающихся на эту страницу"
+                                      >
+                                        <Link2 size={11} aria-hidden="true" />
+                                        <span>вх: {item.inboundLinksCount}</span>
+                                      </span>
+                                    )}
+                                    {item.staleAfterUpdate && (
+                                      <span className="admin-idx-link-pill admin-idx-link-pill--info" title="Менялась после последнего обхода Google">
+                                        обновлялась
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="admin-gsc-td-num">
+                                <div className="admin-idx-date-cell">
+                                  <span>{item.publishedAt ? formatTashkentDateTime(item.publishedAt) : 'Статика'}</span>
+                                  {item.publishedToday && (
+                                    <span className="admin-idx-badge admin-idx-badge--ok">Сегодня</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="admin-gsc-td-num">
+                                <div className="admin-idx-status-cell">
+                                  <span
+                                    className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
+                                    title={item.state?.indexnowError || undefined}
+                                  >
+                                    {inowStatus.label}
+                                  </span>
+                                  {item.state?.indexnowSentAt && (
+                                    <span className="admin-meta">{formatTashkentDateTime(item.state.indexnowSentAt)}</span>
+                                  )}
+                                  {(bingSent || yandexSent || item.state?.bingStatus === 'error' || item.state?.yandexStatus === 'error') && (
+                                    <div className="admin-idx-mini-channels">
+                                      {(bingSent || item.state?.bingStatus === 'error') && (
+                                        <span
+                                          className={`admin-idx-mini-chip admin-idx-mini-chip--${bingSent ? 'ok' : 'err'}`}
+                                          title={item.state?.bingError || (item.state?.bingSentAt ? `Bing: ${formatTashkentDateTime(item.state.bingSentAt)}` : 'Bing')}
+                                        >
+                                          Bing
+                                        </span>
+                                      )}
+                                      {(yandexSent || item.state?.yandexStatus === 'error') && (
+                                        <span
+                                          className={`admin-idx-mini-chip admin-idx-mini-chip--${yandexSent ? 'ok' : 'err'}`}
+                                          title={item.state?.yandexError || (item.state?.yandexSentAt ? `Яндекс: ${formatTashkentDateTime(item.state.yandexSentAt)}` : 'Яндекс')}
+                                        >
+                                          Яндекс
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="admin-gsc-td-num">
+                                <div className="admin-idx-status-cell">
+                                  <span
+                                    className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
+                                    title={item.state?.googleError || item.state?.googleCanonical || undefined}
+                                  >
+                                    {googleBadge.label}
+                                  </span>
+                                  {item.state?.googleError && !item.state?.googleVerdict ? (
+                                    <span className="admin-meta admin-idx-err-note" title={item.state.googleError}>
+                                      {/таймаут|aborted|timeout/i.test(item.state.googleError) ? 'Таймаут Google API' : item.state.googleError}
+                                    </span>
+                                  ) : item.state?.googleLastCrawlAt ? (
+                                    <span className="admin-meta">Обход: {formatTashkentDateTime(item.state.googleLastCrawlAt)}</span>
+                                  ) : item.canonicalMismatch ? (
+                                    <span className="admin-meta admin-idx-err-note">Другой canonical</span>
+                                  ) : null}
+                                </div>
+                              </td>
+                              <td className="admin-gsc-td-num">
+                                <div className="admin-idx-row-actions">
+                                  <button
+                                    type="button"
+                                    className={`admin-idx-icon-btn${isExpanded ? ' is-active' : ''}`}
+                                    aria-expanded={isExpanded}
+                                    title="Почему такой статус и что сделать"
+                                    aria-label={`Диагностика и советы для ${item.path}`}
+                                    onClick={() => setExpandedUrl((prev) => (prev === item.url ? null : item.url))}
+                                  >
+                                    <Info size={14} aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="admin-idx-icon-btn"
+                                    disabled={Boolean(busyAction)}
+                                    title="Проверить эту страницу в Google Search Console"
+                                    aria-label={`Проверить ${item.path} в Google Search Console`}
+                                    onClick={() => void runAction('inspect_google', { urls: [item.url] })}
+                                  >
+                                    <Search size={14} aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="admin-idx-icon-btn"
+                                    disabled={Boolean(busyAction)}
+                                    title="Освежить кэш страницы и отправить во все поисковики"
+                                    aria-label={`Освежить кэш и отправить ${item.path}`}
+                                    onClick={() => void runAction('refresh_and_submit', { urls: [item.url] })}
+                                  >
+                                    <Send size={14} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr className="admin-idx-diag-row">
+                                <td colSpan={6}>
+                                  <div className="admin-idx-diag-box">
+                                    <div className="admin-idx-diag-box__text">
+                                      <strong>{diag.title}</strong>
+                                      <p>{diag.advice}</p>
+                                    </div>
+                                    <div className="admin-idx-diag-box__actions">
+                                      <button
+                                        type="button"
+                                        className="admin-button admin-button--secondary admin-button--compact"
+                                        disabled={Boolean(busyAction)}
+                                        onClick={() => void runAction('inspect_google', { urls: [item.url] })}
+                                      >
+                                        <Search size={13} aria-hidden="true" />
+                                        <span>Проверить в Google</span>
+                                      </button>
+                                      {diag.actionType === 'refresh' && (
+                                        <button
+                                          type="button"
+                                          className="admin-button admin-button--primary admin-button--compact"
+                                          disabled={Boolean(busyAction)}
+                                          onClick={() => void runAction('refresh_and_submit', { urls: [item.url] })}
+                                        >
+                                          <RefreshCw size={13} aria-hidden="true" />
+                                          <span>Освежить кэш и отправить</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })
                     )}

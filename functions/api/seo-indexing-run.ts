@@ -3,7 +3,7 @@ import { CACHE_CONTROL } from '../_lib/cache';
 import { json, readCappedJsonBody } from '../_lib/http';
 import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
 import { enforceRateLimit } from '../_lib/rate-limit';
-import { runDailyIndexingPipeline } from '../_lib/seo-indexing';
+import { runCronBackgroundGoogleMaintenance, runDailyIndexingPipeline } from '../_lib/seo-indexing';
 import type { Env } from '../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -44,6 +44,22 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       waitUntil,
       force: Boolean(body?.force),
     });
+    let maintenance: {
+      ran: boolean;
+      checkedCount: number;
+      indexedNow: number;
+      summary?: string;
+    } | null = null;
+    if (!result.executed && (result.reason === 'before_schedule' || result.reason === 'already_ran_today')) {
+      maintenance = await runCronBackgroundGoogleMaintenance(env, env.DB, {
+        reason: result.reason,
+        request,
+        waitUntil,
+      }).catch(() => null);
+    }
+    const heartbeatSummary = maintenance?.ran && maintenance.summary
+      ? `${result.summary} · ${maintenance.summary}`
+      : result.summary;
     const kvPut = env.META_CAPI_DIAGNOSTICS?.put(
       'seo:indexing_cron_heartbeat',
       JSON.stringify({
@@ -51,12 +67,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         day: result.day,
         executed: result.executed,
         reason: result.reason || null,
-        summary: result.summary,
+        summary: heartbeatSummary,
+        autoHealedCount: maintenance?.ran ? maintenance.checkedCount : 0,
       }),
       { expirationTtl: 7 * 86_400 },
     ).catch(() => undefined);
     if (kvPut) waitUntil(kvPut);
-    return json({ success: true, ...result }, { headers: noStore });
+    return json({ success: true, ...result, ...(maintenance?.ran ? { maintenance } : {}) }, { headers: noStore });
   } catch (error) {
     if (isMissingSchemaError(error)) {
       return migrationRequiredResponse(

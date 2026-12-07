@@ -85,6 +85,9 @@ export interface InventoryUrlItem {
   contentStamp: string;
   needsIndexNow: boolean;
   state: IndexingUrlRow | null;
+  inboundLinksCount?: number;
+  staleAfterUpdate?: boolean;
+  canonicalMismatch?: boolean;
 }
 
 export interface GscSitemapSummary {
@@ -491,6 +494,132 @@ export function selectPrioritizedPendingUrls(
     .slice(0, Math.max(1, limit));
 }
 
+export function selectUrlsForGoogleInspection(
+  items: InventoryUrlItem[],
+  limit = 10,
+  mode: 'all' | 'errors' | 'unchecked' = 'all',
+): InventoryUrlItem[] {
+  const isErrorRow = (item: InventoryUrlItem) =>
+    Boolean(item.state?.googleError) && !item.state?.googleVerdict;
+  const isUnchecked = (item: InventoryUrlItem) =>
+    !item.state?.googleInspectedAt && !item.state?.googleVerdict && !item.state?.googleError;
+
+  const filtered = mode === 'errors'
+    ? items.filter((item) => isErrorRow(item) || (Boolean(item.state?.googleError) && item.state?.googleVerdict !== 'PASS'))
+    : mode === 'unchecked'
+      ? items.filter(isUnchecked)
+      : items;
+
+  const rank = (item: InventoryUrlItem): number => {
+    if (isErrorRow(item)) return 0;
+    if (item.publishedToday && isUnchecked(item)) return 1;
+    if (isUnchecked(item)) return item.kind !== 'static' ? 2 : 3;
+    if (item.state?.googleError && item.state?.googleVerdict !== 'PASS') return 4;
+    if (item.state?.googleVerdict && item.state.googleVerdict !== 'PASS') {
+      return item.staleAfterUpdate ? 4 : 5;
+    }
+    return 6;
+  };
+
+  return [...filtered]
+    .sort((a, b) => {
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) return rankDiff;
+      const aInspect = Date.parse(a.state?.googleInspectedAt || '') || 0;
+      const bInspect = Date.parse(b.state?.googleInspectedAt || '') || 0;
+      if (aInspect !== bInspect) return aInspect - bInspect;
+      const aPub = Date.parse(a.publishedAt || a.updatedAt || '') || 0;
+      const bPub = Date.parse(b.publishedAt || b.updatedAt || '') || 0;
+      return bPub - aPub;
+    })
+    .slice(0, Math.min(15, Math.max(1, limit)));
+}
+
+function normalizeUrlCompare(raw: string): string {
+  try {
+    const u = new URL(raw.trim());
+    const cleanPath = u.pathname === '/' ? '/' : u.pathname.replace(/\/+$/, '');
+    return `${u.origin.toLowerCase()}${cleanPath}`;
+  } catch {
+    return raw.trim().replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+export async function computeArticleInboundLinks(
+  db: D1Database | undefined,
+  visibleArticles: Article[],
+  items: InventoryUrlItem[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (!db || visibleArticles.length === 0 || items.length === 0) return counts;
+
+  const pathBySlug = new Map<string, string>();
+  for (const article of visibleArticles) {
+    if (!article.slug) continue;
+    pathBySlug.set(article.slug, getArticlePath(article));
+  }
+
+  const lookupTarget = new Map<string, string>();
+  for (const item of items) {
+    lookupTarget.set(item.path, item.path);
+    if (item.path !== '/' && item.path.endsWith('/')) {
+      lookupTarget.set(item.path.slice(0, -1), item.path);
+    } else if (item.path !== '/') {
+      lookupTarget.set(`${item.path}/`, item.path);
+    }
+  }
+
+  let rows: Array<{ slug: string | null; content: string | null }> = [];
+  try {
+    const res = await db
+      .prepare('SELECT slug, content FROM articles')
+      .all<{ slug: string | null; content: string | null }>();
+    rows = res.results || [];
+  } catch {
+    return counts;
+  }
+
+  const linkRegex = /(?:href\s*=\s*["']|\]\()(?:https?:\/\/(?:www\.)?whalewzrd\.com)?(\/[a-z0-9_/-]*)/gi;
+  for (const row of rows) {
+    const slug = String(row.slug || '').trim();
+    const sourcePath = pathBySlug.get(slug);
+    if (!sourcePath || !row.content) continue;
+    const foundTargets = new Set<string>();
+    linkRegex.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = linkRegex.exec(row.content)) !== null) {
+      const rawPath = (match[1] || '/').split(/[?#]/)[0] || '/';
+      const canonicalTarget = lookupTarget.get(rawPath);
+      if (canonicalTarget && canonicalTarget !== sourcePath) {
+        foundTargets.add(canonicalTarget);
+      }
+    }
+    for (const target of foundTargets) {
+      counts.set(target, (counts.get(target) || 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
+export function enrichInventoryDiagnostics(
+  items: InventoryUrlItem[],
+  inboundLinksMap: Map<string, number>,
+): void {
+  for (const item of items) {
+    item.inboundLinksCount = inboundLinksMap.get(item.path) || 0;
+    const crawlTs = Date.parse(item.state?.googleLastCrawlAt || '');
+    const updatedTs = Date.parse(item.updatedAt || '');
+    item.staleAfterUpdate = Number.isFinite(crawlTs)
+      && Number.isFinite(updatedTs)
+      && updatedTs > crawlTs + 60_000;
+    item.canonicalMismatch = Boolean(
+      item.state?.googleCanonical
+      && normalizeUrlCompare(item.state.googleCanonical) !== normalizeUrlCompare(item.url),
+    );
+  }
+}
+
 function base64Url(bytes: Uint8Array): string {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -747,6 +876,108 @@ export async function submitGscSitemap(
   }
 }
 
+interface SingleInspectResult {
+  url: string;
+  ok: boolean;
+  verdict: string | null;
+  coverageState: string | null;
+  indexingState: string | null;
+  lastCrawlAt: string | null;
+  googleCanonical: string | null;
+  error?: string;
+  retriable?: boolean;
+  statusCode?: number;
+}
+
+function normalizeGoogleInspectionError(raw: unknown): string {
+  if (raw instanceof Error) {
+    if (raw.name === 'TimeoutError' || raw.name === 'AbortError' || /aborted|timeout/i.test(raw.message)) {
+      return 'Таймаут ответа Google (15 с) — повторим автоматически';
+    }
+    return raw.message;
+  }
+  const text = String(raw || 'Ошибка проверки URL').trim();
+  if (/aborted|timeout/i.test(text)) {
+    return 'Таймаут ответа Google (15 с) — повторим автоматически';
+  }
+  return text;
+}
+
+async function inspectSingleGoogleUrl(
+  endpoint: string,
+  token: string,
+  propertyName: string,
+  inspectionUrl: string,
+  timeoutMs: number,
+): Promise<SingleInspectResult> {
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        inspectionUrl,
+        siteUrl: propertyName,
+        languageCode: 'ru',
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      const errorText = res.status === 429
+        ? 'Лимит запросов Google API (429) — повторите позже'
+        : `HTTP ${res.status}${text ? `: ${text.slice(0, 140)}` : ''}`;
+      return {
+        url: inspectionUrl,
+        ok: false,
+        verdict: null,
+        coverageState: null,
+        indexingState: null,
+        lastCrawlAt: null,
+        googleCanonical: null,
+        error: errorText,
+        retriable: res.status === 429 || res.status >= 500,
+        statusCode: res.status,
+      };
+    }
+    const data = await res.json() as {
+      inspectionResult?: {
+        indexStatusResult?: {
+          verdict?: string;
+          coverageState?: string;
+          indexingState?: string;
+          lastCrawlTime?: string;
+          googleCanonical?: string;
+        };
+      };
+    };
+    const status = data.inspectionResult?.indexStatusResult;
+    return {
+      url: inspectionUrl,
+      ok: true,
+      verdict: status?.verdict || null,
+      coverageState: status?.coverageState || null,
+      indexingState: status?.indexingState || null,
+      lastCrawlAt: status?.lastCrawlTime || null,
+      googleCanonical: status?.googleCanonical || null,
+    };
+  } catch (err) {
+    return {
+      url: inspectionUrl,
+      ok: false,
+      verdict: null,
+      coverageState: null,
+      indexingState: null,
+      lastCrawlAt: null,
+      googleCanonical: null,
+      error: normalizeGoogleInspectionError(err),
+      retriable: true,
+    };
+  }
+}
+
 export async function inspectGoogleUrls(
   env: Env,
   urls: string[],
@@ -786,87 +1017,53 @@ export async function inspectGoogleUrls(
   }
 
   const endpoint = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
-  const results: Array<{
-    url: string;
-    ok: boolean;
-    verdict: string | null;
-    coverageState: string | null;
-    indexingState: string | null;
-    lastCrawlAt: string | null;
-    googleCanonical: string | null;
-    error?: string;
-  }> = [];
+  const resultMap = new Map<string, SingleInspectResult>();
   let fatalHint: string | undefined;
 
-  for (let i = 0; i < targets.length; i += 5) {
-    const chunk = targets.slice(i, i + 5);
-    const settled = await Promise.all(chunk.map(async (inspectionUrl) => {
-      try {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            inspectionUrl,
-            siteUrl: propertyName,
-            languageCode: 'ru',
-          }),
-          signal: AbortSignal.timeout(12_000),
-        });
-        if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          if (res.status === 403 && !fatalHint) {
-            fatalHint = `Google URL Inspection API вернул 403. Убедитесь, что в Google Cloud включён «Google Search Console API», а аккаунту ${clientEmail || ''} в Search Console выданы права «Полный» или «Владелец».`;
-          }
-          return {
-            url: inspectionUrl,
-            ok: false,
-            verdict: null,
-            coverageState: null,
-            indexingState: null,
-            lastCrawlAt: null,
-            googleCanonical: null,
-            error: `HTTP ${res.status}${text ? `: ${text.slice(0, 140)}` : ''}`,
-          };
-        }
-        const data = await res.json() as {
-          inspectionResult?: {
-            indexStatusResult?: {
-              verdict?: string;
-              coverageState?: string;
-              indexingState?: string;
-              lastCrawlTime?: string;
-              googleCanonical?: string;
-            };
-          };
-        };
-        const status = data.inspectionResult?.indexStatusResult;
-        return {
-          url: inspectionUrl,
-          ok: true,
-          verdict: status?.verdict || null,
-          coverageState: status?.coverageState || null,
-          indexingState: status?.indexingState || null,
-          lastCrawlAt: status?.lastCrawlTime || null,
-          googleCanonical: status?.googleCanonical || null,
-        };
-      } catch (err) {
-        return {
-          url: inspectionUrl,
-          ok: false,
-          verdict: null,
-          coverageState: null,
-          indexingState: null,
-          lastCrawlAt: null,
-          googleCanonical: null,
-          error: err instanceof Error ? err.message : 'Ошибка проверки URL',
-        };
+  for (let i = 0; i < targets.length; i += 3) {
+    const chunk = targets.slice(i, i + 3);
+    const settled = await Promise.all(
+      chunk.map((inspectionUrl) => inspectSingleGoogleUrl(endpoint, token, propertyName, inspectionUrl, 15_000)),
+    );
+    for (const item of settled) {
+      if (item.statusCode === 403 && !fatalHint) {
+        fatalHint = `Google URL Inspection API вернул 403. Убедитесь, что в Google Cloud включён «Google Search Console API», а аккаунту ${clientEmail || ''} в Search Console выданы права «Полный» или «Владелец».`;
       }
-    }));
-    results.push(...settled);
+      resultMap.set(item.url, item);
+    }
   }
+
+  const retryTargets = targets.filter((u) => {
+    const entry = resultMap.get(u);
+    return Boolean(entry && !entry.ok && entry.retriable);
+  }).slice(0, 6);
+
+  if (retryTargets.length > 0) {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    for (let i = 0; i < retryTargets.length; i += 2) {
+      const chunk = retryTargets.slice(i, i + 2);
+      const retried = await Promise.all(
+        chunk.map((inspectionUrl) => inspectSingleGoogleUrl(endpoint, token, propertyName, inspectionUrl, 12_000)),
+      );
+      for (const item of retried) {
+        resultMap.set(item.url, item);
+      }
+    }
+  }
+
+  const results = targets.map((targetUrl) => {
+    const entry = resultMap.get(targetUrl)!;
+    return {
+      url: entry.url,
+      ok: entry.ok,
+      verdict: entry.verdict,
+      coverageState: entry.coverageState,
+      indexingState: entry.indexingState,
+      lastCrawlAt: entry.lastCrawlAt,
+      googleCanonical: entry.googleCanonical,
+      ...(entry.error ? { error: entry.error } : {}),
+    };
+  });
 
   return {
     ok: results.some((item) => item.ok),
@@ -1587,5 +1784,134 @@ export async function runDailyIndexingPipeline(
     selectedUrls,
     summary,
     details,
+  };
+}
+
+function parseSqliteOrIsoMs(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw)
+    ? `${raw.replace(' ', 'T')}Z`
+    : raw;
+  const ts = Date.parse(normalized);
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+/**
+ * Фоновое самолечение ошибок проверки Google и ежедневное обновление статусов
+ * по расписанию внешнего Cloudflare Worker (без перегрузки лимита subrequests).
+ *
+ * - До времени запуска (`before_schedule`): повторно проверяет до 5 URL с `google_error`,
+ *   которые не проверялись дольше 30 минут.
+ * - После дневного прогона (`already_ran_today`): один раз в сутки (минимум через 10 мин
+ *   после основного прогона, то есть на тике ~22:45) проверяет до 10 приоритетных URL
+ *   (ошибки -> ещё не проверенные -> давно не проверявшиеся `не в индексе`).
+ */
+export async function runCronBackgroundGoogleMaintenance(
+  env: Env,
+  db: D1Database,
+  options: {
+    reason: 'before_schedule' | 'already_ran_today';
+    request?: Request;
+    waitUntil?: (promise: Promise<unknown>) => void;
+  },
+): Promise<{
+  ran: boolean;
+  checkedCount: number;
+  indexedNow: number;
+  summary?: string;
+}> {
+  if (!gscCredentials(env)) {
+    return { ran: false, checkedCount: 0, indexedNow: 0 };
+  }
+
+  const now = new Date();
+  const { day: todayDay } = tashkentClock(now);
+  const nowMs = now.getTime();
+  const recentRuns = await readRecentIndexingRuns(db, 20);
+
+  if (options.reason === 'already_ran_today') {
+    const lastDailyCron = recentRuns.find(
+      (run) => run.triggerSource === 'cron' && run.channel === 'daily',
+    );
+    if (!lastDailyCron || nowMs - parseSqliteOrIsoMs(lastDailyCron.createdAt) < 10 * 60_000) {
+      return { ran: false, checkedCount: 0, indexedNow: 0 };
+    }
+    const alreadyInspectedToday = recentRuns.some(
+      (run) => run.triggerSource === 'cron'
+        && run.channel === 'google_inspect'
+        && toTashkentDay(parseSqliteOrIsoMs(run.createdAt) ? new Date(parseSqliteOrIsoMs(run.createdAt)).toISOString() : null) === todayDay,
+    );
+    if (alreadyInspectedToday) {
+      return { ran: false, checkedCount: 0, indexedNow: 0 };
+    }
+  }
+
+  const inventory = await collectIndexableInventory(env, options.request, options.waitUntil);
+  let candidates: InventoryUrlItem[];
+  if (options.reason === 'before_schedule') {
+    candidates = inventory.items
+      .filter((item) => {
+        if (!item.state?.googleError || item.state.googleVerdict) return false;
+        const lastCheckMs = parseSqliteOrIsoMs(item.state.googleInspectedAt);
+        return nowMs - lastCheckMs >= 30 * 60_000;
+      })
+      .slice(0, 5);
+  } else {
+    const errorUrls = selectUrlsForGoogleInspection(inventory.items, 10, 'errors');
+    const uncheckedUrls = selectUrlsForGoogleInspection(inventory.items, 10, 'unchecked');
+    const staleMissing = inventory.items.filter((item) => {
+      if (!item.state?.googleVerdict || item.state.googleVerdict === 'PASS') return false;
+      const lastCheckMs = parseSqliteOrIsoMs(item.state.googleInspectedAt);
+      return nowMs - lastCheckMs >= 48 * 3600_000;
+    });
+    const combined: InventoryUrlItem[] = [];
+    const seen = new Set<string>();
+    for (const item of [...errorUrls, ...uncheckedUrls, ...staleMissing]) {
+      if (seen.has(item.url)) continue;
+      seen.add(item.url);
+      combined.push(item);
+      if (combined.length >= 10) break;
+    }
+    candidates = combined;
+  }
+
+  if (candidates.length === 0) {
+    return { ran: false, checkedCount: 0, indexedNow: 0 };
+  }
+
+  const res = await inspectGoogleUrls(env, candidates.map((item) => item.url));
+  const byUrl = new Map(candidates.map((item) => [item.url, item]));
+  await persistGoogleInspectionResults(
+    db,
+    res.inspected.map((entry) => {
+      const meta = byUrl.get(entry.url);
+      return {
+        ...entry,
+        path: meta?.path || new URL(entry.url).pathname,
+        contentStamp: meta?.contentStamp || 'v1',
+      };
+    }),
+  );
+
+  const checkedOk = res.inspected.filter((entry) => entry.ok).length;
+  const indexedNow = res.inspected.filter((entry) => entry.ok && entry.verdict === 'PASS').length;
+  const summary = options.reason === 'before_schedule'
+    ? `Автоповтор ошибок Google: проверено ${checkedOk} из ${res.inspected.length} (в индексе: ${indexedNow}).`
+    : `Автопроверка Google после дневного пакета: ${checkedOk} из ${res.inspected.length} URL (в индексе: ${indexedNow}).`;
+
+  await recordIndexingRun(db, {
+    triggerSource: 'cron',
+    channel: 'google_inspect',
+    status: res.ok ? (checkedOk === res.inspected.length ? 'ok' : 'partial') : 'error',
+    urls: candidates.map((item) => item.url),
+    summary,
+    details: { reason: options.reason, indexedNow, checkedOk, total: res.inspected.length },
+  });
+
+  return {
+    ran: true,
+    checkedCount: checkedOk,
+    indexedNow,
+    summary,
   };
 }
