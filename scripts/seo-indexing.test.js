@@ -994,4 +994,36 @@ test('автоповтор таймаутов Google, перелинковка, 
     waitUntil: () => {},
   })).json();
   assert.equal(noErrRes.success, true);
+
+  // 6. Яндекс Переобход находит зеркало без www (https://whalewzrd.com) и поясняет пустой список сайтов
+  const bareYandexRes = await (async () => {
+    const yaCalls = [];
+    const savedFetch = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.url;
+      yaCalls.push(url);
+      if (url === 'https://api.webmaster.yandex.net/v4/user') {
+        return new Response(JSON.stringify({ user_id: 999 }), { status: 200 });
+      }
+      if (url === 'https://api.webmaster.yandex.net/v4/user/999/hosts') {
+        return new Response(JSON.stringify({
+          hosts: [{ host_id: 'https:whalewzrd.com:443', unicode_host_url: 'https://whalewzrd.com' }],
+        }), { status: 200 });
+      }
+      if (url.includes('/recrawl/quota')) return new Response(JSON.stringify({ quota_remainder: 3 }), { status: 200 });
+      if (url.includes('/recrawl/queue')) return new Response(JSON.stringify({ task_id: 'ya-ok' }), { status: 202 });
+      throw new Error(`Unexpected Yandex fetch: ${url}`);
+    };
+    try {
+      return await seoIndexingLib.submitToYandexWebmaster(
+        { YANDEX_WEBMASTER_TOKEN: 'test-ya-token' },
+        'https://www.whalewzrd.com',
+        ['https://www.whalewzrd.com/blog/orphan-post'],
+      );
+    } finally {
+      globalThis.fetch = savedFetch;
+    }
+  })();
+  assert.equal(bareYandexRes.ok, true);
+  assert.equal(bareYandexRes.acceptedCount, 1);
 });

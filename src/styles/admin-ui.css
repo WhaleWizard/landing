@@ -21622,12 +21622,22 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
   border: 1px solid color-mix(in srgb, var(--adm-danger) 28%, transparent);
 }
 
+.admin-root .admin-idx-status-cell > .admin-meta:not(.admin-idx-err-note) {
+  white-space: nowrap;
+}
+
 .admin-root .admin-idx-err-note {
   color: var(--adm-danger);
   max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .admin-root .admin-idx-diag-box__text {
+    flex-basis: 100%;
+  }
 }
 
 .admin-root .admin-idx-icon-btn.is-active {

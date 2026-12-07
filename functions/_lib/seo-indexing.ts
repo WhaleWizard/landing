@@ -1228,6 +1228,7 @@ export async function submitToYandexWebmaster(
     let hostId = String(env.YANDEX_WEBMASTER_HOST_ID || '').trim();
     if (!hostId) {
       const targetHost = new URL(siteUrl).host.toLowerCase();
+      const bareTarget = targetHost.replace(/^www\./, '');
       const hostsRes = await fetch(`https://api.webmaster.yandex.net/v4/user/${userId}/hosts`, {
         headers,
         signal: AbortSignal.timeout(8000),
@@ -1236,14 +1237,36 @@ export async function submitToYandexWebmaster(
         return { configured: true, ok: false, acceptedCount: 0, failedCount: 0, acceptedUrls: [], error: `Яндекс /hosts HTTP ${hostsRes.status}` };
       }
       const hostsData = await hostsRes.json() as { hosts?: Array<{ host_id?: string; unicode_host_url?: string; ascii_host_url?: string }> };
-      const match = (hostsData.hosts || []).find((h) => {
-        const u = String(h.unicode_host_url || h.ascii_host_url || '').toLowerCase();
-        return u.includes(targetHost);
-      });
+      const hostList = hostsData.hosts || [];
+      const parseHost = (entry: { unicode_host_url?: string; ascii_host_url?: string }) => {
+        const raw = String(entry.unicode_host_url || entry.ascii_host_url || '').trim().toLowerCase();
+        if (!raw) return '';
+        try {
+          return new URL(raw).host.toLowerCase();
+        } catch {
+          return raw;
+        }
+      };
+      const match = hostList.find((h) => parseHost(h) === targetHost)
+        || hostList.find((h) => parseHost(h).replace(/^www\./, '') === bareTarget);
       hostId = String(match?.host_id || '');
-    }
-    if (!hostId) {
-      return { configured: true, ok: false, acceptedCount: 0, failedCount: 0, acceptedUrls: [], error: 'Сайт не найден среди подтверждённых в Яндекс Вебмастере' };
+      if (!hostId) {
+        const available = hostList
+          .map((h) => h.unicode_host_url || h.ascii_host_url || h.host_id)
+          .filter(Boolean)
+          .slice(0, 3)
+          .join(', ');
+        return {
+          configured: true,
+          ok: false,
+          acceptedCount: 0,
+          failedCount: 0,
+          acceptedUrls: [],
+          error: available
+            ? `Сайт ${targetHost} не найден среди подтверждённых в Яндекс Вебмастере (найдены: ${available})`
+            : 'В этом Яндекс-аккаунте нет подтверждённых сайтов — добавьте whalewzrd.com в webmaster.yandex.ru или проверьте владельца токена YANDEX_WEBMASTER_TOKEN',
+        };
+      }
     }
 
     let quotaLeft = 10;

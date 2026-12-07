@@ -165,7 +165,7 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
       title: 'Найдена Google, ждёт сканирования в очереди',
       advice: (item.inboundLinksCount || 0) === 0 && item.kind !== 'static'
         ? 'Google уже видел URL в sitemap.xml и поставил в очередь на скачивание, но внутренних ссылок из статей пока 0 — добавление ссылок ускоряет обход.'
-        : 'Google уже видел URL в sitemap.xml и поставил его в очередь на скачивание — нужно время на обход, авто-крон в 22:45 сам обновит статус.',
+        : 'Google уже видел URL в sitemap.xml и поставил его в очередь на скачивание — нужно время на обход, авто-крон после суточного запуска сам обновит статус.',
       actionType: 'refresh',
     };
   }
@@ -175,14 +175,14 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
       title: 'Google ещё не обходил этот адрес',
       advice: (item.inboundLinksCount || 0) === 0 && item.kind !== 'static'
         ? 'IndexNow в Google не работает — Google добирается до страниц через sitemap.xml и перелинковку. Сейчас на статью 0 ссылок из других статей; поставьте хотя бы 1–2 ссылки для ускорения обхода.'
-        : 'IndexNow в Google не работает — страница ждёт обхода по sitemap.xml и перелинковке. Ночной авто-крон в 22:45 сам перепроверит статус.',
+        : 'IndexNow в Google не работает — страница ждёт обхода по sitemap.xml и перелинковке. Ночной авто-крон после суточного запуска сам перепроверит статус.',
       actionType: 'refresh',
     };
   }
 
   return {
     title: 'Проверка в Google ещё не выполнялась',
-    advice: 'Запустите проверку пакета (10 URL) или дождитесь автоматического ночного прохода после 22:45 по Ташкенту.',
+    advice: 'Запустите проверку пакета (10 URL) или дождитесь автоматического ночного прохода после суточного запуска.',
     actionType: 'inspect',
   };
 }
@@ -1102,7 +1102,7 @@ export default {
                     <span>Что можно улучшить и починить сейчас</span>
                   </div>
                   <span className="admin-meta">
-                    Крон каждые 15&nbsp;мин сам повторяет ошибки (до&nbsp;5&nbsp;URL), а в&nbsp;22:45 обновляет до&nbsp;10&nbsp;статусов Google.
+                    Крон каждые 15&nbsp;мин сам повторяет ошибки (до&nbsp;5&nbsp;URL), а&nbsp;после запуска ({scheduleClock}) обновляет до&nbsp;10&nbsp;статусов Google.
                   </span>
                 </div>
                 <div className="admin-idx-diag-strip__items">
