@@ -21384,7 +21384,10 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
     max-width: 280px;
   }
   .admin-root .admin-idx-path-link__text {
-    max-width: 185px;
+    max-width: 155px;
+  }
+  .admin-root .admin-idx-page-meta-row {
+    gap: 3px 6px;
   }
   .admin-root .admin-idx-chip {
     padding: 0 6px;

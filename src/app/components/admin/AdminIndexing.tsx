@@ -963,7 +963,7 @@ export default {
                     ? `Последний ручной запуск: ${formatTashkentDateTime(data.lastManualRunAt)}`
                     : 'Ручной прогон ещё не запускался'}
                 </span>
-                <span className="admin-meta">Пакет: до&nbsp;{data.settings.dailyLimit}\u00A0URL</span>
+                <span className="admin-meta">Пакет: до&nbsp;{data.settings.dailyLimit}&nbsp;URL</span>
               </div>
             </div>
 
@@ -1556,7 +1556,7 @@ export default {
                                             : `Входящих ссылок из других статей: ${item.inboundLinksCount}`}
                                         >
                                           <Link2 size={11} aria-hidden="true" />
-                                          <span>{item.inboundLinksCount}\u00A0вх.</span>
+                                          <span>{item.inboundLinksCount}&nbsp;вх.</span>
                                         </span>
                                       </>
                                     )}
