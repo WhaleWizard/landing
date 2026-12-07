@@ -186,6 +186,28 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
   };
 }
 
+function formatTashkentDateParts(iso: string | null | undefined): { date: string; time: string } | null {
+  if (!iso) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(iso)
+    ? `${iso.replace(' ', 'T')}Z`
+    : iso;
+  const ts = Date.parse(normalized);
+  if (!Number.isFinite(ts)) return null;
+  const d = new Date(ts);
+  const date = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Asia/Tashkent',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(d);
+  const time = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Asia/Tashkent',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+  return { date, time };
+}
+
 function formatTashkentDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(iso)
@@ -210,21 +232,24 @@ function formatGoogleCoverageLabel(
 ): {
   label: string;
   fullLabel?: string;
+  subHint?: string;
   tone: 'ok' | 'warn' | 'muted' | 'err';
 } {
   if (googleError && !verdict) return { label: 'Ошибка проверки', fullLabel: googleError, tone: 'err' };
-  if (!verdict && !state) return { label: 'Не проверялось', tone: 'muted' };
+  if (!verdict && !state) {
+    return { label: 'Не проверялось', subHint: 'Без проверки инспектора', tone: 'muted' };
+  }
   const raw = String(state || '');
   const lower = raw.toLowerCase();
   if (verdict === 'PASS') return { label: 'Проиндексирована', fullLabel: raw || 'Проиндексирована', tone: 'ok' };
   if (lower.includes('просканирован') || lower.includes('crawled')) {
-    return { label: 'Просканирована, не в\u00A0индексе', fullLabel: raw, tone: 'warn' };
+    return { label: 'Просканирована, не в\u00A0индексе', fullLabel: raw, subHint: 'Была у робота, ждёт выдачи', tone: 'warn' };
   }
   if (lower.includes('обнаружен') || lower.includes('discovered')) {
-    return { label: 'Обнаружена, ждёт обхода', fullLabel: raw, tone: 'warn' };
+    return { label: 'Обнаружена, ждёт обхода', fullLabel: raw, subHint: 'Есть в очереди Google', tone: 'warn' };
   }
   if (lower.includes('неизвест') || lower.includes('unknown')) {
-    return { label: 'Неизвестно Google', fullLabel: raw, tone: 'warn' };
+    return { label: 'Неизвестно Google', fullLabel: raw, subHint: 'Пока нет данных обхода', tone: 'warn' };
   }
   if (verdict === 'FAIL' || verdict === 'PARTIAL') {
     return { label: raw || 'Требует внимания', fullLabel: raw, tone: 'err' };
@@ -931,6 +956,15 @@ export default {
                   </p>
                 )}
               </div>
+
+              <div className="admin-idx-panel-foot">
+                <span className="admin-meta">
+                  {data.lastManualRunAt
+                    ? `Последний ручной запуск: ${formatTashkentDateTime(data.lastManualRunAt)}`
+                    : 'Ручной прогон ещё не запускался'}
+                </span>
+                <span className="admin-meta">Пакет: до&nbsp;{data.settings.dailyLimit}\u00A0URL</span>
+              </div>
             </div>
 
             <form className="admin-card admin-idx-panel" onSubmit={handleSaveSettings}>
@@ -1436,10 +1470,10 @@ export default {
                           onChange={toggleSelectVisible}
                         />
                       </th>
-                      <th>Страница</th>
-                      <th className="admin-idx-th-nowrap">Выход</th>
-                      <th className="admin-idx-th-nowrap">Поисковики</th>
-                      <th className="admin-idx-th-nowrap">Статус в Google</th>
+                      <th className="admin-idx-col-page">Страница</th>
+                      <th className="admin-idx-th-nowrap admin-idx-col-date">Выход</th>
+                      <th className="admin-idx-th-nowrap admin-idx-col-engines">Поисковики</th>
+                      <th className="admin-idx-th-nowrap admin-idx-col-google">Статус в Google</th>
                       <th className="admin-idx-th-nowrap admin-idx-col-actions">Действия</th>
                     </tr>
                   </thead>
@@ -1476,11 +1510,19 @@ export default {
                               : { label: 'Ждёт отправки', tone: 'warn' as const };
                         const bingSent = item.state?.bingStatus === 'sent' && item.state?.bingStamp === item.contentStamp;
                         const yandexSent = item.state?.yandexStatus === 'sent' && item.state?.yandexStamp === item.contentStamp;
+                        const pubParts = formatTashkentDateParts(item.publishedAt);
+                        const inowMainLabel = !item.needsIndexNow
+                          ? 'IndexNow'
+                          : item.state?.indexnowStatus === 'error'
+                            ? 'Ошибка IndexNow'
+                            : item.state?.indexnowStatus === 'sent'
+                              ? 'Обновлена'
+                              : 'В\u00A0очереди';
                         const diag = diagnoseUrlItem(item);
                         const isExpanded = expandedUrl === item.url;
                         return (
                           <Fragment key={item.url}>
-                            <tr>
+                            <tr className={isExpanded ? 'is-expanded' : undefined}>
                               <td className="admin-idx-td-check" data-label="Выбор">
                                 <input
                                   name="selectedUrl"
@@ -1505,81 +1547,110 @@ export default {
                                       <ExternalLink size={11} aria-hidden="true" />
                                     </a>
                                     {item.kind !== 'static' && item.inboundLinksCount !== undefined && (
-                                      <span
-                                        className={`admin-idx-link-pill${item.inboundLinksCount === 0 ? ' admin-idx-link-pill--warn' : ''}`}
-                                        title="Количество других опубликованных статей, ссылающихся на эту страницу"
-                                      >
-                                        <Link2 size={11} aria-hidden="true" />
-                                        <span>вх:&nbsp;{item.inboundLinksCount}</span>
-                                      </span>
+                                      <>
+                                        <span className="admin-idx-meta-sep" aria-hidden="true">·</span>
+                                        <span
+                                          className="admin-idx-inline-meta"
+                                          title={item.inboundLinksCount === 0
+                                            ? 'Нет входящих ссылок из других опубликованных статей'
+                                            : `Входящих ссылок из других статей: ${item.inboundLinksCount}`}
+                                        >
+                                          <Link2 size={11} aria-hidden="true" />
+                                          <span>{item.inboundLinksCount}\u00A0вх.</span>
+                                        </span>
+                                      </>
                                     )}
                                     {item.staleAfterUpdate && (
-                                      <span className="admin-idx-link-pill admin-idx-link-pill--info" title="Менялась после последнего обхода Google">
-                                        обновлялась
+                                      <>
+                                        <span className="admin-idx-meta-sep" aria-hidden="true">·</span>
+                                        <span className="admin-idx-inline-meta admin-idx-inline-meta--accent" title="Менялась после последнего обхода Google">
+                                          обновлялась
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="admin-idx-td-date admin-idx-col-date" data-label="Выход">
+                                <div className="admin-idx-cell-stack">
+                                  {pubParts ? (
+                                    item.publishedToday ? (
+                                      <>
+                                        <span className="admin-idx-today-line">
+                                          <span className="admin-idx-dot admin-idx-dot--ok" aria-hidden="true" />
+                                          <span>Сегодня, {pubParts.time}</span>
+                                        </span>
+                                        <span className="admin-idx-subline">{pubParts.date}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className="admin-idx-primary-line">{pubParts.date}</span>
+                                        <span className="admin-idx-subline">{pubParts.time}</span>
+                                      </>
+                                    )
+                                  ) : (
+                                    <>
+                                      <span className="admin-idx-primary-line admin-idx-primary-line--muted">Постоянная</span>
+                                      <span className="admin-idx-subline">раздел сайта</span>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="admin-idx-td-engines admin-idx-col-engines" data-label="Поисковики">
+                                <div className="admin-idx-cell-stack">
+                                  <div className="admin-idx-engine-track">
+                                    <span
+                                      className={`admin-idx-chip admin-idx-chip--${inowStatus.tone}`}
+                                      title={item.state?.indexnowError || inowStatus.label}
+                                    >
+                                      <span className="admin-idx-chip__dot" aria-hidden="true" />
+                                      <span>{inowMainLabel}</span>
+                                    </span>
+                                    {(bingSent || item.state?.bingStatus === 'error') && (
+                                      <span
+                                        className={`admin-idx-chip admin-idx-chip--${bingSent ? 'ok' : 'err'}`}
+                                        title={item.state?.bingError || (item.state?.bingSentAt ? `Bing API: ${formatTashkentDateTime(item.state.bingSentAt)}` : 'Bing API')}
+                                      >
+                                        <span className="admin-idx-chip__dot" aria-hidden="true" />
+                                        <span>Bing</span>
+                                      </span>
+                                    )}
+                                    {(yandexSent || item.state?.yandexStatus === 'error') && (
+                                      <span
+                                        className={`admin-idx-chip admin-idx-chip--${yandexSent ? 'ok' : 'err'}`}
+                                        title={item.state?.yandexError || (item.state?.yandexSentAt ? `Яндекс Переобход: ${formatTashkentDateTime(item.state.yandexSentAt)}` : 'Яндекс Переобход')}
+                                      >
+                                        <span className="admin-idx-chip__dot" aria-hidden="true" />
+                                        <span>Яндекс</span>
                                       </span>
                                     )}
                                   </div>
+                                  <span className="admin-idx-subline">
+                                    {item.state?.indexnowSentAt
+                                      ? formatTashkentDateTime(item.state.indexnowSentAt)
+                                      : 'Ожидает автоотправки'}
+                                  </span>
                                 </div>
                               </td>
-                              <td className="admin-idx-td-date" data-label="Выход">
-                                <div className="admin-idx-date-cell">
-                                  <span>{item.publishedAt ? formatTashkentDateTime(item.publishedAt) : 'Статика'}</span>
-                                  {item.publishedToday && (
-                                    <span className="admin-idx-badge admin-idx-badge--ok">Сегодня</span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="admin-idx-td-engines" data-label="Поисковики">
-                                <div className="admin-idx-status-cell">
-                                  <div className="admin-idx-status-row">
-                                    <span
-                                      className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
-                                      title={item.state?.indexnowError || undefined}
-                                    >
-                                      {inowStatus.label}
-                                    </span>
-                                    {(bingSent || yandexSent || item.state?.bingStatus === 'error' || item.state?.yandexStatus === 'error') && (
-                                      <div className="admin-idx-mini-channels">
-                                        {(bingSent || item.state?.bingStatus === 'error') && (
-                                          <span
-                                            className={`admin-idx-mini-chip admin-idx-mini-chip--${bingSent ? 'ok' : 'err'}`}
-                                            title={item.state?.bingError || (item.state?.bingSentAt ? `Bing: ${formatTashkentDateTime(item.state.bingSentAt)}` : 'Bing')}
-                                          >
-                                            Bing
-                                          </span>
-                                        )}
-                                        {(yandexSent || item.state?.yandexStatus === 'error') && (
-                                          <span
-                                            className={`admin-idx-mini-chip admin-idx-mini-chip--${yandexSent ? 'ok' : 'err'}`}
-                                            title={item.state?.yandexError || (item.state?.yandexSentAt ? `Яндекс: ${formatTashkentDateTime(item.state.yandexSentAt)}` : 'Яндекс')}
-                                          >
-                                            Яндекс
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                  {item.state?.indexnowSentAt && (
-                                    <span className="admin-meta">{formatTashkentDateTime(item.state.indexnowSentAt)}</span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="admin-idx-td-google" data-label="Google">
-                                <div className="admin-idx-status-cell">
+                              <td className="admin-idx-td-google admin-idx-col-google" data-label="Google">
+                                <div className="admin-idx-cell-stack">
                                   <span
-                                    className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
+                                    className={`admin-idx-chip admin-idx-chip--${googleBadge.tone} admin-idx-chip--google`}
                                     title={item.state?.googleError || googleBadge.fullLabel || item.state?.googleCanonical || undefined}
                                   >
-                                    {googleBadge.label}
+                                    <span className="admin-idx-chip__dot" aria-hidden="true" />
+                                    <span>{googleBadge.label}</span>
                                   </span>
                                   {item.state?.googleError && !item.state?.googleVerdict ? (
-                                    <span className="admin-meta admin-idx-err-note" title={item.state.googleError}>
+                                    <span className="admin-idx-subline admin-idx-err-note" title={item.state.googleError}>
                                       {/таймаут|aborted|timeout/i.test(item.state.googleError) ? 'Таймаут Google API' : item.state.googleError}
                                     </span>
                                   ) : item.state?.googleLastCrawlAt ? (
-                                    <span className="admin-meta">Обход: {formatTashkentDateTime(item.state.googleLastCrawlAt)}</span>
+                                    <span className="admin-idx-subline">Обход: {formatTashkentDateTime(item.state.googleLastCrawlAt)}</span>
                                   ) : item.canonicalMismatch ? (
-                                    <span className="admin-meta admin-idx-err-note">Другой canonical</span>
+                                    <span className="admin-idx-subline admin-idx-err-note">Другой canonical</span>
+                                  ) : googleBadge.subHint ? (
+                                    <span className="admin-idx-subline">{googleBadge.subHint}</span>
                                   ) : null}
                                 </div>
                               </td>
