@@ -83,12 +83,11 @@ interface IndexingApiPayload {
 }
 
 type IndexingTab = 'pages' | 'connections' | 'runs';
+type TypeFilter = 'all' | 'article' | 'case' | 'static';
 type PageFilter =
   | 'all'
   | 'pending'
   | 'today'
-  | 'articles'
-  | 'cases'
   | 'google_indexed'
   | 'google_missing'
   | 'google_crawled'
@@ -258,6 +257,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const [migration, setMigration] = useState('');
   const [activeTab, setActiveTab] = useState('pages' as IndexingTab);
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all' as TypeFilter);
   const [pageFilter, setPageFilter] = useState('all' as PageFilter);
   const [selectedUrls, setSelectedUrls] = useState([] as string[]);
   const [expandedUrl, setExpandedUrl] = useState(null as string | null);
@@ -434,10 +434,9 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
     if (!data?.items) return [];
     const q = searchQuery.trim().toLowerCase();
     return data.items.filter((item) => {
+      if (typeFilter !== 'all' && item.kind !== typeFilter) return false;
       if (pageFilter === 'pending' && !item.needsIndexNow) return false;
       if (pageFilter === 'today' && !item.publishedToday) return false;
-      if (pageFilter === 'articles' && item.kind !== 'article') return false;
-      if (pageFilter === 'cases' && item.kind !== 'case') return false;
       if (pageFilter === 'google_indexed' && item.state?.googleVerdict !== 'PASS') return false;
       if (
         pageFilter === 'google_missing'
@@ -466,7 +465,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
       }
       return true;
     });
-  }, [data?.items, pageFilter, searchQuery]);
+  }, [data?.items, typeFilter, pageFilter, searchQuery]);
 
   const selectedSet = useMemo(() => new Set(selectedUrls), [selectedUrls]);
 
@@ -779,16 +778,19 @@ export default {
               <div className="admin-idx-kpi__sub">
                 {data.stats.googleNotIndexedCount > 0 ? (
                   <>
-                    не в&nbsp;индексе: {data.stats.googleNotIndexedCount}
-                    {(data.stats.googleDiscoveredCount || 0) + (data.stats.googleUnknownCount || 0) > 0
-                      ? ` (обнаружены: ${data.stats.googleDiscoveredCount || 0}, неизвестны: ${data.stats.googleUnknownCount || 0})`
+                    Не в&nbsp;индексе: {data.stats.googleNotIndexedCount}
+                    {(data.stats.googleUnknownCount || 0) > 0
+                      ? ` · неизвестны:\u00A0${data.stats.googleUnknownCount}`
+                      : ''}
+                    {(data.stats.googleDiscoveredCount || 0) > 0
+                      ? ` · обнаружены:\u00A0${data.stats.googleDiscoveredCount}`
                       : ''}
                   </>
                 ) : (
                   'Все проверенные в\u00A0индексе'
                 )}
-                {(data.stats.googleErrorCount || 0) > 0 && ` · ошибки: ${data.stats.googleErrorCount}`}
-                {(data.stats.googleUncheckedCount || 0) > 0 && ` · без проверки: ${data.stats.googleUncheckedCount}`}
+                {(data.stats.googleErrorCount || 0) > 0 && ` · ошибки:\u00A0${data.stats.googleErrorCount}`}
+                {(data.stats.googleUncheckedCount || 0) > 0 && ` · без проверки:\u00A0${data.stats.googleUncheckedCount}`}
               </div>
             </div>
 
@@ -840,40 +842,44 @@ export default {
                   type="button"
                   className="admin-button admin-button--secondary"
                   disabled={Boolean(busyAction)}
+                  title="Обновить Sitemap и сбросить edge-кэш сайта"
                   onClick={() => void runAction('refresh_sitemap')}
                 >
                   <RefreshCw className={busyAction === 'refresh_sitemap' ? 'animate-spin' : ''} size={15} aria-hidden="true" />
-                  <span>Обновить Sitemap и&nbsp;кэш</span>
+                  <span>Sitemap и&nbsp;кэш</span>
                 </button>
 
                 <button
                   type="button"
                   className="admin-button admin-button--secondary"
                   disabled={Boolean(busyAction)}
+                  title="Отправить sitemap.xml в Google Search Console"
                   onClick={() => void runAction('submit_gsc_sitemap')}
                 >
                   <Globe size={15} aria-hidden="true" />
-                  <span>Отправить Sitemap в&nbsp;Google</span>
+                  <span>Sitemap в&nbsp;Google</span>
                 </button>
 
                 <button
                   type="button"
                   className="admin-button admin-button--secondary"
                   disabled={Boolean(busyAction)}
+                  title="Проверить 10 приоритетных URL в Google Search Console"
                   onClick={() => void runAction('inspect_google', { limit: 10 })}
                 >
                   <Search size={15} aria-hidden="true" />
-                  <span>Проверить 10&nbsp;URL в&nbsp;Google</span>
+                  <span>Проверить 10&nbsp;URL</span>
                 </button>
 
                 <button
                   type="button"
                   className="admin-button admin-button--secondary"
                   disabled={Boolean(busyAction)}
+                  title="Отправить накопившийся пакет URL в IndexNow"
                   onClick={() => void runAction('send_indexnow', { limit: data.settings.dailyLimit })}
                 >
                   <Send size={15} aria-hidden="true" />
-                  <span>Отправить пакет в&nbsp;IndexNow</span>
+                  <span>Пакет в&nbsp;IndexNow</span>
                 </button>
 
                 {data.config.deployHookConfigured && (
@@ -1030,25 +1036,33 @@ export default {
                     </span>
                   </label>
 
-                  <label className={`admin-idx-channel${pingBingApi ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-bing">
+                  <label
+                    className={`admin-idx-channel${pingBingApi ? ' is-checked' : ''}`}
+                    htmlFor="admin-idx-channel-bing"
+                    title="Прямой Bing Webmaster API"
+                  >
                     <span className="admin-idx-channel__left">
                       <input id="admin-idx-channel-bing" name="pingBingApi" type="checkbox" checked={pingBingApi} onChange={(e) => setPingBingApi(e.target.checked)} />
-                      <span className="admin-idx-channel__title">Bing Webmaster API</span>
+                      <span className="admin-idx-channel__title">Bing API</span>
                     </span>
                     <span className="admin-idx-channel__state">
                       <span className={`admin-idx-dot${data.config.bingConfigured && pingBingApi ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{!data.config.bingConfigured ? 'нет ключа' : pingBingApi ? 'включён' : 'ключ есть · выкл'}</span>
+                      <span>{!data.config.bingConfigured ? 'нет ключа' : pingBingApi ? 'включён' : 'выкл'}</span>
                     </span>
                   </label>
 
-                  <label className={`admin-idx-channel${pingYandexApi ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-yandex">
+                  <label
+                    className={`admin-idx-channel${pingYandexApi ? ' is-checked' : ''}`}
+                    htmlFor="admin-idx-channel-yandex"
+                    title="Яндекс Вебмастер Переобход"
+                  >
                     <span className="admin-idx-channel__left">
                       <input id="admin-idx-channel-yandex" name="pingYandexApi" type="checkbox" checked={pingYandexApi} onChange={(e) => setPingYandexApi(e.target.checked)} />
-                      <span className="admin-idx-channel__title">Яндекс Переобход</span>
+                      <span className="admin-idx-channel__title">Яндекс API</span>
                     </span>
                     <span className="admin-idx-channel__state">
                       <span className={`admin-idx-dot${data.config.yandexConfigured && pingYandexApi ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{!data.config.yandexConfigured ? 'нет токена' : pingYandexApi ? 'включён' : 'ключ есть · выкл'}</span>
+                      <span>{!data.config.yandexConfigured ? 'нет токена' : pingYandexApi ? 'включён' : 'выкл'}</span>
                     </span>
                   </label>
 
@@ -1085,113 +1099,127 @@ export default {
             </form>
           </div>
 
-          {/* Плашка самолечения и SEO-подсказок */}
+          {/* Симметричная панель SEO-здоровья и быстрых исправлений */}
           {(() => {
             const errCount = data.stats.googleErrorCount || 0;
             const unchCount = data.stats.googleUncheckedCount || 0;
             const crawledCount = data.stats.googleCrawledNotIndexedCount || 0;
             const orphanCount = data.stats.orphanArticlesCount || 0;
             const staleCount = data.stats.staleCrawlCount || 0;
-            const hasAttention = errCount > 0 || unchCount > 0 || crawledCount > 0 || orphanCount > 0 || staleCount > 0;
-            if (!hasAttention) return null;
+            const diagCards: Array<{
+              id: string;
+              tone: 'err' | 'warn' | 'muted';
+              count: string;
+              title: string;
+              desc: string;
+              ctaLabel: string;
+              primary?: boolean;
+              secondaryLabel?: string;
+              onSecondary?: () => void;
+              onCta: () => void;
+            }> = [];
+
+            if (errCount > 0) {
+              diagCards.push({
+                id: 'errors',
+                tone: 'err',
+                count: `${errCount}\u00A0шт.`,
+                title: 'Ошибки проверки Google',
+                desc: 'Сорвались по\u00A0таймауту API — крон чинит сам, или запустите сейчас',
+                ctaLabel: busyAction === 'inspect_google' ? 'Проверка…' : `Починить (${Math.min(10, errCount)})`,
+                primary: true,
+                secondaryLabel: 'Показать',
+                onSecondary: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('google_errors'); },
+                onCta: () => void runAction('inspect_google', { mode: 'errors', limit: 10 }),
+              });
+            }
+            if (crawledCount > 0) {
+              diagCards.push({
+                id: 'crawled',
+                tone: 'warn',
+                count: `${crawledCount}\u00A0стр.`,
+                title: 'Просканированы, не в\u00A0индексе',
+                desc: 'Google заходил, но пока не включил страницы в\u00A0выдачу',
+                ctaLabel: 'Показать в\u00A0таблице',
+                onCta: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('google_crawled'); },
+              });
+            }
+            if (orphanCount > 0) {
+              diagCards.push({
+                id: 'orphans',
+                tone: 'muted',
+                count: `${orphanCount}\u00A0шт.`,
+                title: 'Без перелинковки',
+                desc: 'Нет входящих ссылок из\u00A0других опубликованных статей (0\u00A0вх.)',
+                ctaLabel: 'Открыть список',
+                onCta: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('no_links'); },
+              });
+            }
+            if (staleCount > 0) {
+              diagCards.push({
+                id: 'stale',
+                tone: 'muted',
+                count: `${staleCount}\u00A0стр.`,
+                title: 'Обновлялись после обхода',
+                desc: 'Контент менялся позже последнего визита робота Google',
+                ctaLabel: busyAction === 'refresh_and_submit' ? 'Отправка…' : 'Освежить кэш и\u00A0отправить',
+                onCta: () => void runAction('refresh_and_submit'),
+              });
+            }
+            if (unchCount > 0 && diagCards.length < 4) {
+              diagCards.push({
+                id: 'unchecked',
+                tone: 'muted',
+                count: `${unchCount}\u00A0стр.`,
+                title: 'Ещё без проверки Google',
+                desc: 'Инспектор Search Console до\u00A0этих адресов ещё не дошёл',
+                ctaLabel: `Проверить ${Math.min(10, unchCount)}`,
+                onCta: () => void runAction('inspect_google', { mode: 'unchecked', limit: 10 }),
+              });
+            }
+
+            if (diagCards.length === 0) return null;
+            const visibleCards = diagCards.slice(0, 4);
             return (
-              <section className="admin-card admin-idx-diag-strip" aria-label="Авто-диагностика индексации">
-                <div className="admin-idx-diag-strip__head">
-                  <div className="admin-idx-diag-strip__title">
+              <section className="admin-card admin-idx-diag-panel" aria-label="Авто-диагностика индексации">
+                <div className="admin-idx-diag-panel__head">
+                  <div className="admin-idx-diag-panel__title">
                     <Wrench size={15} aria-hidden="true" />
-                    <span>Что можно улучшить и починить сейчас</span>
+                    <span>SEO-здоровье и&nbsp;рекомендации</span>
                   </div>
                   <span className="admin-meta">
-                    Крон каждые 15&nbsp;мин сам повторяет ошибки (до&nbsp;5&nbsp;URL), а&nbsp;после запуска ({scheduleClock}) обновляет до&nbsp;10&nbsp;статусов Google.
+                    Автоповтор ошибок каждые 15&nbsp;мин · обновление статусов после {scheduleClock}
                   </span>
                 </div>
-                <div className="admin-idx-diag-strip__items">
-                  {errCount > 0 && (
-                    <div className="admin-idx-diag-chip admin-idx-diag-chip--err">
-                      <span>
-                        <strong>{withPlural(errCount, ['ошибка', 'ошибки', 'ошибок'])} проверки</strong> (таймаут API)
-                      </span>
-                      <div className="admin-idx-diag-chip__btns">
+                <div className="admin-idx-diag-grid" data-cols={visibleCards.length}>
+                  {visibleCards.map((card) => (
+                    <div key={card.id} className={`admin-idx-diag-card admin-idx-diag-card--${card.tone}`}>
+                      <div className="admin-idx-diag-card__top">
+                        <span className="admin-idx-diag-card__title">{card.title}</span>
+                        <span className={`admin-idx-badge admin-idx-badge--${card.tone}`}>{card.count}</span>
+                      </div>
+                      <p className="admin-idx-diag-card__desc">{card.desc}</p>
+                      <div className="admin-idx-diag-card__foot">
+                        {card.secondaryLabel && card.onSecondary && (
+                          <button
+                            type="button"
+                            className="admin-button admin-button--secondary admin-button--compact"
+                            onClick={card.onSecondary}
+                          >
+                            {card.secondaryLabel}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="admin-button admin-button--secondary admin-button--compact"
-                          onClick={() => { setActiveTab('pages'); setPageFilter('google_errors'); }}
-                        >
-                          Показать
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-button admin-button--primary admin-button--compact"
+                          className={`admin-button admin-button--compact ${card.primary ? 'admin-button--primary' : 'admin-button--secondary'}`}
                           disabled={Boolean(busyAction)}
-                          onClick={() => void runAction('inspect_google', { mode: 'errors', limit: 10 })}
+                          onClick={card.onCta}
                         >
-                          {busyAction === 'inspect_google' ? 'Проверка…' : `Починить (${Math.min(10, errCount)})`}
+                          {card.ctaLabel}
                         </button>
                       </div>
                     </div>
-                  )}
-
-                  {crawledCount > 0 && (
-                    <div className="admin-idx-diag-chip admin-idx-diag-chip--warn">
-                      <span>
-                        <strong>{withPlural(crawledCount, ['страница просканирована', 'страницы просканированы', 'страниц просканировано'])}</strong>, но не в&nbsp;индексе
-                      </span>
-                      <button
-                        type="button"
-                        className="admin-button admin-button--secondary admin-button--compact"
-                        onClick={() => { setActiveTab('pages'); setPageFilter('google_crawled'); }}
-                      >
-                        Разобрать
-                      </button>
-                    </div>
-                  )}
-
-                  {orphanCount > 0 && (
-                    <div className="admin-idx-diag-chip">
-                      <span>
-                        <strong>{withPlural(orphanCount, ['статья', 'статьи', 'статей'])}</strong> без ссылок из других статей (0&nbsp;вх.)
-                      </span>
-                      <button
-                        type="button"
-                        className="admin-button admin-button--secondary admin-button--compact"
-                        onClick={() => { setActiveTab('pages'); setPageFilter('no_links'); }}
-                      >
-                        Показать
-                      </button>
-                    </div>
-                  )}
-
-                  {staleCount > 0 && (
-                    <div className="admin-idx-diag-chip">
-                      <span>
-                        <strong>{withPlural(staleCount, ['страница обновлялась', 'страницы обновлялись', 'страниц обновлялось'])}</strong> после захода Google
-                      </span>
-                      <button
-                        type="button"
-                        className="admin-button admin-button--secondary admin-button--compact"
-                        disabled={Boolean(busyAction)}
-                        onClick={() => void runAction('refresh_and_submit')}
-                      >
-                        Освежить кэш и отправить
-                      </button>
-                    </div>
-                  )}
-
-                  {unchCount > 0 && (
-                    <div className="admin-idx-diag-chip">
-                      <span>
-                        Без проверки Google: <strong>{unchCount}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        className="admin-button admin-button--secondary admin-button--compact"
-                        disabled={Boolean(busyAction)}
-                        onClick={() => void runAction('inspect_google', { mode: 'unchecked', limit: 10 })}
-                      >
-                        Проверить {Math.min(10, unchCount)}
-                      </button>
-                    </div>
-                  )}
+                  ))}
                 </div>
               </section>
             );
@@ -1238,58 +1266,80 @@ export default {
             <div className="admin-card admin-gsc-table-card">
               <div className="admin-idx-toolbar">
                 <div className="admin-idx-toolbar__top">
-                  <div className="admin-gsc-search-box">
-                    <Search className="admin-gsc-search-icon" size={14} aria-hidden="true" />
-                    <input
-                      id="admin-idx-search-urls"
-                      name="indexingSearch"
-                      type="text"
-                      aria-label="Поиск по страницам и статусу Google"
-                      className="admin-input admin-gsc-search-input"
-                      placeholder="Поиск по заголовку, адресу или статусу Google…"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        className="admin-gsc-search-clear"
-                        aria-label="Очистить поиск"
-                        onClick={() => setSearchQuery('')}
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </button>
-                    )}
+                  <div className="admin-idx-toolbar__controls">
+                    <div className="admin-gsc-search-box">
+                      <Search className="admin-gsc-search-icon" size={14} aria-hidden="true" />
+                      <input
+                        id="admin-idx-search-urls"
+                        name="indexingSearch"
+                        type="text"
+                        aria-label="Поиск по страницам и статусу Google"
+                        className="admin-input admin-gsc-search-input"
+                        placeholder="Поиск по заголовку, URL или статусу Google…"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          className="admin-gsc-search-clear"
+                          aria-label="Очистить поиск"
+                          onClick={() => setSearchQuery('')}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="admin-segmented admin-idx-type-seg" role="group" aria-label="Тип страницы">
+                      {([
+                        ['all', 'Все'],
+                        ['article', 'Статьи'],
+                        ['case', 'Кейсы'],
+                        ['static', 'Разделы'],
+                      ] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={typeFilter === key}
+                          onClick={() => setTypeFilter(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="admin-meta">
-                    Показано: {Math.min(120, filteredItems.length)} из {filteredItems.length}
+                  <span className="admin-meta admin-idx-count-meta">
+                    Показано: {Math.min(120, filteredItems.length)} из&nbsp;{filteredItems.length}
                   </span>
                 </div>
 
                 <div className="admin-gsc-filter-chips">
                   {[
-                    ['all', 'Все'],
-                    ['pending', `Ждут отправки (${data.stats.pendingIndexNowCount})`],
-                    ['today', `Сегодня (${data.stats.publishedTodayCount})`],
+                    ['all', 'Все статусы'],
+                    ['google_indexed', `В\u00A0индексе (${data.stats.googleIndexedCount})`],
+                    ['google_missing', `Не\u00A0в\u00A0индексе (${data.stats.googleNotIndexedCount})`],
+                    ...((data.stats.googleCrawledNotIndexedCount || 0) > 0
+                      ? [['google_crawled', `Просканированы (${data.stats.googleCrawledNotIndexedCount})`]]
+                      : []),
                     ...((data.stats.googleErrorCount || 0) > 0
-                      ? [['google_errors', `Ошибки проверки (${data.stats.googleErrorCount})`]]
+                      ? [['google_errors', `Ошибки (${data.stats.googleErrorCount})`]]
                       : []),
                     ...((data.stats.googleUncheckedCount || 0) > 0
                       ? [['google_unchecked', `Не проверены (${data.stats.googleUncheckedCount})`]]
                       : []),
-                    ['google_indexed', 'В\u00A0индексе Google'],
-                    ['google_missing', `Не\u00A0в\u00A0индексе Google (${data.stats.googleNotIndexedCount})`],
-                    ...((data.stats.googleCrawledNotIndexedCount || 0) > 0
-                      ? [['google_crawled', `Просканированы, не в индексе (${data.stats.googleCrawledNotIndexedCount})`]]
+                    ...(data.stats.pendingIndexNowCount > 0
+                      ? [['pending', `К\u00A0отправке (${data.stats.pendingIndexNowCount})`]]
+                      : []),
+                    ...(data.stats.publishedTodayCount > 0
+                      ? [['today', `Сегодня (${data.stats.publishedTodayCount})`]]
                       : []),
                     ...((data.stats.orphanArticlesCount || 0) > 0
-                      ? [['no_links', `0 вх. ссылок (${data.stats.orphanArticlesCount})`]]
+                      ? [['no_links', `0\u00A0ссылок (${data.stats.orphanArticlesCount})`]]
                       : []),
                     ...((data.stats.staleCrawlCount || 0) > 0
                       ? [['stale', `Обновлялись (${data.stats.staleCrawlCount})`]]
                       : []),
-                    ['articles', 'Статьи'],
-                    ['cases', 'Кейсы'],
                   ].map(([key, label]) => (
                     <button
                       key={key}
@@ -1369,7 +1419,7 @@ export default {
                 <table className="admin-gsc-table admin-idx-table">
                   <thead>
                     <tr>
-                      <th style={{ width: 42 }}>
+                      <th className="admin-idx-col-check">
                         <input
                           id="admin-idx-select-visible"
                           name="selectVisibleUrls"
@@ -1382,18 +1432,28 @@ export default {
                           onChange={toggleSelectVisible}
                         />
                       </th>
-                      <th style={{ textAlign: 'left' }}>Страница</th>
+                      <th>Страница</th>
                       <th className="admin-idx-th-nowrap">Выход</th>
                       <th className="admin-idx-th-nowrap">Поисковики</th>
                       <th className="admin-idx-th-nowrap">Статус в Google</th>
-                      <th className="admin-idx-th-nowrap">Действия</th>
+                      <th className="admin-idx-th-nowrap admin-idx-col-actions">Действия</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredItems.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="admin-gsc-empty-cell">
-                          По выбранному фильтру страниц не найдено.
+                          <span>По выбранным фильтрам страниц не найдено.</span>
+                          {(pageFilter !== 'all' || typeFilter !== 'all' || searchQuery) && (
+                            <button
+                              type="button"
+                              className="admin-button admin-button--secondary admin-button--compact"
+                              style={{ marginLeft: 12 }}
+                              onClick={() => { setPageFilter('all'); setTypeFilter('all'); setSearchQuery(''); }}
+                            >
+                              Сбросить фильтры
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ) : (
@@ -1417,7 +1477,7 @@ export default {
                         return (
                           <Fragment key={item.url}>
                             <tr>
-                              <td>
+                              <td className="admin-idx-td-check" data-label="Выбор">
                                 <input
                                   name="selectedUrl"
                                   type="checkbox"
@@ -1426,7 +1486,7 @@ export default {
                                   onChange={() => toggleSelect(item.url)}
                                 />
                               </td>
-                              <td style={{ textAlign: 'left' }}>
+                              <td className="admin-idx-td-page" data-label="Страница">
                                 <div className="admin-idx-page-cell">
                                   <span className="admin-idx-page-title">{item.title}</span>
                                   <div className="admin-idx-page-meta-row">
@@ -1434,9 +1494,10 @@ export default {
                                       href={item.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
+                                      title={item.path}
                                       className="admin-gsc-page-link admin-idx-path-link"
                                     >
-                                      <span>{item.path}</span>
+                                      <span className="admin-idx-path-link__text">{item.path}</span>
                                       <ExternalLink size={11} aria-hidden="true" />
                                     </a>
                                     {item.kind !== 'static' && item.inboundLinksCount !== undefined && (
@@ -1445,7 +1506,7 @@ export default {
                                         title="Количество других опубликованных статей, ссылающихся на эту страницу"
                                       >
                                         <Link2 size={11} aria-hidden="true" />
-                                        <span>вх: {item.inboundLinksCount}</span>
+                                        <span>вх:&nbsp;{item.inboundLinksCount}</span>
                                       </span>
                                     )}
                                     {item.staleAfterUpdate && (
@@ -1456,7 +1517,7 @@ export default {
                                   </div>
                                 </div>
                               </td>
-                              <td className="admin-gsc-td-num">
+                              <td className="admin-idx-td-date" data-label="Выход">
                                 <div className="admin-idx-date-cell">
                                   <span>{item.publishedAt ? formatTashkentDateTime(item.publishedAt) : 'Статика'}</span>
                                   {item.publishedToday && (
@@ -1464,40 +1525,42 @@ export default {
                                   )}
                                 </div>
                               </td>
-                              <td className="admin-gsc-td-num">
+                              <td className="admin-idx-td-engines" data-label="Поисковики">
                                 <div className="admin-idx-status-cell">
-                                  <span
-                                    className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
-                                    title={item.state?.indexnowError || undefined}
-                                  >
-                                    {inowStatus.label}
-                                  </span>
+                                  <div className="admin-idx-status-row">
+                                    <span
+                                      className={`admin-idx-badge admin-idx-badge--${inowStatus.tone}`}
+                                      title={item.state?.indexnowError || undefined}
+                                    >
+                                      {inowStatus.label}
+                                    </span>
+                                    {(bingSent || yandexSent || item.state?.bingStatus === 'error' || item.state?.yandexStatus === 'error') && (
+                                      <div className="admin-idx-mini-channels">
+                                        {(bingSent || item.state?.bingStatus === 'error') && (
+                                          <span
+                                            className={`admin-idx-mini-chip admin-idx-mini-chip--${bingSent ? 'ok' : 'err'}`}
+                                            title={item.state?.bingError || (item.state?.bingSentAt ? `Bing: ${formatTashkentDateTime(item.state.bingSentAt)}` : 'Bing')}
+                                          >
+                                            Bing
+                                          </span>
+                                        )}
+                                        {(yandexSent || item.state?.yandexStatus === 'error') && (
+                                          <span
+                                            className={`admin-idx-mini-chip admin-idx-mini-chip--${yandexSent ? 'ok' : 'err'}`}
+                                            title={item.state?.yandexError || (item.state?.yandexSentAt ? `Яндекс: ${formatTashkentDateTime(item.state.yandexSentAt)}` : 'Яндекс')}
+                                          >
+                                            Яндекс
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
                                   {item.state?.indexnowSentAt && (
                                     <span className="admin-meta">{formatTashkentDateTime(item.state.indexnowSentAt)}</span>
                                   )}
-                                  {(bingSent || yandexSent || item.state?.bingStatus === 'error' || item.state?.yandexStatus === 'error') && (
-                                    <div className="admin-idx-mini-channels">
-                                      {(bingSent || item.state?.bingStatus === 'error') && (
-                                        <span
-                                          className={`admin-idx-mini-chip admin-idx-mini-chip--${bingSent ? 'ok' : 'err'}`}
-                                          title={item.state?.bingError || (item.state?.bingSentAt ? `Bing: ${formatTashkentDateTime(item.state.bingSentAt)}` : 'Bing')}
-                                        >
-                                          Bing
-                                        </span>
-                                      )}
-                                      {(yandexSent || item.state?.yandexStatus === 'error') && (
-                                        <span
-                                          className={`admin-idx-mini-chip admin-idx-mini-chip--${yandexSent ? 'ok' : 'err'}`}
-                                          title={item.state?.yandexError || (item.state?.yandexSentAt ? `Яндекс: ${formatTashkentDateTime(item.state.yandexSentAt)}` : 'Яндекс')}
-                                        >
-                                          Яндекс
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
                                 </div>
                               </td>
-                              <td className="admin-gsc-td-num">
+                              <td className="admin-idx-td-google" data-label="Google">
                                 <div className="admin-idx-status-cell">
                                   <span
                                     className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
@@ -1516,7 +1579,7 @@ export default {
                                   ) : null}
                                 </div>
                               </td>
-                              <td className="admin-gsc-td-num">
+                              <td className="admin-idx-td-actions admin-idx-col-actions" data-label="Действия">
                                 <div className="admin-idx-row-actions">
                                   <button
                                     type="button"
@@ -1656,6 +1719,21 @@ export default {
                     <p>{data.gscSitemap.hint}</p>
                   </div>
                 )}
+
+                <div className="admin-idx-gsc-summary">
+                  <div className="admin-idx-gsc-summary__row">
+                    <span>Карта сайта в Google</span>
+                    <strong className={`admin-idx-tone--${gscStatusView.tone}`}>{gscStatusView.value}</strong>
+                  </div>
+                  <div className="admin-idx-gsc-summary__row">
+                    <span>Страниц в Sitemap</span>
+                    <strong>{data.stats.totalUrls}</strong>
+                  </div>
+                  <div className="admin-idx-gsc-summary__row">
+                    <span>Проверено инспектором</span>
+                    <strong>{data.stats.googleIndexedCount} из {data.stats.googleInspectedCount} ({googlePercent}%)</strong>
+                  </div>
+                </div>
               </div>
 
               <div className="admin-card admin-idx-panel">
@@ -1742,12 +1820,12 @@ export default {
                 <table className="admin-gsc-table admin-idx-runs-table">
                   <thead>
                     <tr>
-                      <th className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>Время (Ташкент)</th>
-                      <th className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>Источник</th>
-                      <th className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>Канал</th>
+                      <th className="admin-idx-col-nowrap">Время (Ташкент)</th>
+                      <th className="admin-idx-col-nowrap">Источник</th>
+                      <th className="admin-idx-col-nowrap">Канал</th>
                       <th className="admin-idx-col-nowrap">Статус</th>
-                      <th className="admin-idx-col-nowrap">URL</th>
-                      <th style={{ textAlign: 'left' }}>Результат</th>
+                      <th className="admin-idx-col-nowrap admin-idx-col-num">URL</th>
+                      <th>Результат</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1773,20 +1851,20 @@ export default {
                               : 'Ошибка';
                         return (
                           <tr key={run.id}>
-                            <td className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>
+                            <td className="admin-idx-col-nowrap" data-label="Время">
                               {formatTashkentDateTime(run.createdAt)}
                             </td>
-                            <td className="admin-idx-col-nowrap" style={{ textAlign: 'left' }}>
+                            <td className="admin-idx-col-nowrap" data-label="Источник">
                               {formatTriggerLabel(run.triggerSource)}
                             </td>
-                            <td className="admin-idx-col-nowrap" style={{ textAlign: 'left', fontWeight: 600 }}>
+                            <td className="admin-idx-col-nowrap" style={{ fontWeight: 600 }} data-label="Канал">
                               {formatChannelLabel(run.channel)}
                             </td>
-                            <td className="admin-gsc-td-num admin-idx-col-nowrap">
+                            <td className="admin-idx-col-nowrap" data-label="Статус">
                               <span className={`admin-idx-badge admin-idx-badge--${tone}`}>{statusLabel}</span>
                             </td>
-                            <td className="admin-gsc-td-num admin-idx-col-nowrap">{run.urlsCount}</td>
-                            <td className="admin-idx-run-result" style={{ textAlign: 'left' }}>
+                            <td className="admin-idx-col-nowrap admin-idx-col-num" data-label="URL">{run.urlsCount}</td>
+                            <td className="admin-idx-run-result" data-label="Результат">
                               <div>{run.summary}</div>
                               {run.urls.length > 0 && (
                                 <details className="admin-idx-run-urls">
