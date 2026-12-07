@@ -312,11 +312,11 @@ export default function CrmQuickActions({
             >
               <label className="admin-field">
                 <span className="admin-label">Название</span>
-                <input value={draft.title} maxLength={80} required onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+                <input id="admin-crm-quick-title" name="quickReplyTitle" value={draft.title} maxLength={80} required onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
               </label>
               <label className="admin-field">
                 <span className="admin-label">Текст · подстановки {'{имя}'}, {'{услуга}'}, {'{бюджет}'}</span>
-                <textarea rows={5} value={draft.body} maxLength={2000} required onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
+                <textarea id="admin-crm-quick-body" name="quickReplyBody" rows={5} value={draft.body} maxLength={2000} required onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
               </label>
               {preview ? <p className="crm-quick__preview"><span>Как увидит клиент:</span> {preview}</p> : null}
               <div className="crm-quick__form-actions">

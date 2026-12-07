@@ -213,6 +213,8 @@ export default function AdminDataLayer() {
         <label className="admin-dl-search">
           <Search aria-hidden="true" />
           <input
+            id="admin-datalayer-search"
+            name="datalayerSearch"
             type="search"
             value={query}
             onChange={(input) => setQuery(input.target.value)}

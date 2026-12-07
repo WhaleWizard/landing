@@ -152,9 +152,9 @@ export default function WorkspaceInvoice({
             <label className="admin-field">
               <span className="admin-label">Дата получения</span>
               <input
+                id="ws-inv-payment-day"
+                name="invoicePaymentDay"
                 className="admin-input"
-                type="date"
-                value={day}
                 max={data.today}
                 required
                 disabled={busy}
@@ -164,8 +164,9 @@ export default function WorkspaceInvoice({
             <label className="admin-field ws-span">
               <span className="admin-label">Примечание</span>
               <input
+                id="ws-inv-payment-note"
+                name="invoicePaymentNote"
                 className="admin-input"
-                value={note}
                 maxLength={500}
                 disabled={busy}
                 onChange={(e) => setNote(e.target.value)}
@@ -302,6 +303,8 @@ export default function WorkspaceInvoice({
             <label className="admin-field">
               <span className="admin-label">Когда</span>
               <input
+                id="ws-inv-remind-day"
+                name="invoiceRemindDay"
                 className="admin-input"
                 type="date"
                 required

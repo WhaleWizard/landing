@@ -546,8 +546,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         <label className="admin-field">
                           <span className="admin-label">Заголовок</span>
                           <input
+                            name="lockTitle"
                             className="admin-input"
-                            type="text"
                             maxLength={TITLE_MAX}
                             value={draft.title}
                             placeholder={data?.presets?.[draft.preset]?.title || 'Как в выбранном варианте'}
@@ -559,8 +559,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         <label className="admin-field admin-field--wide">
                           <span className="admin-label">Текст</span>
                           <textarea
+                            name="lockMessage"
                             className="admin-input"
-                            maxLength={MESSAGE_MAX}
                             rows={3}
                             value={draft.message}
                             placeholder={data?.presets?.[draft.preset]?.message || 'Как в выбранном варианте'}
@@ -572,8 +572,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         <label className="admin-field">
                           <span className="admin-label">Когда планируете открыть</span>
                           <input
+                            name="lockEta"
                             className="admin-input"
-                            type="date"
                             value={draft.eta}
                             onChange={(event) => setDraft({ ...draft, eta: event.target.value })}
                           />
@@ -607,8 +607,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         {route.hasChildren ? (
                           <label className="plock-check">
                             <input
+                              name="lockIncludeChildren"
                               type="checkbox"
-                              checked={draft.includeChildren}
                               onChange={(event) => setDraft({ ...draft, includeChildren: event.target.checked })}
                             />
                             <span>
@@ -620,8 +620,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
 
                         <label className="plock-check">
                           <input
+                            name="lockHideInNav"
                             type="checkbox"
-                            checked={draft.hideInNav}
                             onChange={(event) => setDraft({ ...draft, hideInNav: event.target.checked })}
                           />
                           <span>
@@ -632,8 +632,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
 
                         <label className="plock-check">
                           <input
+                            name="lockShowSubscribe"
                             type="checkbox"
-                            checked={draft.showSubscribe}
                             onChange={(event) => setDraft({ ...draft, showSubscribe: event.target.checked })}
                           />
                           <span>

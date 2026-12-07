@@ -204,7 +204,7 @@ export default function AdminReport({ password }: { password: string }) {
           {manualCopy && manualCopy === plainText && (
             <label className="admin-field">
               <span className="admin-label">Скопируйте отчёт вручную</span>
-              <textarea className="admin-input" rows={8} readOnly value={manualCopy} onFocus={(event) => event.currentTarget.select()} />
+              <textarea id="admin-report-manual-copy" name="manualReportCopy" className="admin-input" rows={8} readOnly value={manualCopy} onFocus={(event) => event.currentTarget.select()} />
             </label>
           )}
 

@@ -448,8 +448,10 @@ export default function MediaCropperModal({
                 <span className="admin-cropper-slider-val">{zoom.toFixed(1)}x</span>
               </div>
               <input
+                id="media-cropper-zoom"
+                name="cropZoom"
+                aria-label="Масштаб"
                 type="range"
-                min="1.0"
                 max="2.5"
                 step="0.05"
                 value={zoom}
@@ -465,6 +467,9 @@ export default function MediaCropperModal({
                 <span className="admin-cropper-slider-val">{offsetX}%</span>
               </div>
               <input
+                id="media-cropper-offset-x"
+                name="cropOffsetX"
+                aria-label="Смещение по горизонтали"
                 type="range"
                 min="0"
                 max="100"
@@ -479,6 +484,9 @@ export default function MediaCropperModal({
                 <span className="admin-cropper-slider-val">{offsetY}%</span>
               </div>
               <input
+                id="media-cropper-offset-y"
+                name="cropOffsetY"
+                aria-label="Смещение по вертикали"
                 type="range"
                 min="0"
                 max="100"

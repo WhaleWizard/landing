@@ -813,7 +813,7 @@ export async function inspectGoogleUrls(
             siteUrl: propertyName,
             languageCode: 'ru',
           }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(12_000),
         });
         if (!res.ok) {
           const text = await res.text().catch(() => '');
@@ -1379,14 +1379,46 @@ export async function runDailyIndexingPipeline(
       };
     }
     if (settings.lastAutoRunDay === clock.day) {
-      return {
-        executed: false,
-        reason: 'already_ran_today',
-        day: clock.day,
-        selectedUrls: [],
-        summary: `Сегодня (${clock.day}) прогон уже выполнялся.`,
-        details: {},
-      };
+      const lastCronRow = await db.prepare(
+        `SELECT created_at FROM seo_indexing_runs
+         WHERE trigger_source = 'cron' AND channel = 'daily'
+         ORDER BY id DESC LIMIT 1`,
+      ).first<{ created_at?: string }>().catch(() => null);
+      const lastCronRaw = lastCronRow?.created_at ? String(lastCronRow.created_at).trim() : '';
+      const lastCronIso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(lastCronRaw)
+        ? `${lastCronRaw.replace(' ', 'T')}Z`
+        : lastCronRaw;
+      const hasCronRunToday = Boolean(lastCronIso && toTashkentDay(lastCronIso) === clock.day);
+
+      // Старая версия ошибочно ставила last_auto_run_day при ручном клике:
+      // если сегодня был только ручной запуск, не блокируем плановый cron.
+      let poisonedByManualRun = false;
+      if (!hasCronRunToday) {
+        const lastManualRow = await db.prepare(
+          `SELECT created_at FROM seo_indexing_runs
+           WHERE trigger_source = 'manual' AND channel = 'daily'
+           ORDER BY id DESC LIMIT 1`,
+        ).first<{ created_at?: string }>().catch(() => null);
+        const manualRaw = lastManualRow?.created_at ? String(lastManualRow.created_at).trim() : '';
+        const manualIso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(manualRaw)
+          ? `${manualRaw.replace(' ', 'T')}Z`
+          : manualRaw;
+        poisonedByManualRun = Boolean(manualIso && toTashkentDay(manualIso) === clock.day);
+      }
+
+      if (!poisonedByManualRun) {
+        return {
+          executed: false,
+          reason: 'already_ran_today',
+          day: clock.day,
+          selectedUrls: [],
+          summary: `Сегодня (${clock.day}) прогон уже выполнялся.`,
+          details: {},
+        };
+      }
+      await db.prepare(
+        `UPDATE seo_indexing_settings SET last_auto_run_day = NULL, updated_at = datetime('now') WHERE id = 1`,
+      ).run().catch(() => undefined);
     }
     // Атомарная бронь дня: гарантируем наличие строки id=1 с NULL, затем обновляем только если день еще не занят.
     await db.prepare(
@@ -1409,12 +1441,6 @@ export async function runDailyIndexingPipeline(
         details: {},
       };
     }
-  } else {
-    await db.prepare(
-      `INSERT INTO seo_indexing_settings (id, last_auto_run_day, last_auto_run_at, updated_at)
-       VALUES (1, ?, ?, datetime('now'))
-       ON CONFLICT(id) DO UPDATE SET last_auto_run_day = excluded.last_auto_run_day, last_auto_run_at = excluded.last_auto_run_at, updated_at = datetime('now')`,
-    ).bind(clock.day, now.toISOString()).run();
   }
 
   const inventory = await collectIndexableInventory(env, options.request, options.waitUntil);

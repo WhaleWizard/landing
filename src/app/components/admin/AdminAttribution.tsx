@@ -676,6 +676,8 @@ export default function AdminAttribution({ password }: { password: string }) {
               <label className="adm-table-search">
                 <Search aria-hidden="true" />
                 <input
+                  id="admin-attribution-search"
+                  name="attributionSearch"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={`Поиск по «${active?.label || 'разрезу'}»`}

@@ -2900,6 +2900,8 @@ export default function Admin() {
               <div className="relative mb-3">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--adm-fg)]/40" />
                 <input
+                  id="admin-articles-search"
+                  name="articlesSearch"
                   aria-label="Поиск публикаций"
                   type="text"
                   placeholder="Поиск..."
@@ -3075,7 +3077,7 @@ export default function Admin() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Заголовок</label>
-                      <textarea aria-label="Заголовок публикации" rows={2} value={editingArticle.title} onChange={(e) => handleTitleChange(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] placeholder:text-[var(--adm-fg)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all resize-y" />
+                      <textarea id="admin-article-title" name="articleTitle" aria-label="Заголовок публикации" rows={2} value={editingArticle.title} onChange={(e) => handleTitleChange(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] placeholder:text-[var(--adm-fg)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all resize-y" />
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Раздел публикации</label>
@@ -3092,11 +3094,11 @@ export default function Admin() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Время чтения</label>
-                      <input aria-label="Время чтения" type="text" value={editingArticle.readTime} onChange={(e) => setEditingArticle({ ...editingArticle, readTime: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                      <input id="admin-article-read-time" name="articleReadTime" aria-label="Время чтения" type="text" value={editingArticle.readTime} onChange={(e) => setEditingArticle({ ...editingArticle, readTime: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Дата</label>
-                      <input aria-label="Дата публикации текстом" type="text" value={editingArticle.date} onChange={(e) => setEditingArticle({ ...editingArticle, date: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                      <input id="admin-article-date" name="articleDate" aria-label="Дата публикации текстом" type="text" value={editingArticle.date} onChange={(e) => setEditingArticle({ ...editingArticle, date: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
                     </div>
                   </div>
 
@@ -3120,6 +3122,8 @@ export default function Admin() {
                       <Calendar className="w-4 h-4" /> Дата публикации (оставьте пустой для немедленной)
                     </label>
                     <input
+                      id="admin-article-published-at"
+                      name="articlePublishedAt"
                       aria-label="Дата и время публикации"
                       type="datetime-local"
                       value={toDateTimeLocalValue(editingArticle.publishedAt)}
@@ -3141,11 +3145,11 @@ export default function Admin() {
                   <h3 className="admin-editor-section__title">Описания</h3>
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Краткое описание</label>
-                    <textarea aria-label="Краткое описание" value={editingArticle.description} onChange={(e) => setEditingArticle({ ...editingArticle, description: e.target.value })} rows={3} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                    <textarea id="admin-article-description" name="articleDescription" aria-label="Краткое описание" value={editingArticle.description} onChange={(e) => setEditingArticle({ ...editingArticle, description: e.target.value })} rows={3} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Краткое описание (AEO)</label>
-                    <textarea aria-label="Краткое описание AEO" value={editingArticle.summary || ''} onChange={(e) => setEditingArticle({ ...editingArticle, summary: e.target.value })} rows={3} maxLength={350} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                    <textarea id="admin-article-summary" name="articleSummary" aria-label="Краткое описание AEO" value={editingArticle.summary || ''} onChange={(e) => setEditingArticle({ ...editingArticle, summary: e.target.value })} rows={3} maxLength={350} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
                     <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Ответ для поисковиков и ИИ: {(editingArticle.summary || '').length}/350 знаков — длиннее сервер обрежет.</p>
                   </div>
                   </section>
@@ -3160,6 +3164,8 @@ export default function Admin() {
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">SEO title</label>
                       <input
+                        id="admin-article-seo-title"
+                        name="articleSeoTitle"
                         aria-label="SEO title"
                         type="text"
                         value={editingArticle.seoTitle || ''}
@@ -3173,6 +3179,8 @@ export default function Admin() {
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">SEO description</label>
                       <textarea
+                        id="admin-article-seo-description"
+                        name="articleSeoDescription"
                         aria-label="SEO description"
                         value={editingArticle.seoDescription || ''}
                         maxLength={220}
@@ -3186,6 +3194,8 @@ export default function Admin() {
                     <div>
                       <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Теги (по одному на строку, до {ARTICLE_MAX_TAGS})</label>
                       <textarea
+                        id="admin-article-tags"
+                        name="articleTags"
                         aria-label="Теги публикации"
                         value={tagsText}
                         onChange={(e) => {
@@ -3208,6 +3218,8 @@ export default function Admin() {
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Ключевые тезисы (по одному на строку)</label>
                     <textarea
+                      id="admin-article-takeaways"
+                      name="articleKeyTakeaways"
                       aria-label="Ключевые тезисы"
                       value={takeawaysText}
                       onChange={(e) => {
@@ -3222,6 +3234,8 @@ export default function Admin() {
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">FAQ (формат: вопрос::ответ, каждая пара с новой строки)</label>
                     <textarea
+                      id="admin-article-faq"
+                      name="articleFaq"
                       aria-label="FAQ публикации"
                       value={faqText}
                       onChange={(e) => {
@@ -3247,7 +3261,7 @@ export default function Admin() {
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">URL обложки</label>
                     <div className="admin-mobile-stack flex gap-2">
-                      <input aria-label="URL обложки" type="text" value={editingArticle.image} onChange={(e) => {
+                      <input id="admin-article-image-url" name="articleImageUrl" aria-label="URL обложки" type="text" value={editingArticle.image} onChange={(e) => {
                         coverUploadRef.current += 1;
                         setIsUploadingCover(false);
                         setEditingArticle({ ...editingArticle, image: e.target.value });
@@ -3256,6 +3270,8 @@ export default function Admin() {
                         <Upload className="w-4 h-4" aria-hidden="true" />
                         <span className="sm:hidden">Загрузить файл</span>
                         <input
+                          id="admin-article-cover-file"
+                          name="articleCoverFile"
                           type="file"
                           aria-label="Загрузить обложку"
                           accept="image/*"
@@ -3293,7 +3309,7 @@ export default function Admin() {
 
                   <div>
                     <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Slug (URL-адрес статьи)</label>
-                    <input aria-label="Slug публикации" type="text" value={editingArticle.slug} readOnly={Boolean(editingArticle.id)} onChange={(e) => { if (!editingArticle.id) handleSlugChange(e.target.value); }} onBlur={() => { if (!editingArticle.id) setEditingArticle((current) => current ? { ...current, slug: transliterate(current.slug) } : current); }} className={`w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all${editingArticle.id ? ' opacity-70 cursor-not-allowed' : ''}`} />
+                    <input id="admin-article-slug" name="articleSlug" aria-label="Slug публикации" type="text" value={editingArticle.slug} readOnly={Boolean(editingArticle.id)} onChange={(e) => { if (!editingArticle.id) handleSlugChange(e.target.value); }} onBlur={() => { if (!editingArticle.id) setEditingArticle((current) => current ? { ...current, slug: transliterate(current.slug) } : current); }} className={`w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all${editingArticle.id ? ' opacity-70 cursor-not-allowed' : ''}`} />
                     <p className="text-xs text-[var(--adm-fg)]/50 mt-1">
                       {editingArticle.id
                         ? 'Адрес зафиксирован после создания публикации, чтобы не ломать существующие ссылки.'

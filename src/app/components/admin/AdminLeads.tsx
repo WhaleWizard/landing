@@ -1068,7 +1068,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
       <div className="admin-crm-form-grid">
         <AdminSelect label="Этап сделки" value={draft.pipeline_stage} options={PIPELINE_STAGES} onValueChange={(value) => setDraft({ ...draft, pipeline_stage: value as PipelineStage })} />
         <AdminSelect label="Приоритет" value={draft.priority} options={PRIORITIES} onValueChange={(value) => setDraft({ ...draft, priority: value as Priority })} />
-        <label className="admin-field admin-field--wide"><span className="admin-label-row"><span className="admin-label">Оценка лида</span><span className="admin-score-value">{draft.lead_score}/100</span></span><input type="range" min="0" max="100" step="5" value={draft.lead_score} onChange={(event) => setDraft({ ...draft, lead_score: Number(event.target.value) })} />
+        <label className="admin-field admin-field--wide"><span className="admin-label-row"><span className="admin-label">Оценка лида</span><span className="admin-score-value">{draft.lead_score}/100</span></span><input id="admin-lead-score" name="leadScore" type="range" min="0" max="100" step="5" value={draft.lead_score} onChange={(event) => setDraft({ ...draft, lead_score: Number(event.target.value) })} />
           <span className="lead-autoscore">
             <span className="lead-autoscore__row">
               <span>Автооценка по данным заявки: <strong>{autoScore.score}</strong></span>
@@ -1087,9 +1087,9 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
             </span>
           </span>
         </label>
-        <label className="admin-field"><span className="admin-label">Следующее действие · дата</span><input className="admin-input" type="datetime-local" value={draft.next_action_at} onChange={(event) => setDraft({ ...draft, next_action_at: event.target.value })} /></label>
-        <label className="admin-field"><span className="admin-label">Сумма сделки, $</span><input className="admin-input" inputMode="decimal" value={draft.deal_value} onChange={(event) => setDraft({ ...draft, deal_value: event.target.value.replace(/[^\d.,]/g, '') })} placeholder="0" /></label>
-        <label className="admin-field admin-field--wide admin-crm-next-action"><span className="admin-label">Что сделать следующим</span><textarea className="admin-input" rows={2} maxLength={240} value={draft.next_action_text} onChange={(event) => setDraft({ ...draft, next_action_text: event.target.value })} placeholder="Например: отправить медиаплан и согласовать созвон" /></label>
+        <label className="admin-field"><span className="admin-label">Следующее действие · дата</span><input id="admin-lead-next-action-at" name="leadNextActionAt" className="admin-input" type="datetime-local" value={draft.next_action_at} onChange={(event) => setDraft({ ...draft, next_action_at: event.target.value })} /></label>
+        <label className="admin-field"><span className="admin-label">Сумма сделки, $</span><input id="admin-lead-deal-value" name="leadDealValue" className="admin-input" inputMode="decimal" value={draft.deal_value} onChange={(event) => setDraft({ ...draft, deal_value: event.target.value.replace(/[^\d.,]/g, '') })} placeholder="0" /></label>
+        <label className="admin-field admin-field--wide admin-crm-next-action"><span className="admin-label">Что сделать следующим</span><textarea id="admin-lead-next-action-text" name="leadNextActionText" className="admin-input" rows={2} maxLength={240} value={draft.next_action_text} onChange={(event) => setDraft({ ...draft, next_action_text: event.target.value })} placeholder="Например: отправить медиаплан и согласовать созвон" /></label>
         {(draft.pipeline_stage === 'lost' || draft.loss_reason) ? (
           <div className="admin-field admin-field--wide">
             <span className="admin-label">Причина проигрыша</span>
@@ -1107,6 +1107,9 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
               ))}
             </div>
             <textarea
+              id="admin-lead-loss-reason"
+              name="leadLossReason"
+              aria-label="Причина проигрыша"
               className="admin-input"
               rows={2}
               maxLength={500}
@@ -1116,7 +1119,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
             />
           </div>
         ) : null}
-        <label className="admin-field admin-field--wide"><span className="admin-label">Краткая сводка по сделке</span><textarea className="admin-input" rows={4} maxLength={5000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} placeholder="Контекст, договорённости и важные ограничения" /></label>
+        <label className="admin-field admin-field--wide"><span className="admin-label">Краткая сводка по сделке</span><textarea id="admin-lead-notes" name="leadNotes" className="admin-input" rows={4} maxLength={5000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} placeholder="Контекст, договорённости и важные ограничения" /></label>
       </div>
       <div className="admin-crm-save-row"><button className="admin-button admin-button--primary" type="button" onClick={() => void saveLead()} disabled={saving || !editingReady}><Save aria-hidden="true" /> {saving ? 'Сохраняю…' : 'Сохранить сделку'}</button></div>
 
@@ -1124,10 +1127,10 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
         <section className="admin-crm-module">
           <div className="admin-section-heading"><div><h3>Задачи</h3><p className="admin-meta">{tasks.filter((task) => task.status === 'open').length} открытых</p></div></div>
           <div className="admin-task-create">
-            <input className="admin-input" value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} maxLength={240} placeholder="Новая задача" aria-label="Название новой задачи" />
+            <input id="admin-lead-task-title" name="leadTaskTitle" className="admin-input" value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} maxLength={240} placeholder="Новая задача" aria-label="Название новой задачи" />
             <AdminSelect ariaLabel="Тип задачи" value={taskKind} options={TASK_KINDS} compact onValueChange={(value) => setTaskKind(value as TaskKind)} />
             <AdminSelect ariaLabel="Приоритет задачи" value={taskPriority} options={PRIORITIES} compact onValueChange={(value) => setTaskPriority(value as Priority)} />
-            <input className="admin-input" type="datetime-local" value={taskDue} onChange={(event) => setTaskDue(event.target.value)} aria-label="Срок задачи" />
+            <input id="admin-lead-task-due" name="leadTaskDue" className="admin-input" type="datetime-local" value={taskDue} onChange={(event) => setTaskDue(event.target.value)} aria-label="Срок задачи" />
             <button className="admin-button admin-button--primary" type="button" disabled={saving || !editingReady || !taskTitle.trim()} onClick={() => void createTask()}><Plus aria-hidden="true" /> Добавить</button>
           </div>
           <div className="admin-task-list">{tasks.length ? tasks.map((task) => <div className={`admin-task-row ${task.status !== 'open' ? 'is-done' : ''}`} key={task.id}><button type="button" disabled={saving || !editingReady} className="admin-task-check" aria-label={task.status === 'open' ? 'Отметить выполненной' : 'Вернуть в работу'} onClick={() => void post({ action: 'update_task', action_id: crypto.randomUUID(), task_id: task.id, expected_revision: task.revision, status: task.status === 'open' ? 'completed' : 'open' }, task.status === 'open' ? 'Задача выполнена.' : 'Задача возвращена в работу.')}><Check aria-hidden="true" /></button><div><strong>{task.title}</strong><span>{TASK_KINDS.find((item) => item.value === task.kind)?.label || task.kind} · {priorityLabel(task.priority)}{task.due_at ? ` · ${formatDate(task.due_at)}` : ''}</span></div><button type="button" disabled={saving || !editingReady} className="admin-icon-button admin-icon-button--danger" aria-label="Удалить задачу" onClick={() => void post({ action: 'delete_task', action_id: crypto.randomUUID(), task_id: task.id, expected_revision: task.revision }, 'Задача удалена.')}><Trash2 aria-hidden="true" /></button></div>) : <p className="admin-muted">Задач пока нет.</p>}</div>
@@ -1135,14 +1138,14 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
 
         <section className="admin-crm-module">
           <div className="admin-section-heading"><div><h3>Заметки</h3><p className="admin-meta">Отдельные записи с датой и историей</p></div></div>
-          <div className="admin-note-create"><textarea className="admin-input" rows={3} maxLength={10000} value={newNote} onChange={(event) => setNewNote(event.target.value)} placeholder="Итог звонка, возражение или договорённость" /><button className="admin-button admin-button--primary" type="button" disabled={saving || !editingReady || !newNote.trim()} onClick={() => void addNote()}><MessageCircle aria-hidden="true" /> Добавить заметку</button></div>
+          <div className="admin-note-create"><textarea id="admin-lead-new-note" name="leadNewNote" aria-label="Новая заметка по сделке" className="admin-input" rows={3} maxLength={10000} value={newNote} onChange={(event) => setNewNote(event.target.value)} placeholder="Итог звонка, возражение или договорённость" /><button className="admin-button admin-button--primary" type="button" disabled={saving || !editingReady || !newNote.trim()} onClick={() => void addNote()}><MessageCircle aria-hidden="true" /> Добавить заметку</button></div>
           <div className="admin-note-list">{notes.length ? notes.map((note) => <article key={note.id} className="admin-note"><div><span>{note.pinned ? 'Закреплено · ' : ''}{formatDate(note.updated_at || note.created_at)}</span><button type="button" disabled={saving || !editingReady} className="admin-button admin-button--quiet" onClick={() => void post({ action: 'update_note', action_id: crypto.randomUUID(), note_id: note.id, expected_revision: note.revision, pinned: !note.pinned }, note.pinned ? 'Заметка откреплена.' : 'Заметка закреплена.')}>{note.pinned ? 'Открепить' : 'Закрепить'}</button></div><p>{note.body}</p></article>) : <p className="admin-muted">Заметок пока нет.</p>}</div>
         </section>
       </div>
 
       <section className="admin-crm-module">
         <div className="admin-section-heading"><div><h3>Теги</h3><p className="admin-meta">Через запятую; новые теги создаются автоматически</p></div></div>
-        <div className="admin-tags-editor"><input className="admin-input" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} placeholder="VIP, срочно, e-commerce" /><button className="admin-button" type="button" disabled={saving || !editingReady} onClick={() => void saveTags()}><Tag aria-hidden="true" /> Сохранить теги</button></div>
+        <div className="admin-tags-editor"><input id="admin-lead-tags" name="leadTags" aria-label="Теги сделки" className="admin-input" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} placeholder="VIP, срочно, e-commerce" /><button className="admin-button" type="button" disabled={saving || !editingReady} onClick={() => void saveTags()}><Tag aria-hidden="true" /> Сохранить теги</button></div>
         {tags.length ? <div className="admin-tag-list">{tags.map((item) => <span key={item.slug || item.name} style={{ '--tag-color': item.color || '#8b5cf6' } as CSSProperties}>{item.name}</span>)}</div> : null}
       </section>
 
@@ -1427,8 +1430,9 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
             <label className="admin-trash__search">
               <Search aria-hidden="true" />
               <input
+                id="admin-trash-search"
+                name="trashSearch"
                 value={query}
-                disabled={working || Boolean(confirming)}
                 onChange={(event) => { requestVersion.current += 1; setQuery(event.target.value); }}
                 placeholder="Имя, контакт, услуга или причина"
                 aria-label="Поиск по корзине"
@@ -1491,8 +1495,9 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
               <div className="admin-trash__bulk">
                 <label className="admin-trash__selectall">
                   <input
+                    id="admin-trash-select-all"
+                    name="trashSelectAll"
                     type="checkbox"
-                    checked={allChecked}
                     ref={(node) => { if (node) node.indeterminate = someChecked; }}
                     aria-label="Выбрать все заявки на экране"
                     disabled={working}
@@ -1531,9 +1536,8 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
                     <article className={`admin-trash__row ${checked ? 'is-checked' : ''}`} key={lead.id}>
                       <label className="admin-trash__row-check">
                         <input
+                          name="trashLeadId"
                           type="checkbox"
-                          checked={checked}
-                          disabled={working}
                           aria-label={`Выбрать заявку ${leadLabel(lead)}`}
                           onChange={(event) => setCheckedIds((current) => event.target.checked
                             ? [...current, lead.id]
@@ -2194,7 +2198,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
       {view === 'list' ? (
       <>
       <div className="admin-crm-toolbar admin-panel">
-        <label className="admin-crm-search"><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя, контакт, услуга, заметка или тег" aria-label="Поиск по CRM" /></label>
+        <label className="admin-crm-search"><Search aria-hidden="true" /><input id="admin-crm-search" name="crmSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Имя, контакт, услуга, заметка или тег" aria-label="Поиск по CRM" /></label>
         <AdminSelect ariaLabel="Этап сделки" value={stage} options={[{ value: 'all', label: 'Все этапы' }, ...PIPELINE_STAGES]} onValueChange={setStage} />
         <AdminSelect ariaLabel="Приоритет" value={priority} options={[{ value: 'all', label: 'Все приоритеты' }, ...PRIORITIES]} onValueChange={setPriority} />
         <AdminSelect ariaLabel="Следующее действие" value={due} options={[{ value: 'all', label: 'Любой срок' }, { value: 'overdue', label: 'Просрочено' }, { value: 'today', label: 'Сегодня' }, { value: 'upcoming', label: 'Запланировано' }, { value: 'none', label: 'Без следующего шага' }]} onValueChange={setDue} />
@@ -2275,8 +2279,9 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
             {leads.length ? (
               <label className="admin-crm-list__selectall" title="Выбрать все заявки на странице">
                 <input
+                  id="admin-crm-select-all"
+                  name="crmSelectAll"
                   type="checkbox"
-                  checked={allOnPageChecked}
                   ref={(node) => { if (node) node.indeterminate = someOnPageChecked; }}
                   aria-label="Выбрать все заявки на странице"
                   disabled={bulkBusy}
@@ -2302,6 +2307,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   <div className="admin-crm-fields-popover__title">Отображать в карточке</div>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldDealValue"
                       type="checkbox"
                       checked={cardFields.dealValue}
                       onChange={() => toggleCardField('dealValue')}
@@ -2310,6 +2316,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   </label>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldService"
                       type="checkbox"
                       checked={cardFields.service}
                       onChange={() => toggleCardField('service')}
@@ -2318,6 +2325,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   </label>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldContact"
                       type="checkbox"
                       checked={cardFields.contact}
                       onChange={() => toggleCardField('contact')}
@@ -2326,6 +2334,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   </label>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldCreatedAt"
                       type="checkbox"
                       checked={cardFields.createdAt}
                       onChange={() => toggleCardField('createdAt')}
@@ -2334,6 +2343,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   </label>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldUtm"
                       type="checkbox"
                       checked={cardFields.utm}
                       onChange={() => toggleCardField('utm')}
@@ -2342,6 +2352,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   </label>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldMetaStatus"
                       type="checkbox"
                       checked={cardFields.metaStatus}
                       onChange={() => toggleCardField('metaStatus')}
@@ -2350,6 +2361,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
                   </label>
                   <label className="admin-crm-fields-popover__item">
                     <input
+                      name="cardFieldTags"
                       type="checkbox"
                       checked={cardFields.tags}
                       onChange={() => toggleCardField('tags')}
@@ -2367,9 +2379,9 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
               return <div className="admin-crm-lead-row" key={lead.id}>
                 <label className="admin-crm-lead__check" title="Выбрать для действий">
                   <input
+                    name="crmLeadId"
                     type="checkbox"
                     checked={checked}
-                    aria-label={`Выбрать заявку ${leadLabel(lead)}`}
                     onChange={(event) => setCheckedIds((current) => event.target.checked
                       ? [...current, lead.id]
                       : current.filter((id) => id !== lead.id))}

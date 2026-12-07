@@ -726,8 +726,10 @@ export default function AdminLaunchpad() {
         <div className="admin-launchpad-search">
           <Search className="h-4 w-4 text-slate-400" />
           <input
+            id="admin-launchpad-search"
+            name="launchpadSearch"
             type="text"
-            className="admin-launchpad-search-input"
+            aria-label="Поиск по чек-листу"
             placeholder="Поиск по чек-листу или подсказкам..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -893,8 +895,9 @@ export default function AdminLaunchpad() {
               <div className="admin-form-group">
                 <label className="admin-label">Название пункта *</label>
                 <input
+                  id="admin-launchpad-item-title"
+                  name="launchpadItemTitle"
                   type="text"
-                  required
                   className="admin-input"
                   placeholder="Например: Проверен автоответчик в WhatsApp при заявке"
                   value={newItemTitle}
@@ -905,6 +908,8 @@ export default function AdminLaunchpad() {
               <div className="admin-form-group">
                 <label className="admin-label">Описание и критерий готовности</label>
                 <textarea
+                  id="admin-launchpad-item-desc"
+                  name="launchpadItemDesc"
                   className="admin-input admin-textarea"
                   rows={2}
                   placeholder="Что именно проверить и какой ожидаемый результат..."
@@ -917,8 +922,9 @@ export default function AdminLaunchpad() {
                 <div className="admin-form-group flex-1">
                   <label className="admin-label">Категория</label>
                   <select
+                    id="admin-launchpad-item-category"
+                    name="launchpadItemCategory"
                     className="admin-input"
-                    value={newItemCat}
                     onChange={(e) => setNewItemCat(e.target.value as LaunchpadCategory)}
                   >
                     <option value="tracking">Трекинг и аналитика</option>
@@ -932,8 +938,9 @@ export default function AdminLaunchpad() {
                 <div className="admin-form-group flex-1">
                   <label className="admin-label">Приоритет</label>
                   <select
+                    id="admin-launchpad-item-priority"
+                    name="launchpadItemPriority"
                     className="admin-input"
-                    value={newItemPri}
                     onChange={(e) => setNewItemPri(e.target.value as LaunchpadPriority)}
                   >
                     <option value="critical">Критично (Блокиратор) 🛑</option>

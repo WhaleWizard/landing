@@ -429,6 +429,8 @@ export default function AdminGoals({ password }: { password: string }) {
               <label className="admin-field">
                 <span className="admin-label">Заявки</span>
                 <input
+                  id="admin-goals-leads-target"
+                  name="leadsTarget"
                   type="text" inputMode="numeric" value={draft?.leads_target ?? 0} disabled={saving || loading}
                   onChange={(event) => setDraft((current) => current && { ...current, leads_target: Number(event.target.value.replace(/\D/g, '')) || 0 })}
                 />
@@ -436,6 +438,8 @@ export default function AdminGoals({ password }: { password: string }) {
               <label className="admin-field">
                 <span className="admin-label">Целевые заявки</span>
                 <input
+                  id="admin-goals-qualified-target"
+                  name="qualifiedTarget"
                   type="text" inputMode="numeric" value={draft?.qualified_target ?? 0} disabled={saving || loading}
                   onChange={(event) => setDraft((current) => current && { ...current, qualified_target: Number(event.target.value.replace(/\D/g, '')) || 0 })}
                 />

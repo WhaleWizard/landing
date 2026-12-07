@@ -502,6 +502,8 @@ export default function AdminCampaignStats({ password }: { password: string }) {
               <label className="adm-table-search">
                 <Search aria-hidden="true" />
                 <input
+                  id="admin-campaign-search"
+                  name="campaignSearch"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Найти кампанию"
@@ -679,8 +681,9 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <div>
                   <label className="admin-label">utm_source <span className="text-rose-400">*</span></label>
                   <input
+                    id="admin-campaign-source"
+                    name="campaignSource"
                     className="admin-input text-xs w-full font-mono"
-                    placeholder="fb, google, tg"
                     value={formSource}
                     onChange={(e) => setFormSource(e.target.value)}
                     required
@@ -689,8 +692,9 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <div>
                   <label className="admin-label">utm_medium</label>
                   <input
+                    id="admin-campaign-medium"
+                    name="campaignMedium"
                     className="admin-input text-xs w-full font-mono"
-                    placeholder="cpc, post"
                     value={formMedium}
                     onChange={(e) => setFormMedium(e.target.value)}
                   />
@@ -698,8 +702,9 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <div>
                   <label className="admin-label">utm_campaign <span className="text-rose-400">*</span></label>
                   <input
+                    id="admin-campaign-name"
+                    name="campaignName"
                     className="admin-input text-xs w-full font-mono"
-                    placeholder="retargeting, search"
                     value={formCampaign}
                     onChange={(e) => setFormCampaign(e.target.value)}
                     required
@@ -711,6 +716,8 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <div>
                   <label className="admin-label">Расход за день</label>
                   <input
+                    id="admin-campaign-spend"
+                    name="campaignSpend"
                     type="number"
                     step="0.01"
                     min="0"
@@ -732,6 +739,8 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                 <div>
                   <label className="admin-label">Клики</label>
                   <input
+                    id="admin-campaign-clicks"
+                    name="campaignClicks"
                     type="number"
                     min="0"
                     className="admin-input text-xs w-full font-mono"
@@ -745,6 +754,8 @@ export default function AdminCampaignStats({ password }: { password: string }) {
               <div>
                 <label className="admin-label">Показы (Impressions)</label>
                 <input
+                  id="admin-campaign-impressions"
+                  name="campaignImpressions"
                   type="number"
                   min="0"
                   className="admin-input text-xs w-full font-mono"
@@ -757,6 +768,8 @@ export default function AdminCampaignStats({ password }: { password: string }) {
               <div>
                 <label className="admin-label">Заметка / Примечание</label>
                 <input
+                  id="admin-campaign-notes"
+                  name="campaignNotes"
                   className="admin-input text-xs w-full"
                   placeholder="Тест связки Reels + лид-магнит"
                   value={formNotes}

@@ -219,8 +219,9 @@ export default function CaseBuilderDialog({ clientNiche, months, onClose, onCrea
                 <label>
                   <span>Ниша</span>
                   <input
+                    id="admin-case-builder-niche"
+                    name="caseNiche"
                     type="text"
-                    value={niche}
                     onChange={(event) => setNiche(event.target.value)}
                     placeholder="Например, стоматология"
                   />
@@ -228,8 +229,9 @@ export default function CaseBuilderDialog({ clientNiche, months, onClose, onCrea
                 <label>
                   <span>Заголовок кейса</span>
                   <input
+                    id="admin-case-builder-title"
+                    name="caseTitle"
                     type="text"
-                    value={title}
                     onChange={(event) => setTitle(event.target.value)}
                     placeholder={niche.trim() ? `Кейс: ${niche.trim()}` : 'Новый кейс'}
                   />

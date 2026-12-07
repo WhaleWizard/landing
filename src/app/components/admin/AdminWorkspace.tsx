@@ -326,6 +326,8 @@ export default function AdminWorkspace({
               <label className="ws-search">
                 <Search />
                 <input
+                  id="admin-ws-search"
+                  name="workspaceSearch"
                   aria-label="Поиск проекта или клиента"
                   placeholder="Проект или клиент"
                   value={prefs.query}
@@ -385,8 +387,9 @@ export default function AdminWorkspace({
               <div className="ws-display-options">
                 <label>
                   <input
+                    id="admin-ws-compact"
+                    name="workspaceCompact"
                     type="checkbox"
-                    checked={prefs.compact}
                     onChange={(e) => changePrefs({ compact: e.target.checked })}
                   />
                   Компактные строки
@@ -399,8 +402,9 @@ export default function AdminWorkspace({
                 ].map(([key, label]) => (
                   <label key={key}>
                     <input
+                      id={`admin-ws-col-${key}`}
+                      name={`workspaceCol_${key}`}
                       type="checkbox"
-                      checked={prefs.columns.includes(key)}
                       onChange={(e) =>
                         changePrefs({
                           columns: e.target.checked
@@ -693,8 +697,9 @@ export default function AdminWorkspace({
               <div className="ws-toolbar">
                 {work.billing === "monthly" && (
                   <input
+                    id="admin-ws-invoice-month"
+                    name="invoiceMonth"
                     className="admin-input"
-                    type="month"
                     aria-label="Месяц счёта"
                     value={invoiceMonth}
                     onChange={(e) => setInvoiceMonth(e.target.value)}

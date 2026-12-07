@@ -185,7 +185,10 @@ type DecimalInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | '
  * число. Значение извне (переключили карточку, сбросили черновик) поле
  * подхватывает, а собственный ввод — нет: иначе точка снова стиралась бы.
  */
-export function AdminDecimalInput({ value, onValueChange, ...props }: DecimalInputProps) {
+export function AdminDecimalInput({ value, onValueChange, id, name, ...props }: DecimalInputProps) {
+  const autoId = useId();
+  const fieldId = id || autoId;
+  const fieldName = name || fieldId;
   const [text, setText] = useState(() => (value === null || value === undefined ? '' : String(value)));
   const reported = useRef<number | null>(value ?? null);
 
@@ -200,6 +203,8 @@ export function AdminDecimalInput({ value, onValueChange, ...props }: DecimalInp
   return (
     <input
       {...props}
+      id={fieldId}
+      name={fieldName}
       inputMode="decimal"
       value={text}
       onChange={(event) => {

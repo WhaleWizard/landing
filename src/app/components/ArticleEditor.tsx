@@ -522,6 +522,7 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
           </button>
           <span className="text-xs uppercase tracking-wide text-[var(--adm-fg)]/60">Блок #{index + 1}</span>
           <select
+            name="blockType"
             value={block.type}
             onChange={(e) => {
               imageSelection.current += 1;
@@ -546,12 +547,12 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'heading' && (
         <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
-          <select aria-label="Уровень заголовка" value={block.level || 2} onChange={(e) => onUpdate(block.id, { level: Number(e.target.value) as HeadingLevel })} className="rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm">
+          <select name="headingLevel" aria-label="Уровень заголовка" value={block.level || 2} onChange={(e) => onUpdate(block.id, { level: Number(e.target.value) as HeadingLevel })} className="rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm">
             <option value={2}>H2</option>
             <option value={3}>H3</option>
           </select>
-          <input aria-label="Текст заголовка" type="text" value={block.text || ''} onChange={(e) => onUpdate(block.id, { text: e.target.value })} placeholder="Текст заголовка" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
-          <select aria-label="Цвет заголовка" value={block.headingTone || 'default'} onChange={(e) => onUpdate(block.id, { headingTone: e.target.value as HeadingTone })} className="rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm">
+          <input name="headingText" aria-label="Текст заголовка" type="text" value={block.text || ''} onChange={(e) => onUpdate(block.id, { text: e.target.value })} placeholder="Текст заголовка" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+          <select name="headingTone" aria-label="Цвет заголовка" value={block.headingTone || 'default'} onChange={(e) => onUpdate(block.id, { headingTone: e.target.value as HeadingTone })} className="rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm">
             <option value="default">Основной цвет</option>
             <option value="accent">Фиолетовый акцент</option>
           </select>
@@ -562,6 +563,7 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
         <div className="flex items-center gap-2">
           <span className="text-xs text-[var(--adm-fg)]/60">Фон карточки</span>
           <select
+            name="cardTone"
             aria-label="Фон карточки"
             value={block.tone || 'dark'}
             onChange={(e) => onUpdate(block.id, { tone: e.target.value as CardTone })}
@@ -584,6 +586,7 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
           </div>
         )}
         <textarea
+          name="blockText"
           data-block-input={block.id}
           aria-label={`Содержимое блока ${getBlockLabel(block.type)}`}
           value={block.text || ''}
@@ -598,6 +601,7 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'code' && (
         <textarea
+          name="blockCode"
           aria-label="Код"
           value={block.text || ''}
           onChange={(e) => onUpdate(block.id, { text: e.target.value })}
@@ -610,16 +614,16 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'image' && (
         <div className="space-y-2">
-          <input aria-label="URL изображения" type="text" value={block.imageUrl || ''} onChange={(e) => {
+          <input name="blockImageUrl" aria-label="URL изображения" type="text" value={block.imageUrl || ''} onChange={(e) => {
             imageSelection.current += 1;
             onUpdate(block.id, { imageUrl: e.target.value });
           }} placeholder="https://i.ibb.co/.../image.jpg или /uploads/..." className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
-          <input aria-label="Альтернативный текст изображения" type="text" value={block.imageAlt || ''} onChange={(e) => onUpdate(block.id, { imageAlt: e.target.value })} placeholder="Alt текст изображения" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+          <input name="blockImageAlt" aria-label="Альтернативный текст изображения" type="text" value={block.imageAlt || ''} onChange={(e) => onUpdate(block.id, { imageAlt: e.target.value })} placeholder="Alt текст изображения" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
           {onUpload && (
             <div className="admin-mobile-stack flex gap-2 items-end">
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">
                 <Upload className="w-4 h-4" />
-                <input type="file" accept="image/*" className="sr-only" aria-label="Загрузить изображение" onChange={async (e) => {
+                <input name="blockImageFile" type="file" accept="image/*" className="sr-only" aria-label="Загрузить изображение" onChange={async (e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
                   if (!file) return;
@@ -635,8 +639,8 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'video' && (
         <div className="space-y-2">
-          <input aria-label="URL видео" type="url" value={block.videoUrl || ''} onChange={(e) => onUpdate(block.id, { videoUrl: e.target.value })} placeholder="https://www.youtube.com/watch?v=..." className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
-          <input aria-label="Название видео" type="text" value={block.videoTitle || ''} onChange={(e) => onUpdate(block.id, { videoTitle: e.target.value })} placeholder="Название видео (необязательно)" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+          <input name="blockVideoUrl" aria-label="URL видео" type="url" value={block.videoUrl || ''} onChange={(e) => onUpdate(block.id, { videoUrl: e.target.value })} placeholder="https://www.youtube.com/watch?v=..." className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+          <input name="blockVideoTitle" aria-label="Название видео" type="text" value={block.videoTitle || ''} onChange={(e) => onUpdate(block.id, { videoTitle: e.target.value })} placeholder="Название видео (необязательно)" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
         </div>
       )}
 
@@ -644,6 +648,7 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
         <div className="space-y-2">
           <p className="text-xs text-[var(--adm-fg)]/60">Каждый URL с новой строки</p>
           <textarea
+            name="blockGalleryUrls"
             aria-label="URL изображений галереи"
             value={(block.items || []).map((item) => item.url).join('\n')}
             onChange={(e) => {
@@ -660,7 +665,7 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
             <div className="admin-mobile-stack flex gap-2 items-end">
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">
                 <Upload className="w-4 h-4" />
-                <input type="file" accept="image/*" multiple className="sr-only" aria-label="Загрузить изображения галереи" onChange={async (e) => {
+                <input name="blockGalleryFiles" type="file" accept="image/*" multiple className="sr-only" aria-label="Загрузить изображения галереи" onChange={async (e) => {
                   const files = e.target.files ? Array.from(e.target.files) : [];
                   e.target.value = '';
                   if (!files.length) return;
@@ -681,13 +686,13 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'downloadButton' && (
         <div className="space-y-2">
-          <input aria-label="Текст кнопки скачивания" type="text" value={block.downloadLabel || ''} onChange={(e) => onUpdate(block.id, { downloadLabel: e.target.value })} placeholder="Текст кнопки" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+          <input name="blockDownloadLabel" aria-label="Текст кнопки скачивания" type="text" value={block.downloadLabel || ''} onChange={(e) => onUpdate(block.id, { downloadLabel: e.target.value })} placeholder="Текст кнопки" className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
           <div className="admin-mobile-stack flex gap-2">
-            <input aria-label="Ссылка на файл" type="text" value={block.downloadUrl || ''} onChange={(e) => onUpdate(block.id, { downloadUrl: e.target.value })} placeholder="Ссылка на файл (https://... или /uploads/...)" className="flex-1 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
+            <input name="blockDownloadUrl" aria-label="Ссылка на файл" type="text" value={block.downloadUrl || ''} onChange={(e) => onUpdate(block.id, { downloadUrl: e.target.value })} placeholder="Ссылка на файл (https://... или /uploads/...)" className="flex-1 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm" />
             {onUpload && (
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">
                 <Upload className="w-4 h-4" />
-                <input type="file" className="sr-only" aria-label="Загрузить файл" onChange={async (e) => {
+                <input name="blockDownloadFile" type="file" className="sr-only" aria-label="Загрузить файл" onChange={async (e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
                   if (!file) return;
@@ -702,14 +707,15 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
 
       {block.type === 'spacer' && (
         <div className="flex items-center gap-3">
-          <input aria-label="Размер отступа" type="range" min={8} max={120} value={block.space || 24} onChange={(e) => onUpdate(block.id, { space: Number(e.target.value) })} className="w-full" />
-          <input aria-label="Размер отступа в пикселях" type="number" min={8} max={120} value={block.space || 24} onChange={(e) => onUpdate(block.id, { space: Number(e.target.value) })} className="w-20 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-2 py-1 text-sm" />
+          <input name="blockSpacerRange" aria-label="Размер отступа" type="range" min={8} max={120} value={block.space || 24} onChange={(e) => onUpdate(block.id, { space: Number(e.target.value) })} className="w-full" />
+          <input name="blockSpacerNumber" aria-label="Размер отступа в пикселях" type="number" min={8} max={120} value={block.space || 24} onChange={(e) => onUpdate(block.id, { space: Number(e.target.value) })} className="w-20 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-2 py-1 text-sm" />
           <span className="text-xs text-[var(--adm-fg)]/60">px</span>
         </div>
       )}
 
       {block.type === 'rawHtml' && (
         <textarea
+          name="blockRawHtml"
           aria-label="HTML блока"
           value={block.html || ''}
           onChange={(e) => onUpdate(block.id, { html: e.target.value })}
@@ -1099,6 +1105,8 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
       {markdownMode ? (
         <div className="admin-panel p-4">
           <textarea
+            id="admin-editor-markdown"
+            name="articleMarkdown"
             aria-label="Markdown-разметка статьи"
             value={mdText}
             onChange={(e) => setMdText(e.target.value)}

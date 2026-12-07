@@ -44,6 +44,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       waitUntil,
       force: Boolean(body?.force),
     });
+    const kvPut = env.META_CAPI_DIAGNOSTICS?.put(
+      'seo:indexing_cron_heartbeat',
+      JSON.stringify({
+        at: new Date().toISOString(),
+        day: result.day,
+        executed: result.executed,
+        reason: result.reason || null,
+        summary: result.summary,
+      }),
+      { expirationTtl: 7 * 86_400 },
+    ).catch(() => undefined);
+    if (kvPut) waitUntil(kvPut);
     return json({ success: true, ...result }, { headers: noStore });
   } catch (error) {
     if (isMissingSchemaError(error)) {

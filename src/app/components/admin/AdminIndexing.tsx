@@ -29,8 +29,21 @@ interface IndexingStats {
   googleInspectedCount: number;
   googleIndexedCount: number;
   googleNotIndexedCount: number;
+  googleErrorCount?: number;
+  googleUncheckedCount?: number;
+  googleDiscoveredCount?: number;
+  googleUnknownCount?: number;
+  googleCrawledNotIndexedCount?: number;
   bingSentCount: number;
   yandexSentCount: number;
+}
+
+interface CronHeartbeatInfo {
+  at?: string;
+  day?: string;
+  executed?: boolean;
+  reason?: string | null;
+  summary?: string;
 }
 
 interface IndexingConfigStatus {
@@ -62,6 +75,9 @@ interface IndexingApiPayload {
   config: IndexingConfigStatus;
   items: InventoryUrlItem[];
   runs: IndexingRunRecord[];
+  cronHeartbeat?: CronHeartbeatInfo | null;
+  lastCronRunAt?: string | null;
+  lastManualRunAt?: string | null;
 }
 
 type IndexingTab = 'pages' | 'connections' | 'runs';
@@ -92,10 +108,15 @@ function formatTashkentDateTime(iso: string | null | undefined): string {
   }).format(new Date(ts));
 }
 
-function formatGoogleCoverageLabel(state: string | null | undefined, verdict: string | null | undefined): {
+function formatGoogleCoverageLabel(
+  state: string | null | undefined,
+  verdict: string | null | undefined,
+  googleError?: string | null,
+): {
   label: string;
   tone: 'ok' | 'warn' | 'muted' | 'err';
 } {
+  if (googleError && !verdict) return { label: 'Ошибка проверки', tone: 'err' };
   if (!verdict && !state) return { label: 'Не проверялось', tone: 'muted' };
   const raw = String(state || '');
   const lower = raw.toLowerCase();
@@ -203,7 +224,10 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
 
       if (seq === requestSeq.current) {
         setMigration('');
-        setData(payload);
+        setData((prev) => ({
+          ...payload,
+          gscSitemap: withGsc || !prev?.gscSitemap?.sitemapFound ? payload.gscSitemap : prev.gscSitemap,
+        }));
         syncFormFromSettings(payload.settings);
       }
     } catch (err) {
@@ -319,9 +343,13 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
       if (pageFilter === 'google_indexed' && item.state?.googleVerdict !== 'PASS') return false;
       if (
         pageFilter === 'google_missing'
-        && (!item.state?.googleInspectedAt || item.state?.googleVerdict === 'PASS')
+        && (!item.state?.googleInspectedAt || !item.state?.googleVerdict || item.state?.googleVerdict === 'PASS')
       ) return false;
-      if (pageFilter === 'google_unchecked' && Boolean(item.state?.googleInspectedAt)) return false;
+      if (
+        pageFilter === 'google_unchecked'
+        && Boolean(item.state?.googleInspectedAt)
+        && Boolean(item.state?.googleVerdict)
+      ) return false;
 
       if (q) {
         return item.title.toLowerCase().includes(q)
@@ -613,7 +641,18 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                 </div>
               )}
               <div className="admin-idx-kpi__sub">
-                Выборка{data.stats.googleNotIndexedCount > 0 ? ` · ждут обхода: ${data.stats.googleNotIndexedCount}` : ' · все проверенные в\u00A0индексе'}
+                {data.stats.googleNotIndexedCount > 0 ? (
+                  <>
+                    не в&nbsp;индексе: {data.stats.googleNotIndexedCount}
+                    {(data.stats.googleDiscoveredCount || 0) + (data.stats.googleUnknownCount || 0) > 0
+                      ? ` (обнаружены: ${data.stats.googleDiscoveredCount || 0}, неизвестны: ${data.stats.googleUnknownCount || 0})`
+                      : ''}
+                  </>
+                ) : (
+                  'Все проверенные в\u00A0индексе'
+                )}
+                {(data.stats.googleErrorCount || 0) > 0 && ` · ошибки: ${data.stats.googleErrorCount}`}
+                {(data.stats.googleUncheckedCount || 0) > 0 && ` · без проверки: ${data.stats.googleUncheckedCount}`}
               </div>
             </div>
 
@@ -685,10 +724,10 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   type="button"
                   className="admin-button admin-button--secondary"
                   disabled={Boolean(busyAction)}
-                  onClick={() => void runAction('inspect_google', { limit: 15 })}
+                  onClick={() => void runAction('inspect_google', { limit: 10 })}
                 >
                   <Search size={15} aria-hidden="true" />
-                  <span>Проверить 15&nbsp;URL в&nbsp;Google</span>
+                  <span>Проверить 10&nbsp;URL в&nbsp;Google</span>
                 </button>
 
                 <button
@@ -839,8 +878,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       <span className="admin-idx-channel__title">IndexNow</span>
                     </span>
                     <span className="admin-idx-channel__state">
-                      <span className={`admin-idx-dot${data.config.indexNowConfigured ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{data.config.indexNowConfigured ? 'готов' : 'не задан'}</span>
+                      <span className={`admin-idx-dot${data.config.indexNowConfigured && pingIndexNow ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{!data.config.indexNowConfigured ? 'не задан' : pingIndexNow ? 'включён' : 'выкл'}</span>
                     </span>
                   </label>
 
@@ -850,8 +889,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       <span className="admin-idx-channel__title">Google Sitemap</span>
                     </span>
                     <span className="admin-idx-channel__state">
-                      <span className={`admin-idx-dot${data.config.gscConfigured ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{data.config.gscConfigured ? 'готов' : 'нет ключа'}</span>
+                      <span className={`admin-idx-dot${data.config.gscConfigured && pingGscSitemap ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{!data.config.gscConfigured ? 'нет ключа' : pingGscSitemap ? 'включён' : 'выкл'}</span>
                     </span>
                   </label>
 
@@ -861,8 +900,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       <span className="admin-idx-channel__title">Bing Webmaster API</span>
                     </span>
                     <span className="admin-idx-channel__state">
-                      <span className={`admin-idx-dot${data.config.bingConfigured ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{data.config.bingConfigured ? 'готов' : 'нет ключа'}</span>
+                      <span className={`admin-idx-dot${data.config.bingConfigured && pingBingApi ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{!data.config.bingConfigured ? 'нет ключа' : pingBingApi ? 'включён' : 'ключ есть · выкл'}</span>
                     </span>
                   </label>
 
@@ -872,8 +911,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       <span className="admin-idx-channel__title">Яндекс Переобход</span>
                     </span>
                     <span className="admin-idx-channel__state">
-                      <span className={`admin-idx-dot${data.config.yandexConfigured ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{data.config.yandexConfigured ? 'готов' : 'нет токена'}</span>
+                      <span className={`admin-idx-dot${data.config.yandexConfigured && pingYandexApi ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{!data.config.yandexConfigured ? 'нет токена' : pingYandexApi ? 'включён' : 'ключ есть · выкл'}</span>
                     </span>
                   </label>
 
@@ -883,8 +922,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                       <span className="admin-idx-channel__title">Пересобирать статику сайта при&nbsp;новых статьях</span>
                     </span>
                     <span className="admin-idx-channel__state">
-                      <span className={`admin-idx-dot${data.config.deployHookConfigured ? ' admin-idx-dot--ok' : ''}`} />
-                      <span>{data.config.deployHookConfigured ? 'подключено' : 'опционально'}</span>
+                      <span className={`admin-idx-dot${data.config.deployHookConfigured && triggerDeployHook ? ' admin-idx-dot--ok' : ''}`} />
+                      <span>{!data.config.deployHookConfigured ? 'опционально' : triggerDeployHook ? 'включено' : 'выкл'}</span>
                     </span>
                   </label>
                 </div>
@@ -892,9 +931,12 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
 
               <div className="admin-idx-form-footer">
                 <span className="admin-meta">
-                  {data.settings.lastAutoRunAt
-                    ? `Последний автозапуск: ${formatTashkentDateTime(data.settings.lastAutoRunAt)}`
-                    : 'Автозапуск ещё не выполнялся'}
+                  {data.lastCronRunAt
+                    ? `Автозапуск (cron): ${formatTashkentDateTime(data.lastCronRunAt)}`
+                    : data.cronHeartbeat?.at
+                      ? `Воркер на связи (${formatTashkentDateTime(data.cronHeartbeat.at)}) · запуск по расписанию`
+                      : 'Автозапуск по cron ещё не срабатывал'}
+                  {data.lastManualRunAt ? ` · вручную: ${formatTashkentDateTime(data.lastManualRunAt)}` : ''}
                 </span>
                 <button
                   type="submit"
@@ -1088,6 +1130,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                         const googleBadge = formatGoogleCoverageLabel(
                           item.state?.googleCoverageState,
                           item.state?.googleVerdict,
+                          item.state?.googleError,
                         );
                         const inowStatus = !item.needsIndexNow
                           ? { label: 'Отправлено', tone: 'ok' as const }
@@ -1307,8 +1350,12 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     </p>
                   </div>
                   <div className="admin-idx-hero-actions">
-                    <span className={`admin-idx-badge admin-idx-badge--${data.config.cronSecretConfigured ? 'ok' : 'warn'}`}>
-                      {data.config.cronSecretConfigured ? 'Секрет задан' : 'Нужен META_CAPI_DEBUG_SECRET'}
+                    <span className={`admin-idx-badge admin-idx-badge--${data.cronHeartbeat?.at ? 'ok' : data.config.cronSecretConfigured ? 'warn' : 'muted'}`}>
+                      {data.cronHeartbeat?.at
+                        ? `Воркер активен · ${formatTashkentDateTime(data.cronHeartbeat.at)}`
+                        : data.config.cronSecretConfigured
+                          ? 'Ожидает сигнала от meta-outbox-cron'
+                          : 'Нужен META_CAPI_DEBUG_SECRET'}
                     </span>
                     <button
                       type="button"

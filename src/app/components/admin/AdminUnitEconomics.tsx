@@ -292,7 +292,7 @@ export default function AdminUnitEconomics() {
       {manualReport && manualReport.calculation === calculations && (
         <label className="admin-field">
           <span className="admin-label">Скопируйте медиаплан вручную</span>
-          <textarea className="admin-input" rows={8} readOnly value={manualReport.text} onFocus={(event) => event.currentTarget.select()} />
+          <textarea id="unit-manual-report" name="unitManualReport" className="admin-input" rows={8} readOnly value={manualReport.text} onFocus={(event) => event.currentTarget.select()} />
         </label>
       )}
 
@@ -354,6 +354,8 @@ export default function AdminUnitEconomics() {
                 />
               </div>
               <input
+                id="unit-target-revenue-range"
+                name="unitTargetRevenueRange"
                 aria-label="Ползунок: Целевая выручка в месяц ($)"
                 type="range"
                 min={0}
@@ -392,6 +394,8 @@ export default function AdminUnitEconomics() {
                 />
               </div>
               <input
+                id="unit-average-check-range"
+                name="unitAverageCheckRange"
                 aria-label="Ползунок: Средний чек одной покупки ($)"
                 type="range"
                 min={0}
@@ -496,6 +500,8 @@ export default function AdminUnitEconomics() {
                 />
               </div>
               <input
+                id="unit-cpc-range"
+                name="unitCpcRange"
                 aria-label="Ползунок: Ожидаемая цена клика CPC ($)"
                 type="range"
                 min={0}

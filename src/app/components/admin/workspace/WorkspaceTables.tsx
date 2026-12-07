@@ -146,6 +146,8 @@ export function TaskList({
         <div className={`ws-row ws-task-row ${t.done ? "ws-task-done" : ""}`} key={t.id}>
           <label className="ws-task-check">
             <input
+              id={`ws-task-done-${t.id}`}
+              name="workspaceTaskDone"
               type="checkbox"
               checked={Boolean(t.done)}
               disabled={store.busy || Boolean(t.done && t.invoice_id && data.invoices.find((invoice) => invoice.id === t.invoice_id)?.status !== "issued")}

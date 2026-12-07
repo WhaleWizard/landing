@@ -122,6 +122,8 @@ export function WorkspacePayments({
               <label className="ws-search">
                 <Search />
                 <input
+                  id="ws-payments-search"
+                  name="paymentsSearch"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Клиент, счёт или услуга"

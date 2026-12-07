@@ -711,25 +711,25 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
           </header>
           <div className="admin-crm-form-grid">
             <label className="admin-field"><span className="admin-label">Имя</span>
-              <input className="admin-input" maxLength={160} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              <input id="admin-client-name" name="clientName" className="admin-input" maxLength={160} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </label>
             <label className="admin-field"><span className="admin-label">Компания</span>
-              <input className="admin-input" maxLength={200} value={draft.company} onChange={(e) => setDraft({ ...draft, company: e.target.value })} />
+              <input id="admin-client-company" name="clientCompany" className="admin-input" maxLength={200} value={draft.company} onChange={(e) => setDraft({ ...draft, company: e.target.value })} />
             </label>
             <AdminSelect label="Статус" value={draft.status} options={STATUS_OPTIONS} onValueChange={(value) => setDraft({ ...draft, status: value as ClientStatus })} />
             <label className="admin-field"><span className="admin-label">Работаем с</span>
-              <input className="admin-input" type="date" value={draft.started_at} onChange={(e) => setDraft({ ...draft, started_at: e.target.value })} />
+              <input id="admin-client-started" name="clientStartedAt" className="admin-input" type="date" value={draft.started_at} onChange={(e) => setDraft({ ...draft, started_at: e.target.value })} />
             </label>
             {draft.status === 'paused' && (
               <label className="admin-field"><span className="admin-label">Пауза до</span>
-                <input className="admin-input" type="date" value={draft.paused_until || ''} onChange={(e) => setDraft({ ...draft, paused_until: e.target.value || null })} />
+                <input id="admin-client-paused-until" name="clientPausedUntil" className="admin-input" type="date" value={draft.paused_until || ''} onChange={(e) => setDraft({ ...draft, paused_until: e.target.value || null })} />
               </label>
             )}
             <label className="admin-field"><span className="admin-label">Где общаетесь</span>
-              <input className="admin-input" maxLength={40} placeholder="Telegram, WhatsApp, почта" value={draft.contact_method} onChange={(e) => setDraft({ ...draft, contact_method: e.target.value })} />
+              <input id="admin-client-contact-method" name="clientContactMethod" className="admin-input" maxLength={40} placeholder="Telegram, WhatsApp, почта" value={draft.contact_method} onChange={(e) => setDraft({ ...draft, contact_method: e.target.value })} />
             </label>
             <label className="admin-field"><span className="admin-label">Контакт</span>
-              <input className="admin-input" maxLength={200} placeholder="@username" value={draft.contact_value} onChange={(e) => setDraft({ ...draft, contact_value: e.target.value })} />
+              <input id="admin-client-contact-value" name="clientContactValue" className="admin-input" maxLength={200} placeholder="@username" value={draft.contact_value} onChange={(e) => setDraft({ ...draft, contact_value: e.target.value })} />
             </label>
             <AdminSelect
               label="Часовой пояс клиента"
@@ -739,7 +739,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
             />
             {draft.status === 'finished' && (
               <label className="admin-field admin-field--wide"><span className="admin-label">Почему закончили</span>
-                <textarea className="admin-input" rows={2} maxLength={2000} value={draft.finish_reason} onChange={(e) => setDraft({ ...draft, finish_reason: e.target.value })} />
+                <textarea id="admin-client-finish-reason" name="clientFinishReason" className="admin-input" rows={2} maxLength={2000} value={draft.finish_reason} onChange={(e) => setDraft({ ...draft, finish_reason: e.target.value })} />
               </label>
             )}
           </div>
@@ -754,25 +754,28 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
               <AdminDecimalInput className="admin-input" value={draft.retainer_amount} onValueChange={(amount) => setDraft({ ...draft, retainer_amount: amount ?? 0 })} />
             </label>
             <label className="admin-field"><span className="admin-label">День выставления счёта</span>
-              <input className="admin-input" type="number" min={1} max={28} value={draft.billing_day || ''} onChange={(e) => setDraft({ ...draft, billing_day: e.target.value ? Number(e.target.value) : null })} />
+              <input id="admin-client-billing-day" name="clientBillingDay" className="admin-input" type="number" min={1} max={28} value={draft.billing_day || ''} onChange={(e) => setDraft({ ...draft, billing_day: e.target.value ? Number(e.target.value) : null })} />
             </label>
             <label className="admin-field"><span className="admin-label">Номер договора</span>
-              <input className="admin-input" maxLength={80} value={draft.contract_number} onChange={(e) => setDraft({ ...draft, contract_number: e.target.value })} />
+              <input id="admin-client-contract-number" name="clientContractNumber" className="admin-input" maxLength={80} value={draft.contract_number} onChange={(e) => setDraft({ ...draft, contract_number: e.target.value })} />
             </label>
             <label className="admin-field"><span className="admin-label">Подписан</span>
-              <input className="admin-input" type="date" value={draft.contract_signed_at || ''} onChange={(e) => setDraft({ ...draft, contract_signed_at: e.target.value || null })} />
+              <input id="admin-client-contract-signed" name="clientContractSignedAt" className="admin-input" type="date" value={draft.contract_signed_at || ''} onChange={(e) => setDraft({ ...draft, contract_signed_at: e.target.value || null })} />
             </label>
             <label className="admin-field"><span className="admin-label">Действует до</span>
-              <input className="admin-input" type="date" value={draft.contract_ends_at || ''} onChange={(e) => setDraft({ ...draft, contract_ends_at: e.target.value || null })} />
+              <input id="admin-client-contract-ends" name="clientContractEndsAt" className="admin-input" type="date" value={draft.contract_ends_at || ''} onChange={(e) => setDraft({ ...draft, contract_ends_at: e.target.value || null })} />
             </label>
             <label className="admin-field admin-field--check">
-              <input type="checkbox" checked={Boolean(draft.contract_auto_renew)} onChange={(e) => setDraft({ ...draft, contract_auto_renew: e.target.checked ? 1 : 0 })} />
+              <input id="admin-client-contract-renew" name="clientContractAutoRenew" type="checkbox" checked={Boolean(draft.contract_auto_renew)} onChange={(e) => setDraft({ ...draft, contract_auto_renew: e.target.checked ? 1 : 0 })} />
               <span>Продлевается автоматически</span>
             </label>
             <div className="admin-field admin-field--wide">
               <span className="admin-label">Договор файлом</span>
               <div className="clients__file">
                 <input
+                  id="admin-client-contract-url"
+                  name="clientContractFileUrl"
+                  aria-label="Ссылка на файл договора"
                   className="admin-input"
                   maxLength={600}
                   placeholder="Загрузите PDF или DOCX — или вставьте ссылку"
@@ -785,6 +788,8 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 <label className={`admin-button admin-button--quiet${uploading ? ' is-busy' : ''}`}>
                   <Upload aria-hidden="true" /> {uploading ? 'Загружаю…' : 'Загрузить'}
                   <input
+                    id="admin-client-contract-file"
+                    name="clientContractFile"
                     type="file"
                     className="sr-only"
                     accept=".pdf,.doc,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
@@ -824,16 +829,16 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
           </header>
           <div className="admin-crm-form-grid">
             <label className="admin-field admin-field--wide"><span className="admin-label">Входит</span>
-              <textarea className="admin-input" rows={3} maxLength={2000} value={draft.scope_included} onChange={(e) => setDraft({ ...draft, scope_included: e.target.value })} />
+              <textarea id="admin-client-scope-in" name="clientScopeIncluded" className="admin-input" rows={3} maxLength={2000} value={draft.scope_included} onChange={(e) => setDraft({ ...draft, scope_included: e.target.value })} />
             </label>
             <label className="admin-field admin-field--wide"><span className="admin-label">Не входит</span>
-              <textarea className="admin-input" rows={3} maxLength={2000} value={draft.scope_excluded} onChange={(e) => setDraft({ ...draft, scope_excluded: e.target.value })} />
+              <textarea id="admin-client-scope-out" name="clientScopeExcluded" className="admin-input" rows={3} maxLength={2000} value={draft.scope_excluded} onChange={(e) => setDraft({ ...draft, scope_excluded: e.target.value })} />
             </label>
             <label className="admin-field"><span className="admin-label">Следующее касание · дата</span>
-              <input className="admin-input" type="date" value={draft.next_touch_at || ''} onChange={(e) => setDraft({ ...draft, next_touch_at: e.target.value || null })} />
+              <input id="admin-client-next-touch-at" name="clientNextTouchAt" className="admin-input" type="date" value={draft.next_touch_at || ''} onChange={(e) => setDraft({ ...draft, next_touch_at: e.target.value || null })} />
             </label>
             <label className="admin-field"><span className="admin-label">Что сделать</span>
-              <input className="admin-input" maxLength={240} value={draft.next_touch_text} onChange={(e) => setDraft({ ...draft, next_touch_text: e.target.value })} />
+              <input id="admin-client-next-touch-text" name="clientNextTouchText" className="admin-input" maxLength={240} value={draft.next_touch_text} onChange={(e) => setDraft({ ...draft, next_touch_text: e.target.value })} />
             </label>
           </div>
         </section>
@@ -856,6 +861,8 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                   <div className="admin-crm-form-grid">
                     <label className="admin-field"><span className="admin-label">Месяц</span>
                       <input
+                        id="admin-client-month-month"
+                        name="clientMonth"
                         className="admin-input"
                         type="month"
                         value={monthDraft.month}
@@ -865,19 +872,19 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                       />
                     </label>
                     <label className="admin-field"><span className="admin-label">Отчёт отправлен</span>
-                      <input className="admin-input" type="date" max={localIsoDay()} value={monthDraft.report_sent_at || ''} onChange={(e) => setMonthDraft({ ...monthDraft, report_sent_at: e.target.value || null })} />
+                      <input id="admin-client-month-sent" name="clientMonthReportSentAt" className="admin-input" type="date" max={localIsoDay()} value={monthDraft.report_sent_at || ''} onChange={(e) => setMonthDraft({ ...monthDraft, report_sent_at: e.target.value || null })} />
                     </label>
                     <label className="admin-field"><span className="admin-label">Ссылка на отчёт</span>
-                      <input className="admin-input" maxLength={600} value={monthDraft.report_url} onChange={(e) => setMonthDraft({ ...monthDraft, report_url: e.target.value })} />
+                      <input id="admin-client-month-url" name="clientMonthReportUrl" className="admin-input" maxLength={600} value={monthDraft.report_url} onChange={(e) => setMonthDraft({ ...monthDraft, report_url: e.target.value })} />
                     </label>
                     <label className="admin-field"><span className="admin-label">Расход, $</span>
                       <AdminDecimalInput className="admin-input" value={monthDraft.spend} onValueChange={(spend) => setMonthDraft({ ...monthDraft, spend })} />
                     </label>
                     <label className="admin-field"><span className="admin-label">Заявок</span>
-                      <input className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.leads ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, leads: e.target.value === '' ? null : Number(e.target.value) })} />
+                      <input id="admin-client-month-leads" name="clientMonthLeads" className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.leads ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, leads: e.target.value === '' ? null : Number(e.target.value) })} />
                     </label>
                     <label className="admin-field"><span className="admin-label">Продаж</span>
-                      <input className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.sales ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, sales: e.target.value === '' ? null : Number(e.target.value) })} />
+                      <input id="admin-client-month-sales" name="clientMonthSales" className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.sales ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, sales: e.target.value === '' ? null : Number(e.target.value) })} />
                     </label>
                     <label className="admin-field"><span className="admin-label">Выручка клиента, $</span>
                       <AdminDecimalInput className="admin-input" value={monthDraft.revenue} onValueChange={(revenue) => setMonthDraft({ ...monthDraft, revenue })} />
@@ -998,7 +1005,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 event.preventDefault();
                 void addDetail('access');
               }}>
-                <input className="admin-input" maxLength={120} placeholder="Какой ещё доступ нужен" value={accessDraft} onChange={(e) => setAccessDraft(e.target.value)} />
+                <input id="admin-client-access-draft" name="clientAccessDraft" aria-label="Новый доступ" className="admin-input" maxLength={120} placeholder="Какой ещё доступ нужен" value={accessDraft} onChange={(e) => setAccessDraft(e.target.value)} />
                 <button type="submit" className="admin-button admin-button--compact" disabled={!accessDraft.trim()}>Добавить</button>
               </form>
             </section>
@@ -1032,7 +1039,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 event.preventDefault();
                 void addDetail('note');
               }}>
-                <input className="admin-input" maxLength={4000} placeholder="Записать памятку" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
+                <input id="admin-client-note-draft" name="clientNoteDraft" aria-label="Новая памятка по клиенту" className="admin-input" maxLength={4000} placeholder="Записать памятку" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
                 <button type="submit" className="admin-button admin-button--compact" disabled={!noteDraft.trim()}>Записать</button>
               </form>
             </section>

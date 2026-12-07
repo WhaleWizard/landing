@@ -127,6 +127,8 @@ export function AdminPromptProvider({ children }: { children: ReactNode }) {
             {options.label ? <span className="admin-label">{options.label}</span> : null}
             <input
               ref={inputRef}
+              id="admin-prompt-input"
+              name="promptValue"
               className="admin-input"
               value={value}
               maxLength={options.maxLength}

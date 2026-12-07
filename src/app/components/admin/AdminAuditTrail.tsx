@@ -295,7 +295,10 @@ export default function AdminAuditTrail({
         <div className="admin-audit-search">
           <Search className="h-4 w-4 text-slate-400" />
           <input
+            id="admin-audit-search"
+            name="auditSearch"
             type="text"
+            aria-label="Поиск по журналу аудита"
             className="admin-audit-search-input"
             placeholder="Поиск по имени, телефону, тексту примечания или ID..."
             value={searchQuery}

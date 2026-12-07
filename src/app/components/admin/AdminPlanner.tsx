@@ -2,6 +2,7 @@ import { WorkspaceFocus } from './workspace/WorkspacePayments';
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -163,6 +164,8 @@ function AutoTextarea({
 }) {
   const ref = useAutosizeTextarea(value, rows);
 
+  const autoId = useId();
+
   useEffect(() => {
     if (!focusOnMount) return;
     const element = ref.current;
@@ -174,6 +177,8 @@ function AutoTextarea({
   return (
     <textarea
       ref={ref}
+      id={autoId}
+      name="plannerText"
       className={`planner-textarea ${className}`.trim()}
       rows={rows}
       value={value}
@@ -691,6 +696,8 @@ function HabitRow({
       <div className="planner-habit__name">
         <input
           ref={inputRef}
+          id={`planner-habit-${habit.id}`}
+          name="habitName"
           className="planner-input"
           value={habit.name}
           maxLength={PLANNER_LIMITS.habitName}

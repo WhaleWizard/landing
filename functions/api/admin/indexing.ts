@@ -75,20 +75,26 @@ function parseUrlSelection(raw: unknown, items: InventoryUrlItem[], maxCount: nu
   return picked;
 }
 
-function selectUrlsForGoogleInspection(items: InventoryUrlItem[], limit = 15): InventoryUrlItem[] {
+function selectUrlsForGoogleInspection(items: InventoryUrlItem[], limit = 10): InventoryUrlItem[] {
   const rank = (item: InventoryUrlItem): number => {
-    if (!item.state?.googleInspectedAt) {
+    const needsFreshCheck = !item.state?.googleInspectedAt
+      || !item.state?.googleVerdict
+      || (Boolean(item.state?.googleError) && item.state.googleVerdict !== 'PASS');
+    if (needsFreshCheck) {
       if (item.publishedToday) return 0;
       if (item.kind !== 'static') return 1;
       return 2;
     }
-    if (item.state.googleVerdict && item.state.googleVerdict !== 'PASS') return 3;
+    if (item.state?.googleVerdict && item.state?.googleVerdict !== 'PASS') return 3;
     return 4;
   };
   return [...items]
     .sort((a, b) => {
       const rankDiff = rank(a) - rank(b);
       if (rankDiff !== 0) return rankDiff;
+      const aHasError = Boolean(a.state?.googleError) && !a.state?.googleVerdict ? 1 : 0;
+      const bHasError = Boolean(b.state?.googleError) && !b.state?.googleVerdict ? 1 : 0;
+      if (aHasError !== bHasError) return bHasError - aHasError;
       const aInspect = Date.parse(a.state?.googleInspectedAt || '') || 0;
       const bInspect = Date.parse(b.state?.googleInspectedAt || '') || 0;
       if (aInspect !== bInspect) return aInspect - bInspect;
@@ -114,10 +120,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   const includeGsc = new URL(request.url).searchParams.get('gsc') !== '0';
 
   try {
-    const [settings, inventory, runs] = await Promise.all([
+    const [settings, inventory, runs, cronHeartbeat] = await Promise.all([
       readIndexingSettings(env.DB),
       collectIndexableInventory(env, request, waitUntil),
       readRecentIndexingRuns(env.DB, 30),
+      env.META_CAPI_DIAGNOSTICS?.get('seo:indexing_cron_heartbeat', 'json')
+        .then((val) => val as {
+          at?: string;
+          day?: string;
+          executed?: boolean;
+          reason?: string | null;
+          summary?: string;
+        } | null)
+        .catch(() => null) ?? Promise.resolve(null),
     ]);
 
     const rawCredentials = env.GSC_SERVICE_ACCOUNT_JSON || env.GOOGLE_SEARCH_CONSOLE_KEY;
@@ -156,11 +171,31 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     const publishedTodayCount = inventory.items.filter((item) => item.publishedToday).length;
     const pendingIndexNowCount = inventory.items.filter((item) => item.needsIndexNow).length;
     const sentIndexNowCount = inventory.items.filter((item) => !item.needsIndexNow).length;
-    const googleInspectedCount = inventory.items.filter((item) => Boolean(item.state?.googleInspectedAt)).length;
-    const googleIndexedCount = inventory.items.filter((item) => item.state?.googleVerdict === 'PASS').length;
-    const googleNotIndexedCount = inventory.items.filter(
-      (item) => Boolean(item.state?.googleInspectedAt) && item.state?.googleVerdict !== 'PASS',
+    const googleCheckedItems = inventory.items.filter(
+      (item) => Boolean(item.state?.googleInspectedAt) && Boolean(item.state?.googleVerdict),
+    );
+    const googleInspectedCount = googleCheckedItems.length;
+    const googleIndexedCount = googleCheckedItems.filter((item) => item.state?.googleVerdict === 'PASS').length;
+    const googleNotIndexedItems = googleCheckedItems.filter((item) => item.state?.googleVerdict !== 'PASS');
+    const googleNotIndexedCount = googleNotIndexedItems.length;
+    const googleErrorCount = inventory.items.filter(
+      (item) => Boolean(item.state?.googleError) && !item.state?.googleVerdict,
     ).length;
+    const googleUncheckedCount = Math.max(0, inventory.items.length - googleInspectedCount - googleErrorCount);
+    const googleDiscoveredCount = googleNotIndexedItems.filter((item) => {
+      const s = String(item.state?.googleCoverageState || '').toLowerCase();
+      return s.includes('обнаружен') || s.includes('discovered');
+    }).length;
+    const googleUnknownCount = googleNotIndexedItems.filter((item) => {
+      const s = String(item.state?.googleCoverageState || '').toLowerCase();
+      return s.includes('неизвест') || s.includes('unknown');
+    }).length;
+    const googleCrawledNotIndexedCount = googleNotIndexedItems.filter((item) => {
+      const s = String(item.state?.googleCoverageState || '').toLowerCase();
+      return s.includes('просканирован') || s.includes('crawled');
+    }).length;
+    const lastCronRunAt = runs.find((run) => run.triggerSource === 'cron' && run.channel === 'daily')?.createdAt || null;
+    const lastManualRunAt = runs.find((run) => run.triggerSource === 'manual' && run.channel === 'daily')?.createdAt || null;
     const bingSentCount = inventory.items.filter(
       (item) => item.state?.bingStatus === 'sent' && item.state?.bingStamp === item.contentStamp,
     ).length;
@@ -200,9 +235,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
         googleInspectedCount,
         googleIndexedCount,
         googleNotIndexedCount,
+        googleErrorCount,
+        googleUncheckedCount,
+        googleDiscoveredCount,
+        googleUnknownCount,
+        googleCrawledNotIndexedCount,
         bingSentCount,
         yandexSentCount,
       },
+      cronHeartbeat,
+      lastCronRunAt,
+      lastManualRunAt,
       nextBatch,
       config: {
         gscConfigured,
@@ -309,8 +352,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
     if (action === 'inspect_google') {
       const inventory = await collectIndexableInventory(env, request, waitUntil);
-      const requestedLimit = Math.min(15, Math.max(1, Math.trunc(Number(body.limit) || 15)));
       const explicit = parseUrlSelection(body.urls, inventory.items, 15);
+      const defaultLimit = explicit.length > 0 ? 15 : 10;
+      const requestedLimit = Math.min(15, Math.max(1, Math.trunc(Number(body.limit) || defaultLimit)));
       const targets = explicit.length > 0 ? explicit : selectUrlsForGoogleInspection(inventory.items, requestedLimit);
       const targetUrls = targets.map((item) => item.url);
       if (targetUrls.length === 0) {

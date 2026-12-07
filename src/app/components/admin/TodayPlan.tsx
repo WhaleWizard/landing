@@ -229,6 +229,8 @@ export default function TodayPlan({
           <Plus aria-hidden="true" />
           <input
             ref={inputRef}
+            id="admin-today-plan-input"
+            name="todayTask"
             value={draft}
             maxLength={MAX_TEXT}
             onChange={(event) => setDraft(event.target.value)}

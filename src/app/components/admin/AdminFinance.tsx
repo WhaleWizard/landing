@@ -585,7 +585,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                   <Handshake aria-hidden="true" /> Продал консультацию
                 </button>
               )}
-              <input className="admin-input" type="month" value={issueMonth} onChange={(event) => setIssueMonth(event.target.value)} aria-label="Месяц выставления" />
+              <input id="admin-fin-issue-month" name="issueMonth" className="admin-input" type="month" value={issueMonth} onChange={(event) => setIssueMonth(event.target.value)} aria-label="Месяц выставления" />
               <button type="button" className="admin-button admin-button--compact" disabled={busy} onClick={async () => {
                 const result = await request({ action: 'issue_month', period: issueMonth });
                 if (result) {
@@ -652,7 +652,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                   options={KIND_OPTIONS.filter((option) => option.value !== 'retainer')}
                   onValueChange={(value) => setSaleDraft({ ...saleDraft, kind: value as InvoiceKind })} />
                 <label className="admin-field"><span className="admin-label">Кому продано</span>
-                  <input className="admin-input" maxLength={120} placeholder="имя или @телеграм" value={saleDraft.payer}
+                  <input id="admin-fin-sale-payer" name="salePayer" className="admin-input" maxLength={120} placeholder="имя или @телеграм" value={saleDraft.payer}
                     onChange={(event) => setSaleDraft({ ...saleDraft, payer: event.target.value })} />
                 </label>
                 <label className="admin-field"><span className="admin-label">Сумма, $</span>
@@ -660,15 +660,15 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                     onValueChange={(amount) => setSaleDraft({ ...saleDraft, amount: amount ?? 0 })} />
                 </label>
                 <label className="admin-field"><span className="admin-label">Дата</span>
-                  <input className="admin-input" type="date" value={saleDraft.day}
+                  <input id="admin-fin-sale-day" name="saleDay" className="admin-input" type="date" value={saleDraft.day}
                     onChange={(event) => setSaleDraft({ ...saleDraft, day: event.target.value })} />
                 </label>
                 <label className="admin-field admin-field--wide"><span className="admin-label">Комментарий</span>
-                  <input className="admin-input" maxLength={500} placeholder="о чём был разбор" value={saleDraft.note}
+                  <input id="admin-fin-sale-note" name="saleNote" className="admin-input" maxLength={500} placeholder="о чём был разбор" value={saleDraft.note}
                     onChange={(event) => setSaleDraft({ ...saleDraft, note: event.target.value })} />
                 </label>
                 <label className="admin-field admin-field--wide admin-field--check">
-                  <input type="checkbox" checked={saleDraft.paid}
+                  <input id="admin-fin-sale-paid" name="salePaid" type="checkbox" checked={saleDraft.paid}
                     onChange={(event) => setSaleDraft({ ...saleDraft, paid: event.target.checked })} />
                   <span>Деньги уже получены</span>
                 </label>
@@ -720,31 +720,31 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                 {connectedWorkspace && <AdminSelect label="Проект или услуга" value={String(invoiceDraft.work_id||0)} options={[{value:'0',label:'Общий счёт клиента'},...work.filter(w=>w.client_id===invoiceDraft.client_id).map(w=>({value:String(w.id),label:w.title}))]} onValueChange={value=>setInvoiceDraft({...invoiceDraft,work_id:Number(value)||null})}/>}
                 {oneOffSales && !invoiceDraft.client_id && (
                   <label className="admin-field"><span className="admin-label">Кому продано</span>
-                    <input className="admin-input" maxLength={120} placeholder="имя или @телеграм" value={invoiceDraft.payer || ''}
+                    <input id="admin-fin-inv-payer" name="invoicePayer" className="admin-input" maxLength={120} placeholder="имя или @телеграм" value={invoiceDraft.payer || ''}
                       onChange={(event) => setInvoiceDraft({ ...invoiceDraft, payer: event.target.value })} />
                   </label>
                 )}
                 <label className="admin-field"><span className="admin-label">За месяц</span>
-                  <input className="admin-input" type="month" value={invoiceDraft.period} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, period: e.target.value })} />
+                  <input id="admin-fin-inv-period" name="invoicePeriod" className="admin-input" type="month" value={invoiceDraft.period} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, period: e.target.value })} />
                 </label>
                 <label className="admin-field"><span className="admin-label">Сумма, {invoiceDraft.currency || 'USD'}</span>
                   <AdminDecimalInput className="admin-input" disabled={Boolean(invoiceDraft.payments?.length)} value={invoiceDraft.amount} onValueChange={(amount) => setInvoiceDraft({ ...invoiceDraft, amount })} />
                 </label>
                 <label className="admin-field"><span className="admin-label">Выставлен</span>
-                  <input className="admin-input" type="date" value={invoiceDraft.issued_at || ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, issued_at: e.target.value || null })} />
+                  <input id="admin-fin-inv-issued" name="invoiceIssuedAt" className="admin-input" type="date" value={invoiceDraft.issued_at || ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, issued_at: e.target.value || null })} />
                 </label>
                 <label className="admin-field"><span className="admin-label">Оплатить до</span>
-                  <input className="admin-input" type="date" value={invoiceDraft.due_at || ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, due_at: e.target.value || null })} />
+                  <input id="admin-fin-inv-due" name="invoiceDueAt" className="admin-input" type="date" value={invoiceDraft.due_at || ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, due_at: e.target.value || null })} />
                 </label>
                 <AdminSelect label="Статус" value={invoiceDraft.status} options={STATUS_OPTIONS} disabled={Boolean(invoiceDraft.payments?.length)}
                   onValueChange={(value) => setInvoiceDraft(withInvoiceStatus(invoiceDraft, value as InvoiceStatus, today))} />
                 {invoiceDraft.status === 'paid' && (
                   <label className="admin-field"><span className="admin-label">Оплачен</span>
-                    <input className="admin-input" type="date" disabled={Boolean(invoiceDraft.payments?.length)} value={invoiceDraft.paid_at || ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, paid_at: e.target.value || null })} />
+                    <input id="admin-fin-inv-paid" name="invoicePaidAt" className="admin-input" type="date" disabled={Boolean(invoiceDraft.payments?.length)} value={invoiceDraft.paid_at || ''} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, paid_at: e.target.value || null })} />
                   </label>
                 )}
                 <label className="admin-field"><span className="admin-label">Номер</span>
-                  <input className="admin-input" maxLength={60} value={invoiceDraft.number} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, number: e.target.value })} />
+                  <input id="admin-fin-inv-number" name="invoiceNumber" className="admin-input" maxLength={60} value={invoiceDraft.number} onChange={(e) => setInvoiceDraft({ ...invoiceDraft, number: e.target.value })} />
                 </label>
               </fieldset>
               <div className="finance__form-actions">
@@ -866,16 +866,16 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
               <div className="finance__form">
                 <fieldset className="admin-crm-form-grid min-w-0" disabled={busy}>
                   <label className="admin-field"><span className="admin-label">Дата</span>
-                    <input className="admin-input" type="date" value={expenseDraft.day} onChange={(e) => setExpenseDraft({ ...expenseDraft, day: e.target.value })} />
+                    <input id="admin-fin-exp-day" name="expenseDay" className="admin-input" type="date" value={expenseDraft.day} onChange={(e) => setExpenseDraft({ ...expenseDraft, day: e.target.value })} />
                   </label>
                   <label className="admin-field"><span className="admin-label">Категория</span>
-                    <input className="admin-input" maxLength={80} placeholder="сервисы, реклама, налоги" value={expenseDraft.category} onChange={(e) => setExpenseDraft({ ...expenseDraft, category: e.target.value })} />
+                    <input id="admin-fin-exp-cat" name="expenseCategory" className="admin-input" maxLength={80} placeholder="сервисы, реклама, налоги" value={expenseDraft.category} onChange={(e) => setExpenseDraft({ ...expenseDraft, category: e.target.value })} />
                   </label>
                   <label className="admin-field"><span className="admin-label">Сумма, $</span>
                     <AdminDecimalInput className="admin-input" value={expenseDraft.amount} onValueChange={(amount) => setExpenseDraft({ ...expenseDraft, amount: amount ?? 0 })} />
                   </label>
                   <label className="admin-field admin-field--wide"><span className="admin-label">Комментарий</span>
-                    <input className="admin-input" maxLength={300} value={expenseDraft.note} onChange={(e) => setExpenseDraft({ ...expenseDraft, note: e.target.value })} />
+                    <input id="admin-fin-exp-note" name="expenseNote" className="admin-input" maxLength={300} value={expenseDraft.note} onChange={(e) => setExpenseDraft({ ...expenseDraft, note: e.target.value })} />
                   </label>
                 </fieldset>
                 <div className="finance__form-actions">
@@ -979,13 +979,13 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                     onValueChange={(value) => setTimeDraft({ ...timeDraft, client_id: Number(value) || null, work_id:null })} />
                   {connectedWorkspace && <AdminSelect label="Проект или услуга" value={String(timeDraft.work_id||0)} options={[{value:'0',label:'Общее по клиенту'},...work.filter(w=>w.client_id===timeDraft.client_id).map(w=>({value:String(w.id),label:w.title}))]} onValueChange={v=>setTimeDraft({...timeDraft,work_id:Number(v)||null})}/>}
                   <label className="admin-field"><span className="admin-label">Дата</span>
-                    <input className="admin-input" type="date" value={timeDraft.day} onChange={(e) => setTimeDraft({ ...timeDraft, day: e.target.value })} />
+                    <input id="admin-fin-time-day" name="timeDay" className="admin-input" type="date" value={timeDraft.day} onChange={(e) => setTimeDraft({ ...timeDraft, day: e.target.value })} />
                   </label>
                   <label className="admin-field"><span className="admin-label">Часов</span>
                     <AdminDecimalInput className="admin-input" value={timeDraft.hours} onValueChange={(hours) => setTimeDraft({ ...timeDraft, hours: hours ?? 0 })} />
                   </label>
                   <label className="admin-field admin-field--wide"><span className="admin-label">Что делали</span>
-                    <input className="admin-input" maxLength={300} value={timeDraft.note} onChange={(e) => setTimeDraft({ ...timeDraft, note: e.target.value })} />
+                    <input id="admin-fin-time-note" name="timeNote" className="admin-input" maxLength={300} value={timeDraft.note} onChange={(e) => setTimeDraft({ ...timeDraft, note: e.target.value })} />
                   </label>
                 </fieldset>
                 <div className="finance__form-actions">

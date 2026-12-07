@@ -406,23 +406,27 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
       ) : (
         <form onSubmit={handleAddCustomItem} className="client-launchpad__add-form mt-3 p-3 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-surface-subtle)] space-y-2">
           <input
+            id="client-launchpad-title"
+            name="customStepTitle"
             className="admin-input text-xs w-full"
-            placeholder="Название шага (например: Проверить креатив с юристом клиента)"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             autoFocus
           />
           <input
+            id="client-launchpad-desc"
+            name="customStepDesc"
             className="admin-input text-xs w-full"
-            placeholder="Пояснение или инструкция (необязательно)"
             value={newDesc}
             onChange={(e) => setNewDesc(e.target.value)}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <select
+                id="client-launchpad-category"
+                name="customStepCategory"
+                aria-label="Категория шага"
                 className="admin-input text-xs py-1"
-                value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value as LaunchpadCategory)}
               >
                 {Object.entries(CATEGORY_NAMES).map(([k, label]) => (
@@ -430,8 +434,10 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
                 ))}
               </select>
               <select
+                id="client-launchpad-priority"
+                name="customStepPriority"
+                aria-label="Приоритет шага"
                 className="admin-input text-xs py-1"
-                value={newPriority}
                 onChange={(e) => setNewPriority(e.target.value as LaunchpadPriority)}
               >
                 <option value="critical">Критично</option>

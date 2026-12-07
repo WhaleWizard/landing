@@ -847,7 +847,10 @@ function FontPicker({
             <label className="admin-font-search">
               <Search aria-hidden="true" />
               <input
+                id="admin-font-search"
+                name="fontSearch"
                 type="search"
+                aria-label="Найти шрифт"
                 className="admin-input"
                 placeholder="Найти шрифт"
                 value={searchValue}
@@ -984,6 +987,7 @@ function TypographySizeControl({
       </div>
       <div className="admin-size-control__row">
         <input
+          name={label}
           type="range"
           min={min}
           max={max}
@@ -2193,9 +2197,9 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
               <div className="admin-block-search">
                 <Search aria-hidden="true" />
                 <input
+                  id="admin-content-text-search"
+                  name="contentTextSearch"
                   type="search"
-                  className="admin-input"
-                  value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Найти текст на странице"
                   aria-label="Поиск по текстам страницы"

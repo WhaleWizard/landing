@@ -136,6 +136,8 @@ export default function TodayNote({
           <Plus aria-hidden="true" />
           <input
             ref={inputRef}
+            id="admin-today-note-input"
+            name="todayNote"
             value={draft}
             maxLength={MAX_TEXT}
             onChange={(event) => setDraft(event.target.value)}

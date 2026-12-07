@@ -167,7 +167,7 @@ function PublishSchedulePanel({
       <div className="max-h-48 space-y-1 overflow-y-auto scrollbar-brand">
         {candidates.map((article) => (
           <label key={article.slug} className="admin-field admin-field--check">
-            <input type="checkbox" checked={!unchecked.has(article.slug)} disabled={saving} onChange={() => toggle(article.slug)} />
+            <input name="scheduleArticleSlug" type="checkbox" checked={!unchecked.has(article.slug)} disabled={saving} onChange={() => toggle(article.slug)} />
             <span className="min-w-0">
               <span className="block truncate">{article.title || article.slug}</span>
               <span className="admin-meta">{describeState(article)}</span>
@@ -179,20 +179,20 @@ function PublishSchedulePanel({
       <fieldset className="admin-form-grid" disabled={saving}>
         <label className="admin-field">
           <span className="admin-label">Начать с</span>
-          <input className="admin-input" type="date" min={ownerToday()} value={startDate} onChange={(event) => { setStartDate(event.target.value); resetPlan(); }} />
+          <input id="publish-schedule-start-date" name="scheduleStartDate" className="admin-input" type="date" min={ownerToday()} value={startDate} onChange={(event) => { setStartDate(event.target.value); resetPlan(); }} />
         </label>
         <label className="admin-field">
           <span className="admin-label">Дней</span>
-          <input className="admin-input" type="number" min={1} max={366} value={days} onChange={(event) => { setDays(Number(event.target.value) || 0); resetPlan(); }} />
+          <input id="publish-schedule-days" name="scheduleDays" className="admin-input" type="number" min={1} max={366} value={days} onChange={(event) => { setDays(Number(event.target.value) || 0); resetPlan(); }} />
         </label>
         <label className="admin-field">
           <span className="admin-label">Статей в день</span>
-          <input className="admin-input" type="number" min={1} max={12} value={perDay} onChange={(event) => { setPerDay(Number(event.target.value) || 0); resetPlan(); }} />
+          <input id="publish-schedule-per-day" name="schedulePerDay" className="admin-input" type="number" min={1} max={12} value={perDay} onChange={(event) => { setPerDay(Number(event.target.value) || 0); resetPlan(); }} />
         </label>
         <AdminSelect label="С" value={String(fromHour)} options={HOURS.slice(0, 24)} onValueChange={(value) => { setFromHour(Number(value)); resetPlan(); }} />
         <AdminSelect label="До" value={String(toHour)} options={HOURS.slice(1)} onValueChange={(value) => { setToHour(Number(value)); resetPlan(); }} />
         <label className="admin-field admin-field--check">
-          <input type="checkbox" checked={shuffle} onChange={(event) => { setShuffle(event.target.checked); resetPlan(); }} />
+          <input id="publish-schedule-shuffle" name="scheduleShuffle" type="checkbox" checked={shuffle} onChange={(event) => { setShuffle(event.target.checked); resetPlan(); }} />
           <span>Случайный порядок статей</span>
         </label>
       </fieldset>

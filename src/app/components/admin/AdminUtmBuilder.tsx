@@ -369,8 +369,9 @@ export default function AdminUtmBuilder() {
         {selectedLanding === '__custom__' && (
           <div className="mt-2">
             <input
+              id="admin-utm-custom-path"
+              name="utmCustomPath"
               className="admin-input text-xs w-full max-w-md"
-              placeholder="/blog/kak-nastroit-conversions-api"
               aria-label="Свой путь к странице"
               value={customPath}
               onChange={(e) => { setCustomPath(e.target.value); setCheckStatus(null); }}
@@ -390,8 +391,9 @@ export default function AdminUtmBuilder() {
               utm_source <span className="text-rose-400">*</span>
             </label>
             <input
+              id="admin-utm-source"
+              name="utmSource"
               className="admin-input text-xs w-full font-mono"
-              placeholder="fb, google, tg"
               aria-label="utm_source"
               value={utmSource}
               onChange={(e) => edit(setUtmSource)(e.target.value)}
@@ -403,8 +405,9 @@ export default function AdminUtmBuilder() {
               utm_medium <span className="text-rose-400">*</span>
             </label>
             <input
+              id="admin-utm-medium"
+              name="utmMedium"
               className="admin-input text-xs w-full font-mono"
-              placeholder="cpc, post, story"
               aria-label="utm_medium"
               value={utmMedium}
               onChange={(e) => edit(setUtmMedium)(e.target.value)}
@@ -416,8 +419,9 @@ export default function AdminUtmBuilder() {
               utm_campaign <span className="text-rose-400">*</span>
             </label>
             <input
+              id="admin-utm-campaign"
+              name="utmCampaign"
               className="admin-input text-xs w-full font-mono"
-              placeholder="{{campaign.name}}, retargeting"
               aria-label="utm_campaign"
               value={utmCampaign}
               onChange={(e) => edit(setUtmCampaign)(e.target.value)}
@@ -429,8 +433,9 @@ export default function AdminUtmBuilder() {
               utm_content (объявление / креатив)
             </label>
             <input
+              id="admin-utm-content"
+              name="utmContent"
               className="admin-input text-xs w-full font-mono"
-              placeholder="{{ad.name}}, banner_v1"
               aria-label="utm_content"
               value={utmContent}
               onChange={(e) => edit(setUtmContent)(e.target.value)}
@@ -442,8 +447,9 @@ export default function AdminUtmBuilder() {
               utm_term (аудитория / ключ)
             </label>
             <input
+              id="admin-utm-term"
+              name="utmTerm"
               className="admin-input text-xs w-full font-mono"
-              placeholder="{{adset.name}}, performance"
               aria-label="utm_term"
               value={utmTerm}
               onChange={(e) => edit(setUtmTerm)(e.target.value)}

@@ -691,3 +691,135 @@ test('сброс кэша и run_daily_now укладываются с запа�
   const totalSubrequests = cacheOps + fetchOps;
   assert.ok(totalSubrequests < 30, `Ожидалось < 30 subrequests, фактически: ${totalSubrequests} (cache=${cacheOps}, fetch=${fetchOps})`);
 });
+
+test('ручной запуск не сжигает ночной cron, таймаут проверки Google не искажает счётчик и крон пишет heartbeat в KV', async (t) => {
+  const sqlite = createDb();
+  const todayIso = new Date().toISOString();
+  seedArticle(sqlite, { id: 1, slug: 'post-ok', title: 'Индексируемая статья', publishedAt: todayIso });
+  seedArticle(sqlite, { id: 2, slug: 'post-timeout', title: 'Статья с таймаутом', publishedAt: todayIso });
+
+  const kvStore = new Map();
+  const diagKv = {
+    async put(key, value) { kvStore.set(key, String(value)); },
+    async get(key, type) {
+      const val = kvStore.get(key);
+      if (val === undefined) return null;
+      return type === 'json' ? JSON.parse(val) : val;
+    },
+  };
+  const serviceJson = createTestServiceAccountJson();
+  const env = makeEnv(sqlite, {
+    GSC_SERVICE_ACCOUNT_JSON: serviceJson,
+    META_CAPI_DIAGNOSTICS: diagKv,
+  });
+
+  let failTimeoutPost = true;
+  const inspectedOrder = [];
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'mock-token' }), { status: 200 });
+    }
+    if (url.includes('/webmasters/v3/') && url.endsWith('/sitemaps') && (init.method || 'GET') === 'GET') {
+      return new Response(JSON.stringify({ sitemap: [] }), { status: 200 });
+    }
+    if (url.includes('/webmasters/v3/') && url.includes('/sitemaps/')) {
+      return new Response(null, { status: 204 });
+    }
+    if (url.startsWith('https://api.indexnow.org/')) return new Response('', { status: 202 });
+    if (url === 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect') {
+      const payload = JSON.parse(String(init.body || '{}'));
+      inspectedOrder.push(payload.inspectionUrl);
+      if (failTimeoutPost && payload.inspectionUrl.endsWith('/post-timeout')) {
+        throw new Error('The operation was aborted due to timeout');
+      }
+      return new Response(JSON.stringify({
+        inspectionResult: {
+          indexStatusResult: {
+            verdict: 'PASS',
+            coverageState: 'Страница отправлена и проиндексирована',
+            indexingState: 'INDEXING_ALLOWED',
+          },
+        },
+      }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  // 1. Ставим время расписания 00:00 (уже наступило) и запускаем сначала ВРУЧНУЮ.
+  await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'save_settings', settings: { autoEnabled: true, scheduleHour: 0, scheduleMinute: 0 } },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+
+  const manualRes = await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'run_daily_now' },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+  assert.equal(manualRes.status, 200);
+
+  // 2. Публикуется ещё одна статья после ручного клика -> плановый cron ОБЯЗАН отработать!
+  seedArticle(sqlite, { id: 3, slug: 'post-after-manual', title: 'Статья после ручного клика', publishedAt: todayIso });
+  const pendingCron = [];
+  const cronRes = await cronIndexing.onRequestPost({
+    request: new Request('https://www.whalewzrd.com/api/seo-indexing-run', {
+      method: 'POST',
+      headers: { 'x-meta-debug-secret': CRON_SECRET },
+    }),
+    env,
+    waitUntil: (p) => pendingCron.push(p),
+  });
+  await Promise.allSettled(pendingCron);
+  const cronJson = await cronRes.json();
+  assert.equal(cronJson.executed, true, 'ручной запуск не должен блокировать плановый cron');
+  assert.ok(cronJson.selectedUrls.some((u) => u.endsWith('/post-after-manual')));
+  assert.ok(kvStore.has('seo:indexing_cron_heartbeat'), 'cron обязан записывать heartbeat в KV');
+
+  // 3. Ошибка таймаута в inspect_google не попадает в googleInspectedCount и попадает в googleErrorCount
+  const inspectErrRes = await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'inspect_google', urls: ['https://www.whalewzrd.com/blog/post-ok', 'https://www.whalewzrd.com/blog/post-timeout'] },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+  assert.equal(inspectErrRes.status, 200);
+
+  const dashAfterErr = await (await adminIndexing.onRequestGet({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing'),
+    env,
+    waitUntil: () => {},
+  })).json();
+  assert.equal(dashAfterErr.stats.googleInspectedCount, 1);
+  assert.equal(dashAfterErr.stats.googleIndexedCount, 1);
+  assert.equal(dashAfterErr.stats.googleNotIndexedCount, 0);
+  assert.equal(dashAfterErr.stats.googleErrorCount, 1);
+  assert.ok(dashAfterErr.cronHeartbeat?.at);
+  assert.ok(dashAfterErr.lastCronRunAt);
+  assert.ok(dashAfterErr.lastManualRunAt);
+
+  // 4. При следующей автовыборке inspect_google URL с ошибкой таймаута берётся повторно в приоритете
+  failTimeoutPost = false;
+  inspectedOrder.length = 0;
+  await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', {
+      method: 'POST',
+      body: { action: 'inspect_google', limit: 1 },
+    }),
+    env,
+    waitUntil: () => {},
+  });
+  assert.equal(inspectedOrder[0], 'https://www.whalewzrd.com/blog/post-timeout');
+});

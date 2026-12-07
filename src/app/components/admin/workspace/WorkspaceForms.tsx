@@ -115,6 +115,8 @@ export default function WorkspaceForms({
     <label className={`admin-field ${wide ? "ws-span" : ""}`}>
       <span className="admin-label">{label}</span>
       <input
+        id={`ws-form-${key}`}
+        name={key}
         className="admin-input"
         type={type}
         value={String(v[key] ?? "")}
@@ -132,6 +134,8 @@ export default function WorkspaceForms({
     <label className="admin-field ws-span">
       <span className="admin-label">{label}</span>
       <textarea
+        id={`ws-form-${key}`}
+        name={key}
         className="admin-input"
         rows={3}
         maxLength={4000}

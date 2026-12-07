@@ -594,8 +594,9 @@ export default function AdminMedia({ password, articles, target }: { password: s
             </button>
             <input
               ref={uploadInputRef}
+              id="admin-media-upload-input"
+              name="mediaFiles"
               type="file"
-              multiple
               accept={UPLOAD_ACCEPT}
               className="hidden"
               tabIndex={-1}
@@ -686,8 +687,9 @@ export default function AdminMedia({ password, articles, target }: { password: s
             <label className="media-search">
               <Search aria-hidden="true" />
               <input
+                id="admin-media-search"
+                name="mediaSearch"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
                 placeholder="Найти файл"
                 aria-label="Поиск в медиатеке"
               />
@@ -847,8 +849,8 @@ export default function AdminMedia({ password, articles, target }: { password: s
                   <AdminPanel key={file.key} className={`admin-panel--interactive media-card${isSelected ? ' is-selected' : ''}`}>
                     <label className="media-card__check" title="Выбрать файл">
                       <input
+                        name="selectedMediaFile"
                         type="checkbox"
-                        checked={isSelected}
                         disabled={busy}
                         aria-label={`Выбрать ${file.name}`}
                         onChange={() => toggleSelected(file.key)}

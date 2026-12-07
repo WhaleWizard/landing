@@ -365,6 +365,8 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
                 <div className="admin-gsc-search-box">
                   <Search size={15} className="admin-gsc-search-icon" aria-hidden="true" />
                   <input
+                    id="admin-gsc-query-search"
+                    name="gscQuerySearch"
                     type="text"
                     placeholder="Фильтр по ключевой фразе…"
                     aria-label="Фильтр по ключевой фразе"

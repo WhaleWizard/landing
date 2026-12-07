@@ -142,7 +142,7 @@ function MigrationCard({ row, password, isNext }: { row: MigrationRow; password:
       </div>
       {manualSql && <label className="admin-field">
         <span className="admin-label">Скопируйте SQL вручную</span>
-        <textarea className="admin-input" rows={5} dir="ltr" readOnly value={manualSql} onFocus={(event) => event.currentTarget.select()} />
+        <textarea name="manualMigrationSql" className="admin-input" rows={5} dir="ltr" readOnly value={manualSql} onFocus={(event) => event.currentTarget.select()} />
       </label>}
     </AdminPanel>
   );
@@ -270,6 +270,8 @@ export default function AdminMigrations({ password }: { password: string }) {
       <AdminPanel className="admin-mig-filter">
         <label>
           <input
+            id="admin-migrations-only-pending"
+            name="onlyPendingMigrations"
             type="checkbox"
             checked={onlyPending}
             onChange={(input) => setOnlyPending(input.target.checked)}

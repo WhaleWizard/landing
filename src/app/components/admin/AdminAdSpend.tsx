@@ -242,13 +242,14 @@ export default function AdminAdSpend({
           <form className="adm-spend__form" onSubmit={submitDraft}>
             <label className="admin-field">
               <span className="admin-label">Дата</span>
-              <input type="date" value={draft.day} max={today()} required onChange={(event) => setDraft({ ...draft, day: event.target.value })} />
+              <input id="admin-spend-day" name="spendDay" type="date" value={draft.day} max={today()} required onChange={(event) => setDraft({ ...draft, day: event.target.value })} />
             </label>
             <label className="admin-field">
               <span className="admin-label">Источник</span>
               <input
+                id="admin-spend-source"
+                name="spendSource"
                 type="text"
-                list="adm-spend-sources"
                 placeholder="google, facebook…"
                 value={draft.source}
                 required
@@ -261,6 +262,8 @@ export default function AdminAdSpend({
             <label className="admin-field">
               <span className="admin-label">Кампания</span>
               <input
+                id="admin-spend-campaign"
+                name="spendCampaign"
                 type="text"
                 placeholder="необязательно"
                 value={draft.campaign}
@@ -270,6 +273,8 @@ export default function AdminAdSpend({
             <label className="admin-field adm-spend__amount">
               <span className="admin-label">Сумма, $</span>
               <input
+                id="admin-spend-amount"
+                name="spendAmount"
                 type="text"
                 inputMode="decimal"
                 placeholder="0"
@@ -300,6 +305,8 @@ export default function AdminAdSpend({
               </p>
               <input
                 ref={fileRef}
+                id="admin-spend-csv-file"
+                name="spendCsvFile"
                 type="file"
                 accept=".csv,text/csv,text/plain"
                 className="adm-spend__file"
@@ -307,6 +314,8 @@ export default function AdminAdSpend({
                 onChange={(event) => { void readFile(event.target.files?.[0]); event.target.value = ''; }}
               />
               <textarea
+                id="admin-spend-csv-text"
+                name="spendCsvText"
                 value={csv}
                 onChange={(event) => changeCsv(event.target.value)}
                 rows={6}
