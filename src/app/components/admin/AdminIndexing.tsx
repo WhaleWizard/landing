@@ -209,23 +209,27 @@ function formatGoogleCoverageLabel(
   googleError?: string | null,
 ): {
   label: string;
+  fullLabel?: string;
   tone: 'ok' | 'warn' | 'muted' | 'err';
 } {
-  if (googleError && !verdict) return { label: 'Ошибка проверки', tone: 'err' };
+  if (googleError && !verdict) return { label: 'Ошибка проверки', fullLabel: googleError, tone: 'err' };
   if (!verdict && !state) return { label: 'Не проверялось', tone: 'muted' };
   const raw = String(state || '');
   const lower = raw.toLowerCase();
-  if (verdict === 'PASS') return { label: raw || 'Проиндексировано', tone: 'ok' };
-  if (lower.includes('обнаружен') || lower.includes('discovered') || lower.includes('просканирован') || lower.includes('crawled')) {
-    return { label: raw, tone: 'warn' };
+  if (verdict === 'PASS') return { label: 'Проиндексирована', fullLabel: raw || 'Проиндексирована', tone: 'ok' };
+  if (lower.includes('просканирован') || lower.includes('crawled')) {
+    return { label: 'Просканирована, не в\u00A0индексе', fullLabel: raw, tone: 'warn' };
+  }
+  if (lower.includes('обнаружен') || lower.includes('discovered')) {
+    return { label: 'Обнаружена, ждёт обхода', fullLabel: raw, tone: 'warn' };
   }
   if (lower.includes('неизвест') || lower.includes('unknown')) {
-    return { label: 'Неизвестно Google', tone: 'warn' };
+    return { label: 'Неизвестно Google', fullLabel: raw, tone: 'warn' };
   }
   if (verdict === 'FAIL' || verdict === 'PARTIAL') {
-    return { label: raw || 'Требует внимания', tone: 'err' };
+    return { label: raw || 'Требует внимания', fullLabel: raw, tone: 'err' };
   }
-  return { label: raw || 'Не в индексе', tone: 'warn' };
+  return { label: raw || 'Не в индексе', fullLabel: raw, tone: 'warn' };
 }
 
 function formatTriggerLabel(source: string): string {
@@ -1564,7 +1568,7 @@ export default {
                                 <div className="admin-idx-status-cell">
                                   <span
                                     className={`admin-idx-badge admin-idx-badge--${googleBadge.tone}`}
-                                    title={item.state?.googleError || item.state?.googleCanonical || undefined}
+                                    title={item.state?.googleError || googleBadge.fullLabel || item.state?.googleCanonical || undefined}
                                   >
                                     {googleBadge.label}
                                   </span>
