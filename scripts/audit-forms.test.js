@@ -170,3 +170,71 @@ test('DA-18: стабильная видимая страница отправл
   const unsupported = run({ hidden: false, supported: false });
   assert.equal(unsupported.find((item) => item.metric === 'CLS'), undefined, 'браузер не считает сдвиги — нуля не выдумываем');
 });
+
+test('Deep audit: webVitals.ts detaches visibilitychange, pagehide, and popstate listeners on flush', async () => {
+  const { startWebVitals } = await compile('src/app/utils/webVitals.ts');
+  const keys = ['window', 'document', 'navigator', 'PerformanceObserver'];
+  const prevDescriptors = new Map(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const origRandom = Math.random;
+  const define = (key, value) => Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+
+  const winAdded = [];
+  const winRemoved = [];
+  const docAdded = [];
+  const docRemoved = [];
+
+  Math.random = () => 0;
+  define('window', {
+    location: { pathname: '/meta-ads' },
+    addEventListener: (type, fn) => { winAdded.push({ type, fn }); },
+    removeEventListener: (type, fn) => { winRemoved.push({ type, fn }); },
+  });
+  define('document', {
+    visibilityState: 'visible',
+    addEventListener: (type, fn) => { docAdded.push({ type, fn }); },
+    removeEventListener: (type, fn) => { docRemoved.push({ type, fn }); },
+  });
+  define('navigator', {
+    userAgent: 'Mozilla/5.0',
+    sendBeacon: () => true,
+  });
+  define('PerformanceObserver', class {
+    static supportedEntryTypes = ['largest-contentful-paint', 'layout-shift', 'event'];
+    observe() {}
+    disconnect() {}
+  });
+
+  try {
+    startWebVitals();
+    const pagehideEntry = winAdded.find((item) => item.type === 'pagehide');
+    assert.ok(pagehideEntry, 'pagehide listener must be registered');
+    assert.ok(winAdded.some((item) => item.type === 'popstate'), 'popstate listener must be registered');
+    const visEntries = docAdded.filter((item) => item.type === 'visibilitychange');
+    assert.equal(visEntries.length, 2, 'markHidden and onVisibilityChange must both attach to visibilitychange');
+
+    // Trigger flush via pagehide (while visible so CLS/INP/LCP flush cleanly)
+    pagehideEntry.fn();
+
+    assert.equal(
+      winRemoved.filter((item) => item.type === 'pagehide').length,
+      1,
+      'pagehide listener must be removed on flush',
+    );
+    assert.equal(
+      winRemoved.filter((item) => item.type === 'popstate').length,
+      1,
+      'popstate listener must be removed on flush',
+    );
+    assert.equal(
+      docRemoved.filter((item) => item.type === 'visibilitychange').length,
+      2,
+      'both visibilitychange listeners must be removed on flush',
+    );
+  } finally {
+    Math.random = origRandom;
+    for (const [k, desc] of prevDescriptors) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  }
+});

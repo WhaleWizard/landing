@@ -291,9 +291,7 @@ interface Props {
 export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPath }: Props) => {
   const [initialSeed] = useState<InlineArticleSeed>(() => {
     if (initialLoad === 'manual') return { articles: [], present: false };
-    const seed = readArticleSeed();
-    consumeArticleSeed();
-    return seed;
+    return readArticleSeed();
   });
   const [articles, setArticles] = useState<Article[]>(() => initialSeed.articles);
   const hasPublicList = useRef(initialSeed.present);
@@ -306,10 +304,11 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
   const detailRequests = useRef(new Map<string, PendingArticleDetailRequest>());
   useEffect(() => {
     mountedRef.current = true;
+    if (initialLoad !== 'manual') consumeArticleSeed();
     return () => {
       mountedRef.current = false;
     };
-  }, []);
+  }, [initialLoad]);
   const activeDetailSlug = publicPath?.match(/^\/(?:blog|cases)\/([^/]+)$/)?.[1];
 
   const runArticlesRequest = useCallback(async (

@@ -365,3 +365,72 @@ test('the pre-paint title fit mirrors the hook and hands its result over through
   assert.match(await readFile('src/app/pages/BlogPage.tsx', 'utf8'), /data-ww-title-fit=/);
   assert.match(await readFile('src/app/components/CaseArticleView.tsx', 'utf8'), /data-ww-title-fit=/);
 });
+
+test('Deep audit: title-prefit measures with data-title-fit-measuring, and hydration hooks stay idempotent', async () => {
+  const prefitCode = readFileSync('scripts/title-prefit.js', 'utf8');
+  assert.match(prefitCode, /setAttribute\(['"]data-title-fit-measuring['"],\s*['"]['"]\)/);
+  assert.match(prefitCode, /finally\s*\{[\s\S]*?removeAttribute\(['"]data-title-fit-measuring['"]\)/);
+
+  // Execute scripts/title-prefit.js against real /meta-ads SSR markup on mobile viewport in JSDOM.
+  const metaAdsHtml = await renderRoute('/meta-ads');
+  const dom = new JSDOM(`<!doctype html><html><body>${metaAdsHtml}</body></html>`, { runScripts: 'outside-only' });
+  dom.window.innerWidth = 393;
+  const el = dom.window.document.querySelector('[data-ww-title-fit]');
+  assert.ok(el, '/meta-ads SSR must render an element with data-ww-title-fit');
+
+  const seenMeasuringStates = [];
+  const origGetComputed = dom.window.getComputedStyle.bind(dom.window);
+  dom.window.getComputedStyle = (target) => {
+    const computed = origGetComputed(target);
+    return new Proxy(computed, {
+      get(obj, prop) {
+        if (prop === 'fontSize') return target.style.fontSize || '40px';
+        if (prop === 'lineHeight') return '48px';
+        if (prop === 'fontFamily') return 'Onest, sans-serif';
+        if (prop === 'display') return 'block';
+        if (prop === 'boxSizing') return 'border-box';
+        if (prop === 'paddingLeft' || prop === 'paddingRight') return '0px';
+        const val = obj[prop];
+        return typeof val === 'function' ? val.bind(obj) : val;
+      },
+    });
+  };
+  Object.defineProperties(dom.window.HTMLElement.prototype, {
+    clientWidth: { get() { return 300; }, configurable: true },
+    offsetWidth: { get() { return 300; }, configurable: true },
+    offsetHeight: { get() { return (Number.parseFloat(this.style.fontSize) || 40) * 1.2; }, configurable: true },
+    scrollWidth: {
+      get() {
+        if (this === el) seenMeasuringStates.push(el.hasAttribute('data-title-fit-measuring'));
+        const fs = Number.parseFloat(this.style.fontSize) || 40;
+        return fs > 24 ? 420 : 280;
+      },
+      configurable: true,
+    },
+  });
+  dom.window.HTMLCanvasElement.prototype.getContext = () => ({
+    font: '',
+    measureText: (text) => ({ width: String(text || '').length * 12 }),
+  });
+  dom.window.HTMLElement.prototype.getBoundingClientRect = function () {
+    return { top: 0, left: 0, right: 300, bottom: 48, width: 300, height: 48 };
+  };
+  dom.window.Range.prototype.getClientRects = () => [{ top: 0, bottom: 48, left: 0, right: 280, width: 280, height: 48 }];
+  dom.window.eval(prefitCode);
+  dom.window.__wwPrefit(true);
+
+  assert.ok(seenMeasuringStates.length > 0 && seenMeasuringStates.every(Boolean), 'scrollWidth must be measured while data-title-fit-measuring is set');
+  assert.equal(el.hasAttribute('data-title-fit-measuring'), false, 'data-title-fit-measuring must be removed after prefit');
+  assert.equal(el.hasAttribute('data-ww-title-prefit'), true, 'data-ww-title-prefit must be marked after fitting');
+
+  const siteContentCode = readFileSync('src/app/hooks/useServiceContent.ts', 'utf8');
+  assert.match(siteContentCode, /isSameSerializedContent/);
+  assert.match(siteContentCode, /startTransition/);
+
+  const pageLocksCode = readFileSync('src/app/utils/pageLocks.ts', 'utf8');
+  assert.match(pageLocksCode, /prev\.locked === locks && prev\.preview === previewActive/);
+
+  const articlesCtxCode = readFileSync('src/app/context/ArticlesContext.tsx', 'utf8');
+  assert.match(articlesCtxCode, /useEffect\(\(\)\s*=>\s*\{[^}]*if \(initialLoad !== 'manual'\) consumeArticleSeed\(\);/);
+  assert.doesNotMatch(articlesCtxCode, /useState<InlineArticleSeed>[\s\S]{0,200}consumeArticleSeed/);
+});

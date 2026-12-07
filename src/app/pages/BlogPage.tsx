@@ -669,6 +669,31 @@ function BlogPageComponent() {
   }, [contentNode, selectedArticle]);
 
   useEffect(() => {
+    if (!contentNode) return undefined;
+    const syncScrollableTables = () => {
+      for (const table of contentNode.querySelectorAll('table')) {
+        const overflows = table.scrollWidth > table.clientWidth + 1;
+        if (overflows) {
+          if (!table.hasAttribute('tabindex')) table.tabIndex = 0;
+          if (!table.hasAttribute('aria-label') && !table.querySelector('caption')) {
+            table.setAttribute('aria-label', 'Таблица');
+          }
+        } else if (table.getAttribute('tabindex') === '0') {
+          table.removeAttribute('tabindex');
+        }
+      }
+    };
+    syncScrollableTables();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncScrollableTables) : null;
+    observer?.observe(contentNode);
+    window.addEventListener('resize', syncScrollableTables, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', syncScrollableTables);
+    };
+  }, [articleHtml, contentNode]);
+
+  useEffect(() => {
     if (!selectedArticle) {
       document.getElementById('ld-article')?.remove();
       document.getElementById('ld-faq-page')?.remove();

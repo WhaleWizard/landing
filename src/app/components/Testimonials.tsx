@@ -470,7 +470,10 @@ function Testimonials({
             <div className="testimonials-edge-fade pointer-events-none absolute inset-y-0 right-0 z-10 w-20 bg-gradient-to-l from-background via-background/55 to-transparent lg:w-40" />
             <div
               ref={desktopScrollerRef}
-              className="testimonials-desktop-scroller flex snap-x snap-proximity gap-5 overflow-x-auto overflow-y-hidden px-5 pb-10 pt-6 md:gap-7 md:px-10"
+              tabIndex={0}
+              role="region"
+              aria-label="Отзывы клиентов"
+              className="testimonials-desktop-scroller flex snap-x snap-proximity gap-5 overflow-x-auto overflow-y-hidden px-5 pb-10 pt-6 md:gap-7 md:px-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-2xl"
               data-scrollbar-visible="false"
               onScroll={revealDesktopScrollbar}
               style={{
@@ -545,7 +548,8 @@ function Testimonials({
         <div className="md:hidden relative">
           <div
             ref={mobileScrollerRef}
-            className="testimonials-mobile-scroller relative -m-4 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden p-4"
+            tabIndex={0}
+            className="testimonials-mobile-scroller relative -m-4 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-2xl"
             onScroll={handleMobileScroll}
             onPointerDown={disableMobileAutoplay}
             onWheel={disableMobileAutoplay}

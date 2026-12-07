@@ -567,3 +567,46 @@ test('G-22 and G-67: Telegram failure triggers LEAD_FALLBACK_WEBHOOK_URL, and D1
     sqlite.close();
   }
 });
+
+test('Deep audit: /api/meta-event sanitizes Referer PII in diagnostics even when marketing_consent is false', async () => {
+  const { d1, sqlite } = createProductionDatabase();
+  const metaEventEndpoint = await bundleEndpoint('functions/api/meta-event.ts');
+  const eventId = randomUUID();
+  const baseRequest = makeTrustedRequest('https://www.whalewzrd.com/api/meta-event', {
+    event_id: eventId,
+    event_name: 'ViewContent',
+    page_path: '/meta-ads/',
+    marketing_consent: false,
+  });
+  const requestWithSensitiveReferer = new Request(baseRequest.url, {
+    method: 'POST',
+    headers: {
+      ...Object.fromEntries(baseRequest.headers.entries()),
+      Referer: 'https://external.test/cb?email=a@b.c&token=secret&utm_source=meta',
+    },
+    body: await baseRequest.text(),
+  });
+
+  const pending = [];
+  try {
+    const response = await metaEventEndpoint.onRequestPost({
+      request: requestWithSensitiveReferer,
+      env: { DB: d1, VITE_META_PIXEL_ID: '1234567890' },
+      waitUntil: (promise) => pending.push(promise),
+    });
+    assert.equal(response.status, 200);
+    await Promise.allSettled(pending);
+
+    const row = sqlite
+      .prepare('SELECT event_source_url, status, error_message FROM meta_capi_diagnostics WHERE event_id = ?')
+      .get(eventId);
+    assert.ok(row, 'Diagnostic row must be recorded when marketing_consent is false');
+    assert.equal(row.status, 'skipped');
+    assert.equal(row.error_message, 'marketing_consent_not_granted');
+    assert.ok(!String(row.event_source_url || '').includes('email='), 'email query param must be stripped from Referer');
+    assert.ok(!String(row.event_source_url || '').includes('token='), 'token query param must be stripped from Referer');
+    assert.match(String(row.event_source_url || ''), /utm_source=meta/, 'utm_source query param must be preserved');
+  } finally {
+    sqlite.close();
+  }
+});

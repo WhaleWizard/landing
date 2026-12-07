@@ -521,7 +521,11 @@ export default function MarketingGlossaryPage() {
                             <strong className="text-foreground">Просто:</strong> {typographText(item.simple)}
                           </p>
                           {item.formula && (
-                            <p className="overflow-x-auto rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-muted-foreground">
+                            <p
+                              tabIndex={0}
+                              aria-label="Формула"
+                              className="overflow-x-auto rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                            >
                               <strong className="text-foreground">Формула:</strong> <code>{item.formula}</code>
                             </p>
                           )}

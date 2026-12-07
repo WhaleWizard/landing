@@ -76,32 +76,41 @@
     var maxLines = window.innerWidth >= DESKTOP_MIN_WIDTH ? desktop : mobile;
     var minFontSize = Math.max(4, parseFloat(el.getAttribute(MIN_ATTR)) || 8);
     if (!(maxLines > 0) || el.clientWidth <= 0) return;
-    var authored = parseFloat(window.getComputedStyle(el).fontSize);
-    if (!(authored > 0)) return;
-    if (fits(el, maxLines)) {
-      el.setAttribute(DONE_ATTR, '');
-      return;
-    }
 
-    var floor = Math.min(authored, minFontSize);
-    el.style.setProperty('font-size', floor + 'px', 'important');
-    if (!fits(el, maxLines)) {
-      // Даже минимальный кегль не укладывает текст в лимит — хук в этом случае
-      // оставляет авторский размер. Делаем то же самое.
-      el.style.removeProperty('font-size');
+    // Эффекты появления (.hero-title-effect) сдвигают строки через CSS transform
+    // ещё до первого кадра, из-за чего scrollWidth кажется больше реального —
+    // отключаем трансформации на долю миллисекунды замера, как в useManagedTitleFit.
+    el.setAttribute('data-title-fit-measuring', '');
+    try {
+      var authored = parseFloat(window.getComputedStyle(el).fontSize);
+      if (!(authored > 0)) return;
+      if (fits(el, maxLines)) {
+        el.setAttribute(DONE_ATTR, '');
+        return;
+      }
+
+      var floor = Math.min(authored, minFontSize);
+      el.style.setProperty('font-size', floor + 'px', 'important');
+      if (!fits(el, maxLines)) {
+        // Даже минимальный кегль не укладывает текст в лимит — хук в этом случае
+        // оставляет авторский размер. Делаем то же самое.
+        el.style.removeProperty('font-size');
+        el.setAttribute(DONE_ATTR, '');
+        return;
+      }
+      var low = floor;
+      var high = authored;
+      var best = floor;
+      for (var i = 0; i < 12 && high - low > 0.1; i += 1) {
+        var candidate = (low + high) / 2;
+        el.style.setProperty('font-size', candidate + 'px', 'important');
+        if (fits(el, maxLines)) { best = candidate; low = candidate; } else { high = candidate; }
+      }
+      el.style.setProperty('font-size', (Math.floor(best * 10) / 10) + 'px', 'important');
       el.setAttribute(DONE_ATTR, '');
-      return;
+    } finally {
+      el.removeAttribute('data-title-fit-measuring');
     }
-    var low = floor;
-    var high = authored;
-    var best = floor;
-    for (var i = 0; i < 12 && high - low > 0.1; i += 1) {
-      var candidate = (low + high) / 2;
-      el.style.setProperty('font-size', candidate + 'px', 'important');
-      if (fits(el, maxLines)) { best = candidate; low = candidate; } else { high = candidate; }
-    }
-    el.style.setProperty('font-size', (Math.floor(best * 10) / 10) + 'px', 'important');
-    el.setAttribute(DONE_ATTR, '');
   }
 
   function stylesReady() {

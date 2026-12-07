@@ -786,6 +786,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   <span className="admin-idx-field-label">Время запуска (Ташкент)</span>
                   <div className="admin-idx-time-inputs">
                     <input
+                      id="admin-idx-schedule-hour"
+                      name="scheduleHour"
                       type="number"
                       min={0}
                       max={23}
@@ -796,6 +798,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     />
                     <span className="admin-idx-time-sep" aria-hidden="true">:</span>
                     <input
+                      id="admin-idx-schedule-minute"
+                      name="scheduleMinute"
                       type="number"
                       min={0}
                       max={59}
@@ -807,13 +811,16 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   </div>
                 </div>
 
-                <label className="admin-idx-time-group">
+                <label className="admin-idx-time-group" htmlFor="admin-idx-daily-limit">
                   <span className="admin-idx-field-label">Дневной лимит</span>
                   <div className="admin-idx-limit-inputs">
                     <input
+                      id="admin-idx-daily-limit"
+                      name="dailyLimit"
                       type="number"
                       min={1}
                       max={200}
+                      aria-label="Дневной лимит URL в сутки"
                       className="admin-input"
                       value={dailyLimit}
                       onChange={(e) => setDailyLimit(e.target.value)}
@@ -826,9 +833,9 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
               <div className="admin-idx-channels-wrap">
                 <span className="admin-idx-field-label">Каналы автоматической отправки</span>
                 <div className="admin-idx-channels-grid">
-                  <label className={`admin-idx-channel${pingIndexNow ? ' is-checked' : ''}`}>
+                  <label className={`admin-idx-channel${pingIndexNow ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-indexnow">
                     <span className="admin-idx-channel__left">
-                      <input type="checkbox" checked={pingIndexNow} onChange={(e) => setPingIndexNow(e.target.checked)} />
+                      <input id="admin-idx-channel-indexnow" name="pingIndexNow" type="checkbox" checked={pingIndexNow} onChange={(e) => setPingIndexNow(e.target.checked)} />
                       <span className="admin-idx-channel__title">IndexNow</span>
                     </span>
                     <span className="admin-idx-channel__state">
@@ -837,9 +844,9 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     </span>
                   </label>
 
-                  <label className={`admin-idx-channel${pingGscSitemap ? ' is-checked' : ''}`}>
+                  <label className={`admin-idx-channel${pingGscSitemap ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-gsc">
                     <span className="admin-idx-channel__left">
-                      <input type="checkbox" checked={pingGscSitemap} onChange={(e) => setPingGscSitemap(e.target.checked)} />
+                      <input id="admin-idx-channel-gsc" name="pingGscSitemap" type="checkbox" checked={pingGscSitemap} onChange={(e) => setPingGscSitemap(e.target.checked)} />
                       <span className="admin-idx-channel__title">Google Sitemap</span>
                     </span>
                     <span className="admin-idx-channel__state">
@@ -848,9 +855,9 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     </span>
                   </label>
 
-                  <label className={`admin-idx-channel${pingBingApi ? ' is-checked' : ''}`}>
+                  <label className={`admin-idx-channel${pingBingApi ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-bing">
                     <span className="admin-idx-channel__left">
-                      <input type="checkbox" checked={pingBingApi} onChange={(e) => setPingBingApi(e.target.checked)} />
+                      <input id="admin-idx-channel-bing" name="pingBingApi" type="checkbox" checked={pingBingApi} onChange={(e) => setPingBingApi(e.target.checked)} />
                       <span className="admin-idx-channel__title">Bing Webmaster API</span>
                     </span>
                     <span className="admin-idx-channel__state">
@@ -859,9 +866,9 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     </span>
                   </label>
 
-                  <label className={`admin-idx-channel${pingYandexApi ? ' is-checked' : ''}`}>
+                  <label className={`admin-idx-channel${pingYandexApi ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-yandex">
                     <span className="admin-idx-channel__left">
-                      <input type="checkbox" checked={pingYandexApi} onChange={(e) => setPingYandexApi(e.target.checked)} />
+                      <input id="admin-idx-channel-yandex" name="pingYandexApi" type="checkbox" checked={pingYandexApi} onChange={(e) => setPingYandexApi(e.target.checked)} />
                       <span className="admin-idx-channel__title">Яндекс Переобход</span>
                     </span>
                     <span className="admin-idx-channel__state">
@@ -870,9 +877,9 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     </span>
                   </label>
 
-                  <label className={`admin-idx-channel admin-idx-channel--wide${triggerDeployHook ? ' is-checked' : ''}`}>
+                  <label className={`admin-idx-channel admin-idx-channel--wide${triggerDeployHook ? ' is-checked' : ''}`} htmlFor="admin-idx-channel-deploy">
                     <span className="admin-idx-channel__left">
-                      <input type="checkbox" checked={triggerDeployHook} onChange={(e) => setTriggerDeployHook(e.target.checked)} />
+                      <input id="admin-idx-channel-deploy" name="triggerDeployHook" type="checkbox" checked={triggerDeployHook} onChange={(e) => setTriggerDeployHook(e.target.checked)} />
                       <span className="admin-idx-channel__title">Пересобирать статику сайта при&nbsp;новых статьях</span>
                     </span>
                     <span className="admin-idx-channel__state">
@@ -944,7 +951,10 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                   <div className="admin-gsc-search-box">
                     <Search className="admin-gsc-search-icon" size={14} aria-hidden="true" />
                     <input
+                      id="admin-idx-search-urls"
+                      name="indexingSearch"
                       type="text"
+                      aria-label="Поиск по страницам и статусу Google"
                       className="admin-input admin-gsc-search-input"
                       placeholder="Поиск по заголовку, адресу или статусу Google…"
                       value={searchQuery}
@@ -1048,6 +1058,8 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                     <tr>
                       <th style={{ width: 42 }}>
                         <input
+                          id="admin-idx-select-visible"
+                          name="selectVisibleUrls"
                           type="checkbox"
                           aria-label="Выбрать видимые страницы"
                           checked={
@@ -1088,6 +1100,7 @@ const indexingRes = await fetch('https://www.whalewzrd.com/api/seo-indexing-run'
                           <tr key={item.url}>
                             <td>
                               <input
+                                name="selectedUrl"
                                 type="checkbox"
                                 aria-label={`Выбрать ${item.path}`}
                                 checked={selectedSet.has(item.url)}

@@ -378,10 +378,21 @@ function AdminSessionDialog({ open, initialPassword, onClose, onRestored }: {
           </div>
         </div>
         <form onSubmit={submit} className="admin-stack">
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            defaultValue="admin@whalewzrd.com"
+            readOnly
+            tabIndex={-1}
+            aria-hidden="true"
+            className="sr-only"
+          />
           <div className="admin-field">
             <label htmlFor="admin-session-password" className="admin-label">Пароль</label>
             <input
               id="admin-session-password"
+              name="password"
               type="password"
               autoComplete="current-password"
               className="admin-input"
@@ -2452,6 +2463,16 @@ export default function Admin() {
             <h1 className="admin-login__title">Вход в админку</h1>
             <p className="admin-login__note">Сайт, заявки и отчёты Whale Wizard.</p>
             <form onSubmit={handleLogin} className="admin-login__form">
+              <input
+                type="text"
+                name="username"
+                autoComplete="username"
+                defaultValue="admin@whalewzrd.com"
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                className="sr-only"
+              />
               <div className="admin-field">
                 <label htmlFor="admin-password" className="admin-label">Пароль</label>
                 <input

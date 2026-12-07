@@ -38,7 +38,12 @@ const sections: LegalSection[] = [
     title: "3. Примеры используемых технологий",
     body: (
       <>
-        <div className="overflow-x-auto scrollbar-brand">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Таблица используемых технологий"
+          className="overflow-x-auto scrollbar-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-xl"
+        >
         <table>
           <thead>
             <tr>

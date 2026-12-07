@@ -136,7 +136,11 @@ export function usePageLocks(): { locked: readonly PageLockEntry[]; preview: boo
   const [snapshot, setSnapshot] = useState(() => ({ locked: locks, preview: previewActive }));
 
   useEffect(() => {
-    const listener = () => setSnapshot({ locked: locks, preview: previewActive });
+    const listener = () => {
+      setSnapshot((prev) => (prev.locked === locks && prev.preview === previewActive
+        ? prev
+        : { locked: locks, preview: previewActive }));
+    };
     listeners.add(listener);
     listener();
     return () => {

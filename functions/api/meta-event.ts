@@ -205,19 +205,15 @@ function isSendableMetaEvent(payload: MetaEventPayload): payload is SendableMeta
   return Boolean(payload.event_name && payload.event_id);
 }
 
-async function sendMetaEvent(payload: SendableMetaEvent, env: Env, request: Request): Promise<void> {
+async function sendMetaEvent(
+  payload: SendableMetaEvent,
+  env: Env,
+  request: Request,
+  eventSourceUrl: string,
+): Promise<void> {
   const token = env.META_CAPI_ACCESS_TOKEN;
   const pixelId = env.VITE_META_PIXEL_ID || '926332213606723';
   const apiVersion = env.META_CAPI_API_VERSION || 'v25.0';
-  // `page_url` и `page_location` уже прошли очистку в normalizeMetaEventPayload,
-  // а `Referer` приходит прямо от браузера и раньше не проверялся вовсе: если
-  // человек пришёл по ссылке с чужого сайта, где в адресе оказались почта или
-  // токен, они уходили в Meta и оседали в диагностике. Теперь очистку проходит
-  // вся цепочка — параметры атрибуции (utm, gclid, fbclid) она сохраняет.
-  const eventSourceUrl = payload.page_url
-    || payload.page_location
-    || sanitizeUrlQueryParams(request.headers.get('Referer') || undefined)
-    || request.url;
 
   if (!token || !pixelId) {
     console.warn('[Meta CAPI] Missing token or pixel ID, skipping extra event');
@@ -431,8 +427,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     );
   }
 
+  // `page_url` и `page_location` уже прошли очистку в normalizeMetaEventPayload,
+  // а `Referer` приходит прямо от браузера: очистка обязательна до любых веток
+  // (включая отказ от маркетингового согласия), чтобы токены/почта из query
+  // не утекли в диагностику.
+  const eventSourceUrl = payload.page_url
+    || payload.page_location
+    || sanitizeUrlQueryParams(request.headers.get('Referer') || undefined)
+    || request.url;
+
   if (!payload.marketing_consent) {
-    waitUntil(recordMetaDiagnostics(env, { event_name: payload.event_name, event_id: payload.event_id, event_time: payload.event_time, status: 'skipped', error_message: 'marketing_consent_not_granted', page_path: payload.page_path, page_url: payload.page_url, event_source_url: payload.page_url || payload.page_location || request.headers.get('Referer') || request.url, page_path_normalized: normalizePagePath(payload.page_path), service: payload.service, ...getMetaEventDiagnosticsContext(payload), marketing_consent: false, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp }));
+    waitUntil(recordMetaDiagnostics(env, { event_name: payload.event_name, event_id: payload.event_id, event_time: payload.event_time, status: 'skipped', error_message: 'marketing_consent_not_granted', page_path: payload.page_path, page_url: payload.page_url, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), service: payload.service, ...getMetaEventDiagnosticsContext(payload), marketing_consent: false, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp }));
     return json(
       { success: true, skipped: true, reason: 'marketing_consent_not_granted' },
       { headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
@@ -441,7 +446,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
   // Запись в outbox и отметки sent/retry делает сам sendMetaEvent:
   // раньше событие помечалось «отправленным» даже при ошибке Meta.
-  waitUntil(sendMetaEvent(payload, env, request));
+  waitUntil(sendMetaEvent(payload, env, request, eventSourceUrl));
 
   return json(
     { success: true },

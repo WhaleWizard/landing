@@ -689,7 +689,7 @@ export default function FAQPage() {
                 }`}
               >
                 Все вопросы
-                <span className="ml-1.5 text-xs opacity-80">{liveFaqs.length}</span>
+                <span className={`ml-1.5 text-xs ${selectedCategory === 'all' ? 'text-foreground/90' : 'text-muted-foreground'}`}>{liveFaqs.length}</span>
               </button>
               {FAQ_CATEGORIES.map((category) => (
                 <button
@@ -704,7 +704,7 @@ export default function FAQPage() {
                   }`}
                 >
                   {category}
-                  <span className="ml-1.5 text-xs opacity-80">
+                  <span className={`ml-1.5 text-xs ${selectedCategory === category ? 'text-foreground/90' : 'text-muted-foreground'}`}>
                     {liveFaqs.filter((item) => item.category === category).length}
                   </span>
                 </button>

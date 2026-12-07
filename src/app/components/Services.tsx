@@ -360,7 +360,10 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
           <div className="md:hidden relative">
             <div
               ref={mobileScrollerRef}
-              className="relative -mx-4 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              tabIndex={0}
+              role="region"
+              aria-label="Услуги"
+              className="relative -mx-4 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-2xl"
               onScroll={handleMobileScroll}
               style={{
                 WebkitOverflowScrolling: 'touch',

@@ -1,5 +1,5 @@
 import { typographContent } from '../utils/typography';
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { readInlineSiteContentSeed } from '../utils/siteContentSeed';
 
 export const SITE_CONTENT_CACHE_TTL_MS = 15_000;
@@ -171,18 +171,43 @@ function resolveContent<T>(cacheKey: string, fallback: T): T {
     : fallback;
 }
 
+function isSameSerializedContent(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
+}
+
 export function useSiteContent<T>(cacheKey: string | null, fallback: T): T {
   const [content, setContent] = useState<T>(() => {
     if (!cacheKey) return fallback;
     return resolveContent(cacheKey, fallback);
   });
+  const initialMountArgsRef = useRef<{ cacheKey: string | null; fallback: T } | null>({ cacheKey, fallback });
 
   useEffect(() => {
+    const isInitialMount = initialMountArgsRef.current !== null
+      && initialMountArgsRef.current.cacheKey === cacheKey
+      && initialMountArgsRef.current.fallback === fallback;
+    initialMountArgsRef.current = null;
+
     if (!cacheKey) {
-      setContent(fallback);
+      if (!isInitialMount) {
+        startTransition(() => {
+          setContent((prev) => (isSameSerializedContent(prev, fallback) ? prev : fallback));
+        });
+      }
       return;
     }
-    setContent(resolveContent(cacheKey, fallback));
+
+    if (!isInitialMount) {
+      const resolved = resolveContent(cacheKey, fallback);
+      startTransition(() => {
+        setContent((prev) => (isSameSerializedContent(prev, resolved) ? prev : resolved));
+      });
+    }
     let active = true;
     // Mounting a route revalidates an old module-cache entry. A fresh entry
     // (preload or a sibling section on the same page) is reused for the cache
@@ -204,14 +229,7 @@ export function useSiteContent<T>(cacheKey: string | null, fallback: T): T {
         // гидратации обычное обновление заставляло React бросать серверную
         // разметку ленивой секции (ошибка #421) и рисовать её заново.
         startTransition(() => {
-          setContent((prev) => {
-            try {
-              if (JSON.stringify(prev) === JSON.stringify(nextContent)) return prev;
-            } catch {
-              // При циклической структуре или ошибке сериализации применяем новое состояние
-            }
-            return nextContent;
-          });
+          setContent((prev) => (isSameSerializedContent(prev, nextContent) ? prev : nextContent));
         });
       } catch {
         // Keep the published snapshot on screen while the connection recovers.

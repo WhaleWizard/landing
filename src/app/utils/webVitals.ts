@@ -170,6 +170,10 @@ export function startWebVitals(): void {
   const flush = () => {
     if (sent) return;
     sent = true;
+    document.removeEventListener?.('visibilitychange', markHidden, true);
+    document.removeEventListener?.('visibilitychange', onVisibilityChange);
+    window.removeEventListener?.('pagehide', flush);
+    window.removeEventListener?.('popstate', flush);
     for (const observer of observers) {
       try { observer?.disconnect(); } catch { /* уже отключён */ }
     }
@@ -193,9 +197,10 @@ export function startWebVitals(): void {
 
   // Отправляем один раз, когда вкладку скрывают: к этому моменту метрики
   // уже устаканились, а страница всё ещё жива.
-  document.addEventListener('visibilitychange', () => {
+  const onVisibilityChange = () => {
     if (document.visibilityState === 'hidden') flush();
-  }, { once: false });
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange, { once: false });
   window.addEventListener('pagehide', flush, { once: true });
   window.addEventListener('popstate', flush, { once: true });
 }
