@@ -106,5 +106,9 @@ test('DA-150: ссылки между статьями ведут на опуб�
     }
   }
   assert.deepEqual(broken, [], 'битые ссылки: добавьте переезд в shared/article-redirects.ts или исправьте статью');
-  for (const target of Object.values(RENAMED_ARTICLE_SLUGS)) assert.ok(slugs.has(target), `переезд ведёт на существующий материал: ${target}`);
+  for (const [source, target] of Object.entries(RENAMED_ARTICLE_SLUGS)) {
+    assert.notEqual(source, target, `редирект сам на себя запрещён: ${source}`);
+    assert.ok(!Object.prototype.hasOwnProperty.call(RENAMED_ARTICLE_SLUGS, target), `цепочка редиректов запрещена: ${source} → ${target}`);
+    assert.ok(slugs.has(target), `переезд ведёт на существующий материал: ${target}`);
+  }
 });
