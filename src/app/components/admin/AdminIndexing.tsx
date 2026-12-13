@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Clock3, Copy, ExternalLink,
-  Globe, History, Info, Link2, Play, Radar, RefreshCw, Search, Send,
+  Gauge, Globe, History, Info, Link2, Play, Radar, RefreshCw, Search, Send,
   ServerCog, Sparkles, Wrench, X,
 } from 'lucide-react';
 import { AdminSectionSkeleton, notify } from './AdminFeedback';
@@ -12,6 +12,7 @@ import type {
   IndexingSettings,
   InventoryUrlItem,
 } from '../../../../functions/_lib/seo-indexing';
+import type { EditorialAutopilotSnapshot } from '../../../../functions/_lib/editorial-autopilot';
 
 interface AdminIndexingProps {
   password: string;
@@ -77,9 +78,30 @@ interface IndexingApiPayload {
   config: IndexingConfigStatus;
   items: InventoryUrlItem[];
   runs: IndexingRunRecord[];
+  autopilot?: EditorialAutopilotSnapshot | null;
   cronHeartbeat?: CronHeartbeatInfo | null;
   lastCronRunAt?: string | null;
   lastManualRunAt?: string | null;
+}
+
+interface AutopilotPreviewItem {
+  slug: string;
+  publishedAt: string;
+  localDate: string;
+  localTime: string;
+}
+
+interface AutopilotPreviewState {
+  mode: 'pause' | 'steady' | 'boost';
+  targetPerDay: number;
+  plannedCount: number;
+  blockedSlugs: string[];
+  items: AutopilotPreviewItem[];
+}
+
+function buildGscInspectUrl(gscProperty: string, targetUrl: string): string {
+  const resource = gscProperty?.trim() || 'sc-domain:whalewzrd.com';
+  return `https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(resource)}&id=${encodeURIComponent(targetUrl)}`;
 }
 
 type IndexingTab = 'pages' | 'connections' | 'runs';
@@ -147,11 +169,9 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
       notes.push('На страницу нет ссылок из других статей (0 вх.) — добавьте 1–2 перелинковки из свежих или сильных материалов.');
     }
     if (item.staleAfterUpdate) {
-      notes.push('Материал обновлялся после последнего захода — освежите кэш и отправьте заново.');
+      notes.push('Материал обновился уже после последнего захода робота Google — старый статус исчезнет только после нового обхода.');
     }
-    if ((item.inboundLinksCount || 0) > 0 && !item.staleAfterUpdate) {
-      notes.push('Проверьте заголовок, уникальность интента и поставьте дополнительную ссылку из трафикового материала.');
-    }
+    notes.push('Кнопки админки обновляют кэш, IndexNow/Bing и Sitemap, но у Google нет API для мгновенного переобхода — чтобы ускорить повторный визит робота, нажмите «Открыть в GSC» → «Запросить индексирование».');
     return {
       title: 'Просканирована, но пока не в индексе',
       advice: notes.join(' '),
@@ -163,8 +183,8 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
     return {
       title: 'Найдена Google, ждёт сканирования в очереди',
       advice: (item.inboundLinksCount || 0) === 0 && item.kind !== 'static'
-        ? 'Google уже видел URL в sitemap.xml и поставил в очередь на скачивание, но внутренних ссылок из статей пока 0 — добавление ссылок ускоряет обход.'
-        : 'Google уже видел URL в sitemap.xml и поставил его в очередь на скачивание — нужно время на обход, авто-крон после суточного запуска сам обновит статус.',
+        ? 'Google уже видел URL в sitemap.xml и поставил в очередь на скачивание, но внутренних ссылок из статей пока 0 — добавление ссылок и кнопка «Открыть в GSC» → «Запросить индексирование» ускоряют обход.'
+        : 'Google уже видел URL в sitemap.xml и поставил в очередь. У Google нет API для принудительного сканирования — статус обновится после визита робота (или ускорьте через «Открыть в GSC» → «Запросить индексирование»).',
       actionType: 'refresh',
     };
   }
@@ -173,8 +193,8 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
     return {
       title: 'Google ещё не обходил этот адрес',
       advice: (item.inboundLinksCount || 0) === 0 && item.kind !== 'static'
-        ? 'IndexNow в Google не работает — Google добирается до страниц через sitemap.xml и перелинковку. Сейчас на статью 0 ссылок из других статей; поставьте хотя бы 1–2 ссылки для ускорения обхода.'
-        : 'IndexNow в Google не работает — страница ждёт обхода по sitemap.xml и перелинковке. Ночной авто-крон после суточного запуска сам перепроверит статус.',
+        ? 'IndexNow в Google не работает — Google находит страницы по sitemap.xml и внутренним ссылкам. Сейчас на статью 0 ссылок; добавьте перелинковку и при желании нажмите «Открыть в GSC» → «Запросить индексирование».'
+        : 'IndexNow в Google не работает, а API Search Console только читает статус. Страница уже в sitemap.xml и ждёт обхода роботом — для ускорения откройте её в GSC и нажмите «Запросить индексирование».',
       actionType: 'refresh',
     };
   }
@@ -303,10 +323,20 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const [pingYandexApi, setPingYandexApi] = useState(false);
   const [triggerDeployHook, setTriggerDeployHook] = useState(true);
 
+  // Локальная форма автопилота темпа публикаций (Фаза 6)
+  const [apEnabled, setApEnabled] = useState(false);
+  const [apMinPerDay, setApMinPerDay] = useState('2');
+  const [apBoostPerDay, setApBoostPerDay] = useState('4');
+  const [apBoostThreshold, setApBoostThreshold] = useState('90');
+  const [apPauseThreshold, setApPauseThreshold] = useState('75');
+  const [apSeoGate, setApSeoGate] = useState(true);
+  const [apPreview, setApPreview] = useState(null as AutopilotPreviewState | null);
+  const [apShowGateIssues, setApShowGateIssues] = useState(false);
+
   const requestSeq = useRef(0);
   const abortRef = useRef(null as AbortController | null);
 
-  const syncFormFromSettings = useCallback((settings: IndexingSettings) => {
+  const syncFormFromSettings = useCallback((settings: IndexingSettings, autopilot?: EditorialAutopilotSnapshot | null) => {
     setAutoEnabled(settings.autoEnabled);
     setScheduleHour(String(settings.scheduleHour).padStart(2, '0'));
     setScheduleMinute(String(settings.scheduleMinute).padStart(2, '0'));
@@ -316,6 +346,14 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
     setPingBingApi(settings.pingBingApi);
     setPingYandexApi(settings.pingYandexApi);
     setTriggerDeployHook(settings.triggerDeployHook);
+    if (autopilot?.settings) {
+      setApEnabled(autopilot.settings.autopilotEnabled);
+      setApMinPerDay(String(autopilot.settings.minPerDay));
+      setApBoostPerDay(String(autopilot.settings.boostPerDay));
+      setApBoostThreshold(String(autopilot.settings.boostThresholdPct));
+      setApPauseThreshold(String(autopilot.settings.pauseThresholdPct));
+      setApSeoGate(autopilot.settings.prepublishSeoGate);
+    }
   }, []);
 
   const loadData = useCallback(async (withGsc = true) => {
@@ -355,7 +393,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
           ...payload,
           gscSitemap: withGsc || !prev?.gscSitemap?.sitemapFound ? payload.gscSitemap : prev.gscSitemap,
         }));
-        syncFormFromSettings(payload.settings);
+        syncFormFromSettings(payload.settings, payload.autopilot);
       }
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -400,11 +438,16 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
         error?: string;
         hint?: string;
         migration?: string;
+        preview?: AutopilotPreviewState;
       } | null;
 
       if (res.status === 503 && json?.migration) {
-        setMigration(json.migration);
-        notify.error('Требуется обновление базы', `Примените миграцию ${json.migration}`);
+        if (action === 'save_autopilot') {
+          notify.error('Требуется миграция базы', `Примените ${json.migration} в разделе «Миграции», чтобы сохранять настройки автопилота.`);
+        } else {
+          setMigration(json.migration);
+          notify.error('Требуется обновление базы', `Примените миграцию ${json.migration}`);
+        }
         return;
       }
 
@@ -415,6 +458,16 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
         notify.error(msg, json?.hint);
         await loadData(action === 'submit_gsc_sitemap');
         return;
+      }
+
+      if (action === 'preview_autopilot_schedule' && json?.preview) {
+        setApPreview(json.preview);
+        notify.success(json.summary || 'Предпросмотр расписания готов');
+        return;
+      }
+
+      if (action === 'apply_autopilot_schedule') {
+        setApPreview(null);
       }
 
       notify.success(successTitle || json?.summary || 'Готово');
@@ -447,6 +500,24 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
         },
       },
       'Настройки авто-индексации сохранены',
+    );
+  };
+
+  const handleSaveAutopilot = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await runAction(
+      'save_autopilot',
+      {
+        autopilot: {
+          autopilotEnabled: apEnabled,
+          minPerDay: Math.min(3, Math.max(1, Number(apMinPerDay) || 2)),
+          boostPerDay: Math.min(6, Math.max(3, Number(apBoostPerDay) || 4)),
+          boostThresholdPct: Math.min(98, Math.max(80, Number(apBoostThreshold) || 90)),
+          pauseThresholdPct: Math.min(85, Math.max(50, Number(apPauseThreshold) || 75)),
+          prepublishSeoGate: apSeoGate,
+        },
+      },
+      'Настройки автопилота публикаций сохранены',
     );
   };
 
@@ -1263,6 +1334,277 @@ export default {
             );
           })()}
 
+          {/* Умный темп публикаций — Автопилот (Фаза 6) */}
+          {data.autopilot && (() => {
+            const ap = data.autopilot;
+            const ev = ap.evaluation;
+            const qr = ap.queueReadiness;
+            const rate = ev.overallIndexRatePct ?? 0;
+            const modeMeta = ev.effectiveMode === 'boost'
+              ? { label: `Ускоренный: ${ap.settings.boostPerDay}\u00A0ст./день`, tone: 'ok' as const }
+              : ev.effectiveMode === 'pause'
+                ? { label: 'Пауза — ждём Google', tone: 'err' as const }
+                : { label: `Базовый: ${ap.settings.minPerDay}\u00A0ст./день`, tone: 'warn' as const };
+            return (
+              <section className="admin-card admin-idx-autopilot" aria-label="Умный темп публикаций">
+                <div className="admin-idx-panel__head">
+                  <div>
+                    <h3 className="admin-idx-panel__title admin-idx-autopilot__title">
+                      <Gauge size={16} aria-hidden="true" />
+                      <span>Умный темп публикаций (Автопилот)</span>
+                    </h3>
+                    <p className="admin-idx-panel__sub">
+                      Держит безопасный темп {ap.settings.minPerDay}&nbsp;ст./день и&nbsp;ускоряет до&nbsp;{ap.settings.boostPerDay}&nbsp;ст./день только при индексации Google &ge;&nbsp;{ap.settings.boostThresholdPct}%.
+                    </p>
+                  </div>
+                  <span className={`admin-idx-badge admin-idx-badge--${modeMeta.tone}`}>{modeMeta.label}</span>
+                </div>
+
+                {ap.migrationRequired && (
+                  <div className="admin-notice admin-notice--warning" style={{ margin: 0 }}>
+                    <p style={{ margin: 0 }}>
+                      Чтобы сохранять настройки автопилота и&nbsp;журнал решений, примените миграцию <code>{ap.migrationRequired}</code> в&nbsp;разделе «Миграции». Мониторинг индексации, SEO-фильтр и&nbsp;ручной пересчёт очереди уже работают.
+                    </p>
+                  </div>
+                )}
+
+                <div className="admin-idx-autopilot__metrics">
+                  <div className="admin-idx-autopilot__meter">
+                    <div className="admin-idx-autopilot__meter-head">
+                      <span>Индексация статей и&nbsp;кейсов в&nbsp;Google</span>
+                      <strong>
+                        {ev.overallIndexRatePct !== null ? `${ev.overallIndexRatePct}%` : '—'}
+                        {' '}
+                        <span className="admin-meta">({ev.indexedPublished} из {ev.checkedPublished} проверенных)</span>
+                      </strong>
+                    </div>
+                    <div className="admin-idx-progress admin-idx-progress--marked" aria-hidden="true">
+                      <div className="admin-idx-progress__fill" style={{ width: `${Math.min(100, Math.max(0, rate))}%` }} />
+                      <span
+                        className="admin-idx-progress__mark"
+                        style={{ left: `${ap.settings.boostThresholdPct}%` }}
+                        title={`Порог ускорения: ${ap.settings.boostThresholdPct}%`}
+                      />
+                    </div>
+                    <p className="admin-meta" style={{ margin: 0 }}>
+                      {ev.reason}
+                    </p>
+                  </div>
+
+                  <div className="admin-idx-autopilot__readiness">
+                    <div className="admin-idx-autopilot__stat">
+                      <span>Активная очередь</span>
+                      <strong>{qr.activeQueueCount}&nbsp;ст.</strong>
+                    </div>
+                    <div className="admin-idx-autopilot__stat">
+                      <span>Проходят SEO-фильтр</span>
+                      <strong className={qr.blockedCount > 0 ? 'admin-idx-tone--warn' : 'admin-idx-tone--ok'}>
+                        {qr.passedCount} / {qr.activeQueueCount}
+                      </strong>
+                    </div>
+                    <div className="admin-idx-autopilot__stat">
+                      <span>На парковке (2027)</span>
+                      <strong>{qr.parkedCount}&nbsp;ст.</strong>
+                    </div>
+                    <div className="admin-idx-autopilot__stat">
+                      <span>Свежее окно (3–17 дн.)</span>
+                      <strong>
+                        {ev.recentIndexRate14dPct !== null ? `${ev.recentIndexRate14dPct}%` : 'нет данных'}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {qr.blockedCount > 0 && (
+                  <div className="admin-idx-autopilot__gate-warn">
+                    <div className="admin-idx-autopilot__gate-head">
+                      <span>
+                        SEO-фильтр удержит <strong>{qr.blockedCount}</strong>&nbsp;ст. из&nbsp;активной очереди (длинный &lt;title&gt;, &lt;800 слов или 0 ссылок).
+                      </span>
+                      <button
+                        type="button"
+                        className="admin-button admin-button--quiet admin-button--compact"
+                        onClick={() => setApShowGateIssues((prev) => !prev)}
+                      >
+                        {apShowGateIssues ? 'Скрыть список' : 'Показать проблемные'}
+                      </button>
+                    </div>
+                    {apShowGateIssues && (
+                      <ul className="admin-idx-autopilot__gate-list">
+                        {qr.blockedItems.map((item) => (
+                          <li key={item.slug}>
+                            <strong>{item.title}</strong> ({item.slug}): {item.reasons.join(' · ')}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                <form className="admin-idx-autopilot__form" onSubmit={handleSaveAutopilot}>
+                  <div className="admin-idx-autopilot__toggles">
+                    <label className={`admin-idx-channel${apEnabled ? ' is-checked' : ''}`} htmlFor="admin-ap-enabled">
+                      <span className="admin-idx-channel__left">
+                        <input
+                          id="admin-ap-enabled"
+                          name="autopilotEnabled"
+                          type="checkbox"
+                          checked={apEnabled}
+                          onChange={(e) => setApEnabled(e.target.checked)}
+                        />
+                        <span className="admin-idx-channel__title">Автопересчёт темпа после ночного обхода Google</span>
+                      </span>
+                      <span className="admin-idx-channel__state">
+                        <span className={`admin-idx-dot${apEnabled ? ' admin-idx-dot--ok' : ''}`} />
+                        <span>{apEnabled ? 'вкл' : 'выкл'}</span>
+                      </span>
+                    </label>
+
+                    <label className={`admin-idx-channel${apSeoGate ? ' is-checked' : ''}`} htmlFor="admin-ap-seogate">
+                      <span className="admin-idx-channel__left">
+                        <input
+                          id="admin-ap-seogate"
+                          name="prepublishSeoGate"
+                          type="checkbox"
+                          checked={apSeoGate}
+                          onChange={(e) => setApSeoGate(e.target.checked)}
+                        />
+                        <span className="admin-idx-channel__title">SEO-фильтр до выхода (&lt;title&gt; &le;65, &ge;800 слов, ссылки)</span>
+                      </span>
+                      <span className="admin-idx-channel__state">
+                        <span className={`admin-idx-dot${apSeoGate ? ' admin-idx-dot--ok' : ''}`} />
+                        <span>{apSeoGate ? 'вкл' : 'выкл'}</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="admin-idx-autopilot__inputs">
+                    <label className="admin-idx-time-group" htmlFor="admin-ap-min-per-day">
+                      <span className="admin-idx-field-label">Базовый темп (в&nbsp;день)</span>
+                      <input
+                        id="admin-ap-min-per-day"
+                        name="apMinPerDay"
+                        type="number"
+                        min={1}
+                        max={3}
+                        className="admin-input"
+                        value={apMinPerDay}
+                        onChange={(e) => setApMinPerDay(e.target.value)}
+                      />
+                    </label>
+                    <label className="admin-idx-time-group" htmlFor="admin-ap-boost-per-day">
+                      <span className="admin-idx-field-label">Ускоренный темп</span>
+                      <input
+                        id="admin-ap-boost-per-day"
+                        name="apBoostPerDay"
+                        type="number"
+                        min={3}
+                        max={6}
+                        className="admin-input"
+                        value={apBoostPerDay}
+                        onChange={(e) => setApBoostPerDay(e.target.value)}
+                      />
+                    </label>
+                    <label className="admin-idx-time-group" htmlFor="admin-ap-boost-threshold">
+                      <span className="admin-idx-field-label">Порог ускорения (%)</span>
+                      <input
+                        id="admin-ap-boost-threshold"
+                        name="apBoostThreshold"
+                        type="number"
+                        min={80}
+                        max={98}
+                        className="admin-input"
+                        value={apBoostThreshold}
+                        onChange={(e) => setApBoostThreshold(e.target.value)}
+                      />
+                    </label>
+                    <label className="admin-idx-time-group" htmlFor="admin-ap-pause-threshold">
+                      <span className="admin-idx-field-label">Порог паузы (%)</span>
+                      <input
+                        id="admin-ap-pause-threshold"
+                        name="apPauseThreshold"
+                        type="number"
+                        min={50}
+                        max={85}
+                        className="admin-input"
+                        value={apPauseThreshold}
+                        onChange={(e) => setApPauseThreshold(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="admin-idx-autopilot__actions">
+                    <button
+                      type="submit"
+                      className="admin-button admin-button--primary"
+                      disabled={Boolean(busyAction)}
+                    >
+                      {busyAction === 'save_autopilot' ? 'Сохраняю…' : 'Сохранить настройки автопилота'}
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-button admin-button--secondary"
+                      disabled={Boolean(busyAction) || qr.activeQueueCount === 0}
+                      onClick={() => void runAction('preview_autopilot_schedule')}
+                    >
+                      {busyAction === 'preview_autopilot_schedule' ? 'Считаю…' : 'Предпросмотр раскладки'}
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-button admin-button--secondary"
+                      disabled={Boolean(busyAction) || qr.activeQueueCount === 0}
+                      onClick={() => void runAction('apply_autopilot_schedule')}
+                    >
+                      {busyAction === 'apply_autopilot_schedule' ? 'Пересчитываю…' : 'Применить темп к очереди сейчас'}
+                    </button>
+                  </div>
+                </form>
+
+                {apPreview && (
+                  <div className="admin-idx-autopilot__preview">
+                    <div className="admin-idx-autopilot__gate-head">
+                      <strong>
+                        Предпросмотр: {apPreview.plannedCount} ст. · режим {apPreview.mode === 'boost' ? 'Ускорение' : apPreview.mode === 'pause' ? 'Пауза (+7 дн.)' : 'Базовый'} ({apPreview.targetPerDay}/день)
+                      </strong>
+                      <button
+                        type="button"
+                        className="admin-button admin-button--quiet admin-button--compact"
+                        onClick={() => setApPreview(null)}
+                      >
+                        Скрыть
+                      </button>
+                    </div>
+                    <ol className="admin-idx-autopilot__preview-list">
+                      {apPreview.items.slice(0, 10).map((slot) => (
+                        <li key={slot.slug}>
+                          <code>{slot.localDate} {slot.localTime}</code>
+                          <span>{slot.slug}</span>
+                        </li>
+                      ))}
+                      {apPreview.items.length > 10 && (
+                        <li className="admin-meta">…и ещё {apPreview.items.length - 10} ст. (парковка 2027 не затронута)</li>
+                      )}
+                    </ol>
+                  </div>
+                )}
+
+                {ap.log.length > 0 && (
+                  <div className="admin-idx-autopilot__log">
+                    <span className="admin-idx-field-label">Последние решения автопилота</span>
+                    <ul>
+                      {ap.log.slice(0, 4).map((entry) => (
+                        <li key={entry.id}>
+                          <span className="admin-meta">{formatTashkentDateTime(entry.createdAt)}</span>
+                          <span>{entry.summary}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            );
+          })()}
+
           {/* Переключатель вкладок */}
           <div className="admin-segmented admin-idx-tabs" role="tablist" aria-label="Разделы индексации">
             <button
@@ -1389,6 +1731,14 @@ export default {
                     </button>
                   ))}
                 </div>
+                {(pageFilter === 'google_missing' || pageFilter === 'google_crawled') && (
+                  <div className="admin-idx-gsc-note">
+                    <Info size={14} aria-hidden="true" />
+                    <span>
+                      Кнопки админки обновляют кэш, мгновенно уведомляют IndexNow/Bing и&nbsp;обновляют Sitemap, но&nbsp;у&nbsp;Google нет API для принудительного переобхода. Чтобы ускорить индексацию конкретной жёлтой страницы, нажмите на&nbsp;иконку <ExternalLink size={12} style={{ display: 'inline', verticalAlign: '-2px' }} aria-hidden="true" /> «Открыть в&nbsp;GSC» в&nbsp;строке → «Запросить индексирование».
+                    </span>
+                  </div>
+                )}
               </div>
 
               {selectedUrls.length > 0 && (
@@ -1686,6 +2036,18 @@ export default {
                                   >
                                     <Send size={14} aria-hidden="true" />
                                   </button>
+                                  {item.state?.googleVerdict !== 'PASS' && (
+                                    <a
+                                      href={buildGscInspectUrl(data.config.gscProperty, item.url)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="admin-idx-icon-btn"
+                                      title="Открыть эту страницу в Google Search Console → Запросить индексирование"
+                                      aria-label={`Открыть ${item.path} в Google Search Console`}
+                                    >
+                                      <ExternalLink size={14} aria-hidden="true" />
+                                    </a>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -1698,6 +2060,15 @@ export default {
                                       <p>{diag.advice}</p>
                                     </div>
                                     <div className="admin-idx-diag-box__actions">
+                                      <a
+                                        href={buildGscInspectUrl(data.config.gscProperty, item.url)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="admin-button admin-button--secondary admin-button--compact"
+                                      >
+                                        <ExternalLink size={13} aria-hidden="true" />
+                                        <span>Открыть в GSC</span>
+                                      </a>
                                       <button
                                         type="button"
                                         className="admin-button admin-button--secondary admin-button--compact"

@@ -29,6 +29,8 @@ export const MIGRATION_BY_TABLE: Readonly<Record<string, string>> = {
   crm_tags: '0014_crm_workspace.sql',
   crm_tasks: '0014_crm_workspace.sql',
   crm_templates: '0025_crm_speed.sql',
+  editorial_autopilot_log: '0050_adaptive_publishing.sql',
+  editorial_autopilot_settings: '0050_adaptive_publishing.sql',
   finance_expenses: '0033_finance.sql',
   finance_settings: '0033_finance.sql',
   form_guard_daily: '0037_form_guard_daily.sql',

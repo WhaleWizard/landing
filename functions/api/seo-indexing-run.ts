@@ -3,7 +3,8 @@ import { CACHE_CONTROL } from '../_lib/cache';
 import { json, readCappedJsonBody } from '../_lib/http';
 import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
 import { enforceRateLimit } from '../_lib/rate-limit';
-import { runCronBackgroundGoogleMaintenance, runDailyIndexingPipeline } from '../_lib/seo-indexing';
+import { collectIndexableInventory, runCronBackgroundGoogleMaintenance, runDailyIndexingPipeline } from '../_lib/seo-indexing';
+import { runEditorialAutopilotCycle } from '../_lib/editorial-autopilot';
 import type { Env } from '../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -57,9 +58,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         waitUntil,
       }).catch(() => null);
     }
-    const heartbeatSummary = maintenance?.ran && maintenance.summary
-      ? `${result.summary} · ${maintenance.summary}`
-      : result.summary;
+    let autopilotSummary: string | null = null;
+    if (result.executed || (maintenance?.ran && result.reason === 'already_ran_today')) {
+      try {
+        const freshInventory = await collectIndexableInventory(env, request, waitUntil);
+        const cycle = await runEditorialAutopilotCycle(env, env.DB, freshInventory.items, freshInventory.allArticles, {
+          triggerSource: 'cron',
+          applySchedule: false,
+          waitUntil,
+        });
+        if (cycle.rescheduledCount > 0) {
+          autopilotSummary = cycle.summary;
+        }
+      } catch {
+        // Автопилот не должен срывать основной cron-прогон индексации
+      }
+    }
+    const heartbeatParts = [result.summary];
+    if (maintenance?.ran && maintenance.summary) heartbeatParts.push(maintenance.summary);
+    if (autopilotSummary) heartbeatParts.push(autopilotSummary);
+    const heartbeatSummary = heartbeatParts.join(' · ');
     const kvPut = env.META_CAPI_DIAGNOSTICS?.put(
       'seo:indexing_cron_heartbeat',
       JSON.stringify({

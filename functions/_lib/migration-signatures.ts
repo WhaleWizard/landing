@@ -417,4 +417,11 @@ export const MIGRATION_SIGNATURES: readonly MigrationSignature[] = [
     indexes: ['idx_seo_indexing_urls_path', 'idx_seo_indexing_runs_created'],
     triggers: [],
   },
+  {
+    file: '0050_adaptive_publishing.sql',
+    tables: ['editorial_autopilot_settings', 'editorial_autopilot_log'],
+    columns: {},
+    indexes: ['idx_editorial_autopilot_log_created'],
+    triggers: [],
+  },
 ];

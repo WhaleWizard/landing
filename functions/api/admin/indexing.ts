@@ -31,6 +31,16 @@ import {
   type InventoryUrlItem,
 } from '../../_lib/seo-indexing';
 import { getArticlePath } from '../../_lib/seo';
+import {
+  AUTOPILOT_MIGRATION,
+  buildAutopilotReschedulePlan,
+  buildEditorialAutopilotSnapshot,
+  evaluateEditorialAutopilot,
+  inspectActiveQueueReadiness,
+  readAutopilotSettingsSafe,
+  runEditorialAutopilotCycle,
+  saveAutopilotSettings,
+} from '../../_lib/editorial-autopilot';
 import type { Env } from '../../_lib/types';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
@@ -38,6 +48,7 @@ const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
 interface IndexingPostBody {
   action?: string;
   settings?: Record<string, unknown>;
+  autopilot?: Record<string, unknown>;
   urls?: unknown;
   limit?: unknown;
   force?: unknown;
@@ -111,6 +122,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
 
     const inboundLinks = await computeArticleInboundLinks(env.DB, inventory.visibleArticles, inventory.items);
     enrichInventoryDiagnostics(inventory.items, inboundLinks);
+    const autopilot = await buildEditorialAutopilotSnapshot(
+      env.DB,
+      inventory.items,
+      inventory.allArticles,
+    ).catch(() => null);
 
     const rawCredentials = env.GSC_SERVICE_ACCOUNT_JSON || env.GOOGLE_SEARCH_CONSOLE_KEY;
     const gscConfigured = Boolean(String(rawCredentials || '').trim());
@@ -244,6 +260,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
       },
       items: inventory.items,
       runs,
+      autopilot,
     }, { headers: noStore });
   } catch (error) {
     if (isMissingSchemaError(error)) {
@@ -615,6 +632,66 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         details: { cache },
       });
       return json({ success: true, summary, urls: targetUrls, cache }, { headers: noStore });
+    }
+
+    if (action === 'save_autopilot') {
+      const raw = body.autopilot || body.settings || {};
+      try {
+        const saved = await saveAutopilotSettings(env.DB, {
+          ...(raw.autopilotEnabled !== undefined ? { autopilotEnabled: Boolean(raw.autopilotEnabled) } : {}),
+          ...(raw.minPerDay !== undefined ? { minPerDay: Number(raw.minPerDay) } : {}),
+          ...(raw.boostPerDay !== undefined ? { boostPerDay: Number(raw.boostPerDay) } : {}),
+          ...(raw.boostThresholdPct !== undefined ? { boostThresholdPct: Number(raw.boostThresholdPct) } : {}),
+          ...(raw.pauseThresholdPct !== undefined ? { pauseThresholdPct: Number(raw.pauseThresholdPct) } : {}),
+          ...(raw.prepublishSeoGate !== undefined ? { prepublishSeoGate: Boolean(raw.prepublishSeoGate) } : {}),
+        });
+        return json({
+          success: true,
+          autopilotSettings: saved,
+          summary: 'Настройки автопилота публикаций сохранены.',
+        }, { headers: noStore });
+      } catch (error) {
+        if (isMissingSchemaError(error)) {
+          return migrationRequiredResponse(
+            error,
+            AUTOPILOT_MIGRATION,
+            'до неё настройки автопилота темпа публикаций и журнал его решений не могут сохраняться в базе.',
+          );
+        }
+        throw error;
+      }
+    }
+
+    if (action === 'preview_autopilot_schedule') {
+      const inventory = await collectIndexableInventory(env, request, waitUntil);
+      const { migrationRequired, settings } = await readAutopilotSettingsSafe(env.DB);
+      const evaluation = evaluateEditorialAutopilot(inventory.items, settings);
+      const queue = await inspectActiveQueueReadiness(env.DB, inventory.allArticles);
+      const plan = buildAutopilotReschedulePlan(queue.activeItems, evaluation.effectiveMode, settings);
+      return json({
+        success: true,
+        migrationRequired,
+        evaluation,
+        queueReadiness: queue.summary,
+        preview: {
+          mode: evaluation.effectiveMode,
+          targetPerDay: evaluation.targetPerDay,
+          plannedCount: plan.items.length,
+          blockedSlugs: plan.blockedSlugs,
+          items: plan.items.slice(0, 40),
+        },
+        summary: `Предпросмотр готов: к пересчёту ${plan.items.length} ст.${plan.blockedSlugs.length ? `, удержано SEO-фильтром: ${plan.blockedSlugs.length}` : ''}.`,
+      }, { headers: noStore });
+    }
+
+    if (action === 'apply_autopilot_schedule') {
+      const inventory = await collectIndexableInventory(env, request, waitUntil);
+      const cycle = await runEditorialAutopilotCycle(env, env.DB, inventory.items, inventory.allArticles, {
+        triggerSource: 'manual',
+        applySchedule: true,
+        waitUntil,
+      });
+      return json({ success: true, ...cycle }, { headers: noStore });
     }
 
     if (action === 'run_daily_now') {

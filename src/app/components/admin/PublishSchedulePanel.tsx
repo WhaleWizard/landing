@@ -154,7 +154,7 @@ function PublishSchedulePanel({
     <div className="space-y-3">
       <p className="admin-meta">
         Выберите статьи и ритм — панель разложит их по дням в случайное время. Время ташкентское.
-        В час публикации статьи сами попадают в sitemap.xml, а автоотправку в поисковики в конце дня можно включить в разделе «Индексация и Sitemap».
+        Безопасный темп — 2–3 статьи/день; ускорение до 4–5/день включается в разделе «Индексация и Sitemap» при индексации Google &ge; 90%.
       </p>
 
       <div className="flex items-center justify-between gap-2 text-xs">
@@ -165,15 +165,22 @@ function PublishSchedulePanel({
         </span>
       </div>
       <div className="max-h-48 space-y-1 overflow-y-auto scrollbar-brand">
-        {candidates.map((article) => (
-          <label key={article.slug} className="admin-field admin-field--check">
-            <input name="scheduleArticleSlug" type="checkbox" checked={!unchecked.has(article.slug)} disabled={saving} onChange={() => toggle(article.slug)} />
-            <span className="min-w-0">
-              <span className="block truncate">{article.title || article.slug}</span>
-              <span className="admin-meta">{describeState(article)}</span>
-            </span>
-          </label>
-        ))}
+        {candidates.map((article) => {
+          const titleLen = String(article.seoTitle || article.title || '').trim().length + ' | Whale Wizard'.length;
+          const longTitle = titleLen > 65;
+          return (
+            <label key={article.slug} className="admin-field admin-field--check">
+              <input name="scheduleArticleSlug" type="checkbox" checked={!unchecked.has(article.slug)} disabled={saving} onChange={() => toggle(article.slug)} />
+              <span className="min-w-0">
+                <span className="block truncate">{article.title || article.slug}</span>
+                <span className="admin-meta">
+                  {describeState(article)}
+                  {longTitle ? ` · ⚠ длинный <title> (${titleLen} симв.)` : ''}
+                </span>
+              </span>
+            </label>
+          );
+        })}
       </div>
 
       <fieldset className="admin-form-grid" disabled={saving}>

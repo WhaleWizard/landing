@@ -61,4 +61,5 @@ export const MIGRATION_UNLOCKS: Readonly<Record<string, string>> = {
   '0047_finance_expense_request_key.sql': 'Повтор расхода в «Финансах» после потерянного ответа не удваивает сумму.',
   '0048_campaign_stats_spend_known.sql': 'В «UTM-кампаниях» пустой расход — «не введён», а не бесплатные клики.',
   '0049_seo_indexing.sql': 'Раздел «Индексация и Sitemap»: расписание дневной отправки, лимиты без спама, статусы Google и журнал уведомлений.',
+  '0050_adaptive_publishing.sql': 'Автопилот темпа публикаций в «Индексации и Sitemap»: переключение 2–3 vs 4–5 статей/день по индексации Google ≥ 90%, тормоз при просадке и SEO-фильтр очереди.',
 };
