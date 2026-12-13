@@ -8,7 +8,7 @@ export default function RoiPage() {
   return (
     <>
       <SEO
-        title="Калькулятор окупаемости рекламы: ROI, ROMI и ROAS"
+        title="Калькулятор ROI, ROMI и ROAS рекламы"
         description="Калькулятор ROI, ROMI и ROAS рекламы: рассчитайте окупаемость и точку безубыточности с учётом ведения, креативов, сервисов, налогов и комиссий — по своим цифрам, а не по средним по рынку."
         url="/roi-calculator/"
       />

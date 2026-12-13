@@ -8,7 +8,7 @@ export default function CalculatorPage() {
   return (
     <>
       <SEO
-        title="Калькулятор бюджета на рекламу: сколько стоит таргет и Google Ads"
+        title="Калькулятор бюджета рекламы Google и Meta"
         description="Посчитайте, сколько нужно бюджета на рекламу в Instagram, Facebook и Google, сколько заявок и продаж он даст в трёх сценариях и сколько стоит ведение. По вашим цифрам, а не по средним по рынку."
         url="/calculator/"
       />

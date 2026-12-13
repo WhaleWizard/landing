@@ -83,10 +83,10 @@ test('F-118 & F-119: generate-pages.js has correct hero shell title separation a
   // /cases h1 is aligned with React
   assert.ok(genPages.includes("h1: 'Найдите кейс, похожий на ваш проект',"));
 
-  // /privacy-policy and /cookie-policy titles & h1 aligned
-  assert.ok(genPages.includes("title: 'Политика конфиденциальности и обработки персональных данных | Whale Wizard',"));
+  // /privacy-policy and /cookie-policy titles (<= 60 chars) & h1 aligned
+  assert.ok(genPages.includes("title: 'Политика конфиденциальности | Whale Wizard',"));
   assert.ok(genPages.includes("h1: 'Политика конфиденциальности и обработки персональных данных',"));
-  assert.ok(genPages.includes("title: 'Политика использования файлов cookie | Whale Wizard',"));
+  assert.ok(genPages.includes("title: 'Политика использования cookie | Whale Wizard',"));
   assert.ok(genPages.includes("h1: 'Политика использования файлов cookie',"));
 });
 
@@ -114,13 +114,15 @@ test('F-120: internal links and static route references include trailing slashes
   const navbar = readFileSync('src/app/components/Navbar.tsx', 'utf8');
   assert.ok(navbar.includes("href: '/blog/'"));
   assert.ok(navbar.includes("href: '/faq/'"));
-  assert.ok(navbar.includes('/cases/?from='));
+  assert.ok(navbar.includes("href: '/cases/'"));
+  assert.ok(!navbar.includes('/cases/?from='), 'Navbar must not generate ?from= crawl duplicate URLs');
 
   const casesPage = readFileSync('src/app/pages/CasesPage.tsx', 'utf8');
   assert.ok(casesPage.includes('to="/blog/"'));
 
   const blogPage = readFileSync('src/app/pages/BlogPage.tsx', 'utf8');
-  assert.ok(blogPage.includes('to="/cases/?from=blog"'));
+  assert.ok(blogPage.includes('to="/cases/"'));
+  assert.ok(!blogPage.includes('/cases/?from='), 'BlogPage must not generate ?from= crawl duplicate URLs');
 });
 
 test('F-098 & F-122: public/llms.txt content accuracy and canonical trailing slashes', () => {
@@ -202,4 +204,54 @@ test('F-097: llms.txt and llms-full.txt endpoints and never-locked list', () => 
 
   const pageLocksSource = readFileSync('functions/_lib/page-locks.ts', 'utf8');
   assert.ok(pageLocksSource.includes("'/llms-full.txt'"), 'functions/_lib/page-locks.ts must list /llms-full.txt in NEVER_LOCKED_EXACT');
+});
+
+test('SEO Phase 1: internal static links normalized, legal links present, library.css minified, ?from= redirected for bots', async () => {
+  const { createArticleSanitizer } = await import('./article-sanitizer.js');
+  const sanitizer = createArticleSanitizer();
+  const cleaned = sanitizer.sanitize(
+    '<p><a href="/consult">Консультация</a> <a href="/meta-ads#contact">Meta</a> <a href="https://whalewzrd.com/google-ads">Google</a> <a href="/blog/keep-slug">Пост</a></p>',
+  );
+  assert.ok(cleaned.includes('href="/consult/"'), `expected /consult/ in ${cleaned}`);
+  assert.ok(cleaned.includes('href="/meta-ads/#contact"'), `expected /meta-ads/#contact in ${cleaned}`);
+  assert.ok(cleaned.includes('href="https://www.whalewzrd.com/google-ads/"'), `expected canonical www Google Ads URL in ${cleaned}`);
+  assert.ok(cleaned.includes('href="/blog/keep-slug"'), `article slug must not gain trailing slash in ${cleaned}`);
+
+  const genPages = readFileSync('scripts/generate-pages.js', 'utf8');
+  for (const legalRoute of ['/privacy-policy/', '/offer/', '/cookie-policy/']) {
+    assert.ok(genPages.includes(`href: '${legalRoute}'`), `SHELL_NAV_LINKS must include ${legalRoute}`);
+  }
+
+  const botArticle = seoLib.renderArticleHtml('https://www.whalewzrd.com', {
+    slug: 'sample-post',
+    title: 'Пример статьи',
+    category: 'Таргет',
+    content: '<p>Текст</p>',
+  });
+  for (const legalRoute of ['/privacy-policy/', '/offer/', '/cookie-policy/']) {
+    assert.ok(botArticle.includes(`href="${legalRoute}"`), `bot article footer must link to ${legalRoute}`);
+  }
+  assert.ok(botArticle.includes('"@type":"WebPage","@id":"https://www.whalewzrd.com/blog/sample-post"'));
+
+  const minifiedFonts = readFileSync('public/fonts/library.css', 'utf8');
+  assert.ok(minifiedFonts.includes('@font-face{'), 'public/fonts/library.css must be minified');
+  assert.ok(!minifiedFonts.includes('\n'), 'public/fonts/library.css must not contain newlines');
+  assert.ok(!minifiedFonts.includes('/*'), 'public/fonts/library.css must not contain comments');
+
+  const blogListPage = await compile('functions/_lib/blog-list-page.ts', (id) => {
+    if (id.endsWith('/seo')) return seoLib;
+    if (id.endsWith('/cache')) return { CACHE_CONTROL: { noStore: 'no-store' } };
+    return {};
+  });
+  const handler = blogListPage.createBlogListHandler('/cases');
+  const redirectRes = await handler({
+    request: new Request('https://www.whalewzrd.com/cases/?from=meta-apps', {
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' },
+    }),
+    env: { SITE_URL: 'https://www.whalewzrd.com' },
+    next: () => new Response('next'),
+    waitUntil: () => {},
+  });
+  assert.equal(redirectRes.status, 301);
+  assert.equal(redirectRes.headers.get('Location'), 'https://www.whalewzrd.com/cases/');
 });

@@ -15,7 +15,7 @@ export default function PrivacyPolicy() {
   return (
     <>
       <SEO
-        title="Политика конфиденциальности и обработки персональных данных"
+        title="Политика конфиденциальности"
         description="Порядок обработки персональных данных, cookie, аналитики и заявок на сайте Whale Wizard: какие данные собираются, зачем и как их удалить."
         url="/privacy-policy/"
       />

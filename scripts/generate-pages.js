@@ -733,22 +733,25 @@ function withTrailingSlashIfStaticRoute(path) {
 function buildOrganizationJsonLd() {
   return {
     '@context': 'https://schema.org',
-    '@type': 'ProfessionalService',
+    '@type': 'Organization',
     '@id': `${SITE_URL}/#organization`,
     name: 'Whale Wizard',
     url: SITE_URL,
-    logo: `${SITE_URL}/images/brand/whale-wizard.png`,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${SITE_URL}/images/brand/whale-wizard.png`,
+    },
     image: `${SITE_URL}/og-image-v2.jpg`,
     description: 'Таргетолог Meta Ads и специалист по Google Ads: настройка и ведение рекламы в Instagram, Facebook и Google под заявки, продажи и установки приложений.',
     alternateName: ['WhaleWzrd', 'whalewzrd.com'],
     email: 'white@whalewzrd.com',
-    // Услуга удалённая и на русском — это единственное, что здесь правда.
-    // Прежний список RU/US/AE/TR/EU заявлял охват, которого нечем подтвердить:
-    // география не упоминается ни в одном тексте сайта, локализованных версий
-    // нет, а Узбекистан, откуда работает владелец, в список даже не входил.
-    areaServed: 'Worldwide',
-    availableLanguage: 'ru',
-    serviceType: ['Таргетированная реклама в Instagram и Facebook', 'Настройка и ведение Google Ads', 'Продвижение мобильных приложений', 'Performance-маркетинг', 'Лидогенерация'],
+    contactPoint: {
+      '@type': 'ContactPoint',
+      email: 'white@whalewzrd.com',
+      contactType: 'customer support',
+      areaServed: 'Worldwide',
+      availableLanguage: ['Russian'],
+    },
     knowsAbout: [
       'Meta Ads',
       'Instagram Ads',
@@ -787,7 +790,10 @@ function buildWebsiteJsonLd() {
     inLanguage: 'ru',
     potentialAction: {
       '@type': 'SearchAction',
-      target: `${SITE_URL}/blog/?search={search_term_string}`,
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: `${SITE_URL}/blog/?search={search_term_string}`,
+      },
       'query-input': 'required name=search_term_string',
     },
   };
@@ -851,7 +857,10 @@ function buildArticleJsonLd(article) {
     image: [toAbsoluteUrl(articleStructuredImage(article))],
     ...(publishedDate ? { datePublished: publishedDate } : {}),
     ...(modifiedDate ? { dateModified: modifiedDate } : {}),
-    mainEntityOfPage: canonical,
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': canonical,
+    },
     author: {
       '@type': 'Person',
       name: 'Руслан (Whale Wizard)',
@@ -926,14 +935,12 @@ function buildServiceJsonLd(route, { name, description, serviceType, audience, o
     serviceType,
     url: `${SITE_URL}${withTrailingSlashIfStaticRoute(route)}`,
     provider: {
-      '@type': 'ProfessionalService',
-    '@id': `${SITE_URL}/#organization`,
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
       name: 'Whale Wizard',
       url: `${SITE_URL}/`,
     },
-    // Совпадает с организацией: услуга удалённая, на русском, без привязки к стране.
     areaServed: 'Worldwide',
-    availableLanguage: 'ru',
     ...(audience ? { audience: { '@type': 'Audience', audienceType: audience } } : {}),
     ...(offer ? {
       offers: {
@@ -945,7 +952,6 @@ function buildServiceJsonLd(route, { name, description, serviceType, audience, o
         availability: 'https://schema.org/InStock',
       },
     } : {}),
-    inLanguage: 'ru',
   };
 }
 
@@ -958,7 +964,7 @@ function renderJsonLdScripts(schemas = []) {
     .replace(/\u2029/g, '\\u2029');
   const schemaId = (schema) => {
     const type = String(schema?.['@type'] || '');
-    if (type === 'ProfessionalService') return 'ld-organization';
+    if (type === 'Organization' || type === 'ProfessionalService') return 'ld-organization';
     if (type === 'WebSite') return 'ld-website';
     if (type === 'FAQPage') return 'ld-faq-page';
     if (type === 'DefinedTermSet') return 'ld-marketing-glossary';
@@ -1746,6 +1752,9 @@ const SHELL_NAV_LINKS = [
   { href: '/calculator/', label: 'Калькулятор бюджета' },
   { href: '/roi-calculator/', label: 'Калькулятор окупаемости' },
   { href: '/about/', label: 'Обо мне' },
+  { href: '/privacy-policy/', label: 'Конфиденциальность' },
+  { href: '/offer/', label: 'Оферта' },
+  { href: '/cookie-policy/', label: 'Политика cookie' },
 ];
 
 function renderShellNavHtml(currentRoute) {
@@ -2144,7 +2153,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
   // Заголовок главной собирается по общему правилу «текст | Whale Wizard»:
   // отдельный формат «Whale Wizard — …» прятал поисковую фразу за брендом.
   const homeSeo = mergePublishedContent({
-    title: 'Таргетолог Instagram и Facebook, специалист по Google Ads',
+    title: 'Таргетолог Meta Ads и Google Ads — реклама',
     description: 'Настраиваю и веду рекламу в Instagram, Facebook и Google для бизнеса и мобильных приложений: заявки, продажи, установки. Pixel, Conversions API, GA4 и данные CRM. Удалённо, по всему миру.',
   }, homeOverride?.seo);
   const homeDocumentTitle = documentTitle(homeSeo.title);
@@ -2176,14 +2185,14 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
     // окупаемость — иначе поиск считал их дубликатами и держал в выдаче одну.
     {
       route: '/calculator',
-      title: documentTitle('Калькулятор бюджета на рекламу: сколько стоит таргет и Google Ads'),
+      title: documentTitle('Калькулятор бюджета рекламы Google и Meta'),
       description: 'Посчитайте, сколько нужно бюджета на рекламу в Instagram, Facebook и Google, сколько заявок и продаж он даст в трёх сценариях и сколько стоит ведение. По вашим цифрам, а не по средним по рынку.',
       h1: 'Калькулятор рекламного бюджета',
       lead: 'Укажите медиабюджет, площадки и задачу — калькулятор даст ориентир по стоимости ведения Google Ads и Meta Ads, а вкладка «Прогноз» покажет, сколько заявок и продаж принесёт бюджет в осторожном, базовом и сильном сценарии.',
     },
     {
       route: '/roi-calculator',
-      title: documentTitle('Калькулятор окупаемости рекламы: ROI, ROMI и ROAS'),
+      title: documentTitle('Калькулятор ROI, ROMI и ROAS рекламы'),
       description: 'Калькулятор ROI, ROMI и ROAS рекламы: рассчитайте окупаемость и точку безубыточности с учётом ведения, креативов, сервисов, налогов и комиссий — по своим цифрам, а не по средним по рынку.',
       h1: 'Калькулятор окупаемости ROI и ROMI',
       lead: 'Подставьте расход рекламных кабинетов, выручку, средний чек и маржу, добавьте ведение, креативы, сервисы и налоги — калькулятор покажет ROAS, полный ROMI и точку безубыточности по вашим цифрам, а не по средним по рынку.',
@@ -2224,7 +2233,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
     },
     {
       route: '/privacy-policy',
-      title: 'Политика конфиденциальности и обработки персональных данных | Whale Wizard',
+      title: 'Политика конфиденциальности | Whale Wizard',
       description: 'Порядок обработки персональных данных, cookie, аналитики и заявок на сайте Whale Wizard: какие данные собираются, зачем и как их удалить.',
       h1: 'Политика конфиденциальности и обработки персональных данных',
       lead: `Условия обработки персональных данных. Редакция от ${content.LEGAL_UPDATED_AT}`,
@@ -2240,7 +2249,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
     },
     {
       route: '/cookie-policy',
-      title: 'Политика использования файлов cookie | Whale Wizard',
+      title: 'Политика использования cookie | Whale Wizard',
       description: 'Какие cookie, пиксели и счётчики использует сайт, зачем они нужны и как в один клик изменить своё согласие на их использование.',
       h1: 'Политика использования файлов cookie',
       lead: `Правила использования cookie и аналитических технологий. Редакция от ${content.LEGAL_UPDATED_AT}`,
@@ -2476,7 +2485,7 @@ async function renderBlogPages(articles, baseHtml, content) {
     articles: blogArticles,
     seedArticles: seeds['/blog'],
     route: '/blog',
-    title: 'Блог о таргете и Google Ads: как получать заявки из рекламы | Whale Wizard',
+    title: 'Блог о таргете Meta Ads и Google Ads | Whale Wizard',
     description: 'Статьи о рекламе в Instagram, Facebook и Google Ads: запуск, снижение цены заявки, аналитика, продвижение мобильных приложений. Практика без воды и обещаний.',
     h1: 'Решения для реальных задач',
     lead: 'Выберите, что нужно решить. Покажу разборы, которые помогают принять решение, а не пересказывают справку рекламного кабинета.',
@@ -2488,7 +2497,7 @@ async function renderBlogPages(articles, baseHtml, content) {
     articles: caseArticles,
     seedArticles: seeds['/cases'],
     route: '/cases',
-    title: 'Кейсы по таргету и Google Ads: бюджеты, цена заявки, ROI | Whale Wizard',
+    title: 'Кейсы по таргету Meta Ads и Google Ads | Whale Wizard',
     description: 'Кейсы рекламы в Instagram, Facebook и Google: задача, бюджет, цена заявки, ROI и что сработало. Премиум-услуги, e-commerce, инфобизнес, B2C, мобильные приложения.',
     h1: 'Найдите кейс, похожий на ваш проект',
     lead: 'Фильтруйте по нише и каналу. В карточках указаны только опубликованные показатели проекта.',
@@ -2601,7 +2610,7 @@ function validateGeneratedOutput(staticPages = [], latestArticles = [], homeArti
     '<div id="root"',
     'type="module"',
     'application/ld+json',
-    '"@type":"ProfessionalService"',
+    '"@type":"Organization"',
     '"@type":"WebSite"',
     // Первый экран гидратируется: маркеры для main.tsx и настоящий хиро в #root.
     'data-ww-first-screen="/"',

@@ -15,7 +15,7 @@ export default function CookiePolicy() {
   return (
     <>
       <SEO
-        title="Политика использования файлов cookie"
+        title="Политика использования cookie"
         description="Какие cookie, пиксели и счётчики использует сайт, зачем они нужны и как в один клик изменить своё согласие на их использование."
         url="/cookie-policy/"
       />

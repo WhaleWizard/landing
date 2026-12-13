@@ -264,7 +264,7 @@ test('сведения об организации совпадают в React �
     return line ? line.slice(name.length + 1).replace(/,$/, '').trim() : null;
   };
 
-  for (const name of ['areaServed', 'availableLanguage', 'serviceType', 'email', 'sameAs']) {
+  for (const name of ['areaServed', 'availableLanguage', 'contactType', 'email', 'sameAs']) {
     const left = field(seo, name);
     const right = field(generator, name);
     assert.ok(left, `${name} пропало из SEO.tsx`);
@@ -275,7 +275,8 @@ test('сведения об организации совпадают в React �
 test('охват не заявляет стран, под которыми нет языковых версий', () => {
   // Прежде здесь стоял список RU/US/AE/TR/EU: сайт обещал поиску пять
   // регионов, не имея ни одной локализованной версии и ни одного упоминания
-  // географии в текстах. Заявленный охват должен подкрепляться языком.
+  // географии в текстах. Заявленный охват должен подкрепляться языком
+  // (внутри валидного Schema.org contactPoint у Organization).
   for (const path of ['src/app/components/SEO.tsx', 'scripts/generate-pages.js']) {
     const source = readFileSync(path, 'utf8');
     const areaServed = source.match(/^\s*areaServed:\s*(.+?),\s*$/m);
@@ -284,7 +285,7 @@ test('охват не заявляет стран, под которыми не�
       !areaServed[1].includes('['),
       `${path}: вернулся список стран — под него нужны hreflang и локализованный контент`,
     );
-    assert.match(source, /^\s*availableLanguage:\s*'ru',\s*$/m,
+    assert.match(source, /^\s*availableLanguage:\s*\['Russian'\],\s*$/m,
       `${path}: охват без указания языка снова заявляет больше, чем есть`);
   }
 });

@@ -181,8 +181,8 @@ export const META_APPS_TESTIMONIAL_CONTENT: TestimonialsContent = {
 export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'service' | 'theme'>> = {
   'meta-ads': {
     seo: {
-      title: 'Таргетолог Meta Ads: настройка таргетированной рекламы в Instagram и Facebook',
-      description: 'Настройка и ведение таргетированной рекламы в Instagram и Facebook: оффер, связки, креативы, Meta Pixel, Conversions API (CAPI) и CRM. Заявки и окупаемые продажи. Удалённо по всему миру.',
+      title: 'Таргетированная реклама Instagram и Facebook',
+      description: 'Таргетолог Meta Ads: настройка и ведение рекламы в Instagram и Facebook под заявки и продажи. Оффер, креативы, Pixel, Conversions API и CRM. Удалённо по всему миру.',
       url: '/meta-ads/',
     },
     hero: {
@@ -342,7 +342,7 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
   },
   'google-ads': {
     seo: {
-      title: 'Настройка и ведение Google Ads: контекстная реклама под ключ',
+      title: 'Настройка контекстной рекламы Google Ads',
       description: 'Специалист по Google Ads: настройка контекстной рекламы под ключ для B2B, услуг и e-commerce — Search, Shopping и Performance Max. Аналитика GA4, Enhanced Conversions и CRM. Удалённо по всему миру.',
       url: '/google-ads/',
     },
@@ -500,7 +500,7 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
   },
   'meta-apps': {
     seo: {
-      title: 'Продвижение мобильных приложений в Meta Ads под ключ',
+      title: 'Продвижение мобильных приложений в Meta Ads',
       description: 'Настраиваю рекламу приложений iOS и Android в Instagram и Facebook. Проверяю SDK и MMP, готовлю креативы и веду кампании по регистрациям, покупкам или подпискам.',
       url: '/meta-apps/',
     },
@@ -661,7 +661,7 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
   },
   consult: {
     seo: {
-      title: 'Консультация таргетолога и аудит рекламного кабинета — $70',
+      title: 'Аудит рекламы и консультация таргетолога',
       description: 'Консультация по рекламе Meta Ads и Google Ads за $70: глубокий аудит рекламного кабинета, проверка подрядчика, разбор связок и окупаемости. 60–90 минут с пошаговым планом на 30 дней.',
       url: '/consult/',
     },
@@ -1223,7 +1223,7 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
         >
           <Cases
             content={config.cases}
-            moreHref={`/cases/?from=${service}`}
+            moreHref="/cases/"
           />
         </DeferredSection>],
         ['cta', <DeferredSection key="cta" heights={{ mobile: 410, tablet: 390, desktop: 371 }}>

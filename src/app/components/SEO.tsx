@@ -130,11 +130,14 @@ export default function SEO({
 
     upsertJsonLd('ld-organization', {
       '@context': 'https://schema.org',
-      '@type': 'ProfessionalService',
+      '@type': 'Organization',
       '@id': `${SITE_URL}/#organization`,
       name: siteTitle,
       url: SITE_URL,
-      logo: `${SITE_URL}/images/brand/whale-wizard.png`,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE_URL}/images/brand/whale-wizard.png`,
+      },
       image: absoluteImage,
       description: 'Таргетолог Meta Ads и специалист по Google Ads: настройка и ведение рекламы в Instagram, Facebook и Google под заявки, продажи и установки приложений.',
       alternateName: ['WhaleWzrd', 'whalewzrd.com'],
@@ -164,13 +167,13 @@ export default function SEO({
         url: `${SITE_URL}/about/`,
       },
       email: 'white@whalewzrd.com',
-      // Услуга удалённая и на русском — это единственное, что здесь правда.
-      // Прежний список RU/US/AE/TR/EU заявлял охват, которого нечем подтвердить:
-      // география не упоминается ни в одном тексте сайта, локализованных версий
-      // нет, а Узбекистан, откуда работает владелец, в список даже не входил.
-      areaServed: 'Worldwide',
-      availableLanguage: 'ru',
-      serviceType: ['Таргетированная реклама в Instagram и Facebook', 'Настройка и ведение Google Ads', 'Продвижение мобильных приложений', 'Performance-маркетинг', 'Лидогенерация'],
+      contactPoint: {
+        '@type': 'ContactPoint',
+        email: 'white@whalewzrd.com',
+        contactType: 'customer support',
+        areaServed: 'Worldwide',
+        availableLanguage: ['Russian'],
+      },
       sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
     });
 
@@ -182,7 +185,10 @@ export default function SEO({
       inLanguage: 'ru',
       potentialAction: {
         '@type': 'SearchAction',
-        target: `${SITE_URL}/blog?search={search_term_string}`,
+        target: {
+          '@type': 'EntryPoint',
+          urlTemplate: `${SITE_URL}/blog/?search={search_term_string}`,
+        },
         'query-input': 'required name=search_term_string',
       },
     });

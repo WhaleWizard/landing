@@ -132,6 +132,21 @@ function isSafeIframeSrc(src: string): boolean {
 
 type Purifier = typeof DOMPurify;
 
+const STATIC_ROUTE_SLUGS = new Set([
+  'meta-ads', 'meta-apps', 'google-ads', 'consult',
+  'blog', 'cases', 'about', 'faq', 'marketing-glossary',
+  'calculator', 'roi-calculator', 'privacy-policy', 'offer', 'cookie-policy',
+]);
+
+function normalizeInternalStaticHref(href: string): string {
+  const match = href.match(/^(https?:\/\/(?:www\.)?whalewzrd\.com)?\/([a-z0-9-]+)([?#].*)?$/i);
+  if (!match) return href;
+  const [, origin = '', slug, suffix = ''] = match;
+  if (!STATIC_ROUTE_SLUGS.has(slug.toLowerCase())) return href;
+  const normalizedOrigin = origin ? 'https://www.whalewzrd.com' : '';
+  return `${normalizedOrigin}/${slug.toLowerCase()}/${suffix}`;
+}
+
 function withHooks(instance: Purifier): Purifier {
   instance.addHook('uponSanitizeElement', (node, data) => {
     if (data.tagName === 'iframe') {
@@ -172,7 +187,9 @@ function withHooks(instance: Purifier): Purifier {
   instance.addHook('afterSanitizeAttributes', (node) => {
     if (node.nodeName?.toLowerCase() === 'a') {
       const element = node as Element;
-      const href = element.getAttribute('href') || '';
+      const rawHref = element.getAttribute('href') || '';
+      const href = normalizeInternalStaticHref(rawHref);
+      if (href && href !== rawHref) element.setAttribute('href', href);
       const target = element.getAttribute('target') || '';
       if (target === '_blank' || /^https?:\/\//i.test(href)) {
         element.setAttribute('rel', 'noopener noreferrer');

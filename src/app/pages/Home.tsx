@@ -28,7 +28,7 @@ import SectionErrorBoundary from '../components/SectionErrorBoundary';
 // import '../../styles/cosmic-hero.css' -> consolidated into src/styles/index.css for single-stylesheet SSR CRP
 
 const defaultHomeSeo = {
-  title: 'Таргетолог Instagram и Facebook, специалист по Google Ads',
+  title: 'Таргетолог Meta Ads и Google Ads — реклама',
   description: 'Настраиваю и веду рекламу в Instagram, Facebook и Google для бизнеса и мобильных приложений: заявки, продажи, установки. Pixel, Conversions API, GA4 и данные CRM. Удалённо, по всему миру.',
 };
 const defaultHomeSettings: LandingLayout & { seo: typeof defaultHomeSeo } = { seo: defaultHomeSeo };

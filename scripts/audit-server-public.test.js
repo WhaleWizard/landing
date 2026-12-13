@@ -244,7 +244,7 @@ function sectionShellHtml() {
     <link rel="canonical" href="${SITE}/blog/">
     <link rel="alternate" hreflang="ru" href="${SITE}/blog/">
     <link rel="modulepreload" href="/assets/BlogPage-test.js">
-    <script id="ld-organization" type="application/ld+json">{"@type":"ProfessionalService"}</script>
+    <script id="ld-organization" type="application/ld+json">{"@type":"Organization"}</script>
     <script id="ld-breadcrumbs" type="application/ld+json">{"@type":"BreadcrumbList"}</script>
   </head><body>
     <div id="root"><ul data-marker="section-list"><li>list</li></ul></div>

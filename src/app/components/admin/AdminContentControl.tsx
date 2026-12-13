@@ -115,7 +115,7 @@ const DEFAULT_HERO_TITLE_ANIMATION: EditableContent['hero']['titleAnimation'] = 
 };
 
 const HOME_SEO = {
-  title: 'Таргетолог Instagram и Facebook, специалист по Google Ads',
+  title: 'Таргетолог Meta Ads и Google Ads — реклама',
   description: 'Настраиваю и веду рекламу в Instagram, Facebook и Google для бизнеса и мобильных приложений: заявки, продажи, установки. Pixel, Conversions API, GA4 и данные CRM. Удалённо, по всему миру.',
 };
 

@@ -98,11 +98,6 @@ type NavItem = {
   href?: string;
 };
 
-/** Ключ страницы услуги для ?from= — по нему кейсы знают, куда вернуть. */
-function serviceFromKey(pathname: string): string {
-  return pathname.replace(/^\/+|\/+$/g, '') || 'home';
-}
-
 function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -246,13 +241,13 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
       { label: 'Отзывы', anchor: 'about', action: () => scrollToSection('about') },
       // Со страниц услуг раньше не было выхода в контентные разделы:
       // все пункты вели на якоря внутри той же страницы.
-      { label: 'Все кейсы', href: `/cases/?from=${serviceFromKey(location.pathname)}`, action: () => { navigate(`/cases/?from=${serviceFromKey(location.pathname)}`, { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/cases', routePath: '/cases' },
+      { label: 'Все кейсы', href: '/cases/', action: () => { navigate('/cases/', { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/cases', routePath: '/cases' },
       { label: 'Блог', href: '/blog/', action: () => { navigate('/blog/', { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/blog', routePath: '/blog' },
     ]
     : variant === 'content'
       ? [
         { label: 'Услуги', action: () => scrollToSection('services'), preloadRoute: sectionsPath },
-        { label: 'Кейсы', href: `/cases/${location.pathname.startsWith('/cases/') ? location.search : ''}`, action: () => { navigate(`/cases/${location.pathname.startsWith('/cases/') ? location.search : ''}`, { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/cases', routePath: '/cases' },
+        { label: 'Кейсы', href: '/cases/', action: () => { navigate('/cases/', { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/cases', routePath: '/cases' },
         { label: 'Блог', href: '/blog/', action: () => { navigate('/blog/', { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/blog', routePath: '/blog' },
         { label: 'О нас', action: () => scrollToSection('about'), preloadRoute: sectionsPath },
         { label: 'FAQ', href: '/faq/', action: () => { navigate('/faq/', { state: withReturnTo(location) }); setIsMobileMenuOpen(false); }, preloadRoute: '/faq', routePath: '/faq' },

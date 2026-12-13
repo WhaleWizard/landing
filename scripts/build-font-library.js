@@ -172,6 +172,15 @@ function renderCss(resolved) {
   return `${header}\n${blocks.join('\n\n')}\n`;
 }
 
+export function minifyCss(css) {
+  return String(css || '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*\n\s*/g, '')
+    .replace(/\s*([{}:;,])\s*/g, '$1')
+    .replace(/;}/g, '}')
+    .trim();
+}
+
 function renderCatalog(resolved) {
   const rows = resolved.map(({ entry, weights }) => `  {
     id: '${entry.id}',
@@ -288,8 +297,9 @@ async function main() {
     return byCategory || left.entry.family.localeCompare(right.entry.family, 'en');
   });
 
-  writeFileSync(CSS_PATH, renderCss(resolved), 'utf8');
-  writeFileSync(PUBLIC_CSS_PATH, renderCss(resolved), 'utf8');
+  const css = renderCss(resolved);
+  writeFileSync(CSS_PATH, css, 'utf8');
+  writeFileSync(PUBLIC_CSS_PATH, minifyCss(css), 'utf8');
   writeFileSync(CATALOG_PATH, renderCatalog(resolved), 'utf8');
   writeFileSync(SERVER_IDS_PATH, renderServerIds(resolved), 'utf8');
 

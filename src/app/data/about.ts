@@ -22,7 +22,7 @@ export type AboutContent = {
 };
 
 const ABOUT_SEO = {
-  title: 'Руслан (Whale Wizard) — таргетолог Meta Ads и Google Ads',
+  title: 'Руслан — таргетолог Meta Ads и Google Ads',
   description: 'О Руслане, который работает под псевдонимом Whale Wizard. Как я пришёл в таргет, как веду рекламу в Meta Ads и Google Ads и почему занимаюсь продвижением приложений.',
 } as const;
 

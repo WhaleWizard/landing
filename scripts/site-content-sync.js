@@ -102,7 +102,10 @@ function exactLegacyTypography(value) {
 export const SUPERSEDED_STORED_FIELDS = {
   'service:meta-ads': [
     ['seo', 'title', 'Настройка Meta Ads для заявок и продаж'],
+    ['seo', 'title', 'Таргетолог Meta Ads: настройка рекламы в Instagram и Facebook'],
+    ['seo', 'title', 'Таргетолог Meta Ads: настройка таргетированной рекламы в Instagram и Facebook'],
     ['seo', 'description', 'Запуск и ведение рекламы в Facebook и Instagram: оффер, креативы, Meta Pixel, Conversions API и передача статусов лидов из CRM.'],
+    ['seo', 'description', 'Настройка и ведение таргетированной рекламы в Instagram и Facebook под заявки и продажи, а не клики: оффер, креативы, Pixel и Conversions API, статусы лидов из CRM. Удалённо, по всему миру.'],
     ['hero', 'badge', 'Meta Ads для заявок и продаж'],
     ['cases', 'description', 'Четыре опубликованных кейса из разных ниш. В карточках — фактические показатели проектов; названия клиентов скрыты по условиям NDA.'],
   ],

@@ -76,6 +76,7 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
       const siteUrl = getSiteUrl(env, request);
       const target = new URL(`${sectionPath}/`, `${siteUrl}/`);
       target.search = requestUrl.search;
+      target.searchParams.delete('from');
       return new Response(null, {
         status: 301,
         headers: {
@@ -87,6 +88,20 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
 
     if (!isBot) {
       return next();
+    }
+
+    if (requestUrl.searchParams.has('from')) {
+      const siteUrl = getSiteUrl(env, request);
+      const target = new URL(`${sectionPath}/`, `${siteUrl}/`);
+      target.search = requestUrl.search;
+      target.searchParams.delete('from');
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: target.toString(),
+          'Cache-Control': CACHE_CONTROL.noStore,
+        },
+      });
     }
 
     const isCases = sectionPath === '/cases';

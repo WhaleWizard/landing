@@ -723,7 +723,7 @@ export default function CasesPage() {
   return (
     <>
       <SEO
-        title="Кейсы по таргету и Google Ads: бюджеты, цена заявки, ROI"
+        title="Кейсы по таргету Meta Ads и Google Ads"
         description="Кейсы рекламы в Instagram, Facebook и Google: задача, бюджет, цена заявки, ROI и что сработало. Премиум-услуги, e-commerce, инфобизнес, B2C, мобильные приложения."
         url="/cases/"
       />

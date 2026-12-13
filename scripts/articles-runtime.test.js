@@ -696,7 +696,7 @@ test('a live article without a generated directory keeps the neutral section she
   const sectionHead = `
     <link rel="modulepreload" href="/assets/BlogPage-test.js">
     <link rel="stylesheet" href="/assets/BlogPage-test.css">
-    <script id="ld-organization" type="application/ld+json">{"@type":"ProfessionalService","name":"Whale Wizard"}</script>
+    <script id="ld-organization" type="application/ld+json">{"@type":"Organization","name":"Whale Wizard"}</script>
     <script id="ld-breadcrumbs" type="application/ld+json">{"@type":"BreadcrumbList","name":"Blog index"}</script>
   `;
   const homeHead = `

@@ -1330,7 +1330,7 @@ function BlogPageComponent() {
     <>
       <Navbar variant="content" />
       <SEO
-        title={isCasesRoute ? 'Кейсы по таргету и Google Ads: бюджеты, цена заявки, ROI' : 'Блог о таргете и Google Ads: как получать заявки из рекламы'}
+        title={isCasesRoute ? 'Кейсы по таргету Meta Ads и Google Ads' : 'Блог о таргете Meta Ads и Google Ads'}
         description={isCasesRoute ? 'Кейсы рекламы в Instagram, Facebook и Google: задача, бюджет, цена заявки, ROI и что сработало. Премиум-услуги, e-commerce, инфобизнес, B2C, мобильные приложения.' : 'Статьи о рекламе в Instagram, Facebook и Google Ads: запуск, снижение цены заявки, аналитика, продвижение мобильных приложений. Практика без воды и обещаний.'}
         url={isCasesRoute ? '/cases/' : '/blog/'}
       />
@@ -1672,7 +1672,7 @@ function BlogPageComponent() {
                 </p>
               </div>
               <Link
-                to="/cases/?from=blog"
+                to="/cases/"
                 state={withReturnTo(location)}
                 className="group inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-primary to-accent px-6 font-semibold text-white shadow-lg shadow-primary/25 transition-transform hover:scale-[1.03] active:scale-95"
               >

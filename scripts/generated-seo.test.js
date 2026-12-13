@@ -214,7 +214,7 @@ test('every generated HTML route has one coherent SEO contract', () => {
     if (noIndex) {
       assert.equal(jsonLd.length, 0, `${route}: noindex utility page must not carry indexable JSON-LD`);
     } else {
-      assert.ok(types.includes('ProfessionalService'), `${route}: missing organization schema`);
+      assert.ok(types.includes('Organization'), `${route}: missing organization schema`);
       assert.ok(types.includes('WebSite'), `${route}: missing website schema`);
       indexableCanonicals.add(expectedCanonical);
     }

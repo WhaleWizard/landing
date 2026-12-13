@@ -146,6 +146,21 @@ function isAllowedSrcSet(value: string): boolean {
   return candidates.every((candidate) => isAllowedUri(candidate.split(/\s+/)[0] || ''));
 }
 
+const STATIC_ROUTE_SLUGS = new Set([
+  'meta-ads', 'meta-apps', 'google-ads', 'consult',
+  'blog', 'cases', 'about', 'faq', 'marketing-glossary',
+  'calculator', 'roi-calculator', 'privacy-policy', 'offer', 'cookie-policy',
+]);
+
+function normalizeInternalStaticHref(href: string): string {
+  const match = href.match(/^(https?:\/\/(?:www\.)?whalewzrd\.com)?\/([a-z0-9-]+)([?#].*)?$/i);
+  if (!match) return href;
+  const [, origin = '', slug, suffix = ''] = match;
+  if (!STATIC_ROUTE_SLUGS.has(slug.toLowerCase())) return href;
+  const normalizedOrigin = origin ? 'https://www.whalewzrd.com' : '';
+  return `${normalizedOrigin}/${slug.toLowerCase()}/${suffix}`;
+}
+
 function sanitizeAttributes(element: Element): void {
   const tag = element.tagName.toLowerCase();
   for (const attribute of Array.from(element.attributes)) {
@@ -172,7 +187,9 @@ function sanitizeAttributes(element: Element): void {
   }
 
   if (tag === 'a') {
-    const href = element.getAttribute('href') || '';
+    const rawHref = element.getAttribute('href') || '';
+    const href = normalizeInternalStaticHref(rawHref);
+    if (href && href !== rawHref) element.setAttribute('href', href);
     const target = element.getAttribute('target') || '';
     if (target === '_blank' || /^https?:\/\//i.test(href)) {
       element.setAttribute('rel', 'noopener noreferrer');

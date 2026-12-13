@@ -145,6 +145,21 @@ function isAllowedSrcSet(value = '') {
   return candidates.every((candidate) => isAllowedUri(candidate.split(/\s+/)[0] || ''));
 }
 
+const STATIC_ROUTE_SLUGS = new Set([
+  'meta-ads', 'meta-apps', 'google-ads', 'consult',
+  'blog', 'cases', 'about', 'faq', 'marketing-glossary',
+  'calculator', 'roi-calculator', 'privacy-policy', 'offer', 'cookie-policy',
+]);
+
+function normalizeInternalStaticHref(href = '') {
+  const match = String(href).match(/^(https?:\/\/(?:www\.)?whalewzrd\.com)?\/([a-z0-9-]+)([?#].*)?$/i);
+  if (!match) return href;
+  const [, origin = '', slug, suffix = ''] = match;
+  if (!STATIC_ROUTE_SLUGS.has(slug.toLowerCase())) return href;
+  const normalizedOrigin = origin ? 'https://www.whalewzrd.com' : '';
+  return `${normalizedOrigin}/${slug.toLowerCase()}/${suffix}`;
+}
+
 export function createArticleSanitizer({ imageManifest = {} } = {}) {
   const { window } = new JSDOM('<!doctype html><html><body></body></html>');
   const purify = createDOMPurify(window);
@@ -189,7 +204,9 @@ export function createArticleSanitizer({ imageManifest = {} } = {}) {
     const tag = node.nodeName?.toLowerCase();
 
     if (tag === 'a') {
-      const href = node.getAttribute('href') || '';
+      const rawHref = node.getAttribute('href') || '';
+      const href = normalizeInternalStaticHref(rawHref);
+      if (href && href !== rawHref) node.setAttribute('href', href);
       const target = node.getAttribute('target') || '';
       if (target === '_blank' || /^https?:\/\//i.test(href)) node.setAttribute('rel', 'noopener noreferrer');
     }

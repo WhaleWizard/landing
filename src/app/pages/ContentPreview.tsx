@@ -475,7 +475,7 @@ function ContentPreviewSurface({
       {/* moreHref повторяет ссылку живой страницы: без неё в кадре не было
           кнопки «Перейти ко всем кейсам», и высота блока не сходилась. */}
       {section === 'cases' && cases ? (
-        <Cases content={cases} moreHref={page === 'home' ? '/cases' : `/cases?from=${page}`} staticMotion />
+        <Cases content={cases} moreHref="/cases/" staticMotion />
       ) : null}
       {section === 'cta' && cta ? <CallToAction content={cta} /> : null}
       {section === 'testimonials' ? (

@@ -162,7 +162,10 @@ function articleJsonLd(siteUrl: string, article: Article, sectionPath = getArtic
       image: [image],
       ...(publishedDate ? { datePublished: publishedDate } : {}),
       ...(modifiedDate ? { dateModified: modifiedDate } : {}),
-      mainEntityOfPage: canonical,
+      mainEntityOfPage: {
+        '@type': 'WebPage',
+        '@id': canonical,
+      },
       author: {
         '@type': 'Person',
         name: 'Руслан (Whale Wizard)',
@@ -410,6 +413,9 @@ ${safeContent}
             <li><a href="/marketing-glossary/">Глоссарий терминов performance-маркетинга и формулы</a></li>
             <li><a href="/cases/">Все кейсы и результаты клиентов с подтверждёнными бюджетами</a></li>
             <li><a href="/about/">Обо мне</a></li>
+            <li><a href="/privacy-policy/">Политика конфиденциальности</a></li>
+            <li><a href="/offer/">Публичная оферта</a></li>
+            <li><a href="/cookie-policy/">Политика использования cookie</a></li>
           </ul>
         </nav>
       </footer>
@@ -472,10 +478,10 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
   const isCases = sectionPath === '/cases';
   const sectionLabel = getSectionLabel(sectionPath);
   const baseTitle = isCases
-    ? 'Кейсы по таргету и Google Ads: бюджеты, цена заявки, ROI'
+    ? 'Кейсы по таргету Meta Ads и Google Ads'
     : topicLabel
-      ? `${topicLabel}: статьи о рекламе и аналитике`
-      : 'Блог о таргете и Google Ads: как получать заявки из рекламы';
+      ? `${topicLabel}: статьи о рекламе`
+      : 'Блог о таргете Meta Ads и Google Ads';
   const pageSuffix = page > 1 ? ` — страница ${page}` : '';
   const title = `${baseTitle}${pageSuffix} | Whale Wizard`;
   const description = isCases
@@ -598,6 +604,9 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
           <li><a href="/calculator/">Калькулятор бюджета</a></li>
           <li><a href="/roi-calculator/">Калькулятор окупаемости</a></li>
           <li><a href="/about/">Обо мне</a></li>
+          <li><a href="/privacy-policy/">Политика конфиденциальности</a></li>
+          <li><a href="/offer/">Публичная оферта</a></li>
+          <li><a href="/cookie-policy/">Политика использования cookie</a></li>
           <li><a href="/sitemap.xml">Карта сайта (XML)</a></li>
           <li><a href="/feed.xml">RSS-лента</a></li>
         </ul>

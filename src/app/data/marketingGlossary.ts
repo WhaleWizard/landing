@@ -62,7 +62,7 @@ export interface GlossaryCollection {
 }
 
 export const MARKETING_GLOSSARY_SEO = {
-  title: 'Словарь рекламных терминов: CPL, ROAS, CPI, CAPI простыми словами',
+  title: 'Словарь маркетинга: CPL, ROAS, CPI, CAPI',
   description: 'Простые определения терминов рекламы и аналитики: CPL, CPA, ROAS, ROMI, CPI, LTV, Pixel, Conversions API, MMP — с формулами, ограничениями и примерами для Meta Ads и Google Ads.',
   h1: 'Словарь маркетинга без лишнего жаргона',
   lead: 'Найдите термин, проверьте формулу и ограничения или откройте подборку Meta Apps — от событий и deep links до ATT, SKAdNetwork и экономики когорт.',
