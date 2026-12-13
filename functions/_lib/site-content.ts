@@ -4,6 +4,7 @@ import { normalizeLandingSections } from '../../src/app/data/landingLayout';
 export const SERVICE_CONTENT_KEYS = [
   'service:meta-ads',
   'service:meta-apps',
+  'service:online-schools',
   'service:google-ads',
   'service:consult',
 ] as const;

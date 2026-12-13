@@ -142,6 +142,9 @@ const MetaAppsPage = lazyServiceLanding('meta-apps', [
   loadHero,
   loadMetaAppsHeroVisual,
 ]);
+const OnlineSchoolsPage = lazyServiceLanding('online-schools', [
+  loadHero,
+]);
 
 
 function RouteErrorBoundary() {
@@ -559,6 +562,7 @@ export const routes: RouteObject[] = [
       { path: 'marketing-glossary', element: <LazyWrapper><MarketingGlossaryPage /></LazyWrapper> },
       { path: 'meta-ads', element: <LazyWrapper><MetaAdsPage /></LazyWrapper> },
       { path: 'meta-apps', element: <LazyWrapper><MetaAppsPage /></LazyWrapper> },
+      { path: 'online-schools', element: <LazyWrapper><OnlineSchoolsPage /></LazyWrapper> },
       { path: 'google-ads', element: <LazyWrapper><GoogleAdsPage /></LazyWrapper> },
       { path: 'consult', element: <LazyWrapper><ConsultPage /></LazyWrapper> },
       { path: 'api/article', Component: ApiArticleRedirect },

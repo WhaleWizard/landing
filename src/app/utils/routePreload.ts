@@ -94,6 +94,12 @@ function routeLoader(pathname: string): { key: string; loader: RouteLoader } | n
       ]),
     };
   }
+  if (pathname === '/online-schools' || pathname === '/online-schools/') {
+    return {
+      key: 'online-schools',
+      loader: () => Promise.all([loadServiceLandingPage(), loadHero()]),
+    };
+  }
   return null;
 }
 

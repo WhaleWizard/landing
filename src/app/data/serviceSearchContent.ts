@@ -1,6 +1,6 @@
-const launchPlan = '/blog/plan-zapuska-reklamy-na-30-dney-meta-ads-google-ads-pod-klyuch';
 const conciergeCase = '/cases/prodvizhenie-premialnogo-konserzh-servisa-klienty-i-trafik-dlya-konserzh-servisa-cherez-targetirovannuyu-reklamu';
 const searchAndPmax = '/blog/google-ads-v-2026-kak-svyazka-search-performance-max-daet-stabilnyy-roi';
+const onlineSchoolGuide = '/blog/targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads';
 
 // Полоса полезных ссылок внизу страниц услуг (после формы заявки, перед подвалом).
 // Короткий заголовок и две ссылки: блок нужен поиску как внутренняя перелинковка,
@@ -9,7 +9,7 @@ export const serviceSearchContent = {
   'meta-ads': {
     title: 'Таргет для онлайн-школ и экспертов',
     links: [
-      { href: launchPlan, label: 'План запуска на 30 дней' },
+      { href: '/online-schools/', label: 'Продвижение онлайн-школ' },
       { href: conciergeCase, label: 'Кейс: качество заявок по CRM' },
     ],
   },
@@ -18,6 +18,13 @@ export const serviceSearchContent = {
     links: [
       { href: '/roi-calculator/', label: 'Калькулятор окупаемости' },
       { href: '/consult/', label: 'Аудит текущих кампаний' },
+    ],
+  },
+  'online-schools': {
+    title: 'Онлайн-школы: экономика и трафик',
+    links: [
+      { href: onlineSchoolGuide, label: 'Как окупать трафик школы' },
+      { href: '/roi-calculator/', label: 'Калькулятор окупаемости (ROI)' },
     ],
   },
   'google-ads': {

@@ -45,6 +45,7 @@ export const SSR_ROUTES = [
   '/',
   '/meta-ads',
   '/meta-apps',
+  '/online-schools',
   '/google-ads',
   '/consult',
   '/about',

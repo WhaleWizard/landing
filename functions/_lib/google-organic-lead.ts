@@ -14,7 +14,7 @@ interface OrganicLeadSignal {
 }
 
 const googleHost = /^(?:www\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})$/;
-const staticEntry = /^\/(?:meta-ads|meta-apps|google-ads|consult|blog|cases|about|faq|calculator|roi-calculator|marketing-glossary)\/?$/;
+const staticEntry = /^\/(?:meta-ads|meta-apps|online-schools|google-ads|consult|blog|cases|about|faq|calculator|roi-calculator|marketing-glossary)\/?$/;
 const articleEntry = /^\/(?:blog|cases)\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/;
 
 export function googleOrganicLandingPath(signal: OrganicLeadSignal): string {

@@ -12,6 +12,7 @@ export type CaseCatalogMeta = {
 export const CASE_BACK_TARGETS: Record<string, { path: string; label: string }> = {
   'meta-apps': { path: '/meta-apps', label: 'Meta Apps' },
   'meta-ads': { path: '/meta-ads', label: 'Meta Ads' },
+  'online-schools': { path: '/online-schools', label: 'Онлайн-школы' },
   'google-ads': { path: '/google-ads', label: 'Google Ads' },
   consult: { path: '/consult', label: 'Консультации' },
 };

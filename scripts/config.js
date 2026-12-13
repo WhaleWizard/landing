@@ -36,6 +36,7 @@ export const STATIC_ROUTES = [
   '/roi-calculator',
   '/meta-ads',
   '/meta-apps',
+  '/online-schools',
   '/google-ads',
   '/consult',
   '/privacy-policy',

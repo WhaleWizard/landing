@@ -153,7 +153,7 @@ export function isTrackingExcludedPath(path: string): boolean {
 function isMeaningfulContentPath(path: string): boolean {
   const normalized = normalizeTrackingPath(path);
   return normalized === '/'
-    || /^\/(meta-ads|google-ads|consult|meta-apps|blog|cases|faq|marketing-glossary|calculator|roi-calculator)(?:\/|$)/.test(normalized);
+    || /^\/(meta-ads|google-ads|consult|meta-apps|online-schools|blog|cases|faq|marketing-glossary|calculator|roi-calculator)(?:\/|$)/.test(normalized);
 }
 
 const DEFAULT_GTM_ID = 'GTM-T88BWXVV';
@@ -1224,6 +1224,13 @@ const SERVICE_CONTENT: Record<string, MetaPageContent> = {
     content_category: 'mobile_app_growth_service',
     content_type: 'service',
     content_ids: ['meta-apps'],
+  },
+  '/online-schools': {
+    service: 'Продвижение онлайн-школ',
+    content_name: 'Online schools ads landing',
+    content_category: 'edtech_acquisition_service',
+    content_type: 'service',
+    content_ids: ['online-schools'],
   },
   '/google-ads': {
     service: 'Google Ads',

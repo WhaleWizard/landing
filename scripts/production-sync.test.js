@@ -32,6 +32,7 @@ test('only published D1 page overrides enter the local production snapshot', () 
     ['site:home', { success: true, source: 'static', content: null }],
     ['service:meta-ads', { success: true, source: 'd1', content: { hero: { titlePrefix: 'Live' } } }],
     ['service:meta-apps', { success: true, source: 'static', content: null }],
+    ['service:online-schools', { success: true, source: 'static', content: null }],
     ['service:google-ads', { success: true, source: 'static', content: null }],
     ['service:consult', { success: true, source: 'static', content: null }],
     ['site:faq', { success: true, source: 'static', content: null }],
@@ -145,7 +146,7 @@ test('end-to-end sync validates every response before writing all three snapshot
     });
 
     assert.deepEqual(result, { articles: 1, siteSections: 0, mediaReferences: 0 });
-    assert.equal(seenSignals.length, 8);
+    assert.equal(seenSignals.length, 9);
     assert.ok(seenSignals.every((signal) => signal instanceof AbortSignal));
     const privateArticles = JSON.parse(readFileSync(join(root, 'data', 'articles.local.json'), 'utf8'));
     const publicArticles = JSON.parse(readFileSync(join(root, 'public', 'articles.seed.json'), 'utf8'));

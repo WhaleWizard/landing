@@ -99,7 +99,7 @@ test('published section layout controls SSR order and removes links to hidden ta
 });
 
 test('every marketing route renders a visible hero without entrance styles or bundled asset URLs', async () => {
-  const marketingRoutes = ['/', '/meta-ads', '/meta-apps', '/google-ads', '/consult'];
+  const marketingRoutes = ['/', '/meta-ads', '/meta-apps', '/online-schools', '/google-ads', '/consult'];
   for (const route of marketingRoutes) {
     const key = route === '/' ? 'site:home' : `service:${route.slice(1)}`;
     const html = await renderRoute(route, { siteContent: { key, content: null } });

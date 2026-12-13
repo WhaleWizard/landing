@@ -124,6 +124,7 @@ const PAGES: Array<{ value: EditorPage; label: string; path: string; key: string
   { value: 'about', label: 'Обо мне', path: '/about/', key: ABOUT_CONTENT_KEY },
   { value: 'meta-ads', label: 'Meta Ads', path: '/meta-ads', key: 'service:meta-ads' },
   { value: 'meta-apps', label: 'Meta Apps', path: '/meta-apps', key: 'service:meta-apps' },
+  { value: 'online-schools', label: 'Онлайн-школы', path: '/online-schools', key: 'service:online-schools' },
   { value: 'google-ads', label: 'Google Ads', path: '/google-ads', key: 'service:google-ads' },
   { value: 'consult', label: 'Консультация', path: '/consult', key: 'service:consult' },
 ];

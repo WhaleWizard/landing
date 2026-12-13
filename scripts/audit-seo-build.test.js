@@ -97,6 +97,7 @@ test('F-120: internal links and static route references include trailing slashes
   const staticRoutes = [
     '/meta-ads/',
     '/meta-apps/',
+    '/online-schools/',
     '/google-ads/',
     '/consult/',
     '/blog/',
@@ -142,6 +143,7 @@ test('F-098 & F-122: public/llms.txt content accuracy and canonical trailing sla
   const expectedCanonicals = [
     'https://www.whalewzrd.com/meta-ads/',
     'https://www.whalewzrd.com/meta-apps/',
+    'https://www.whalewzrd.com/online-schools/',
     'https://www.whalewzrd.com/google-ads/',
     'https://www.whalewzrd.com/consult/',
     'https://www.whalewzrd.com/blog/',
@@ -264,6 +266,9 @@ test('SEO Phase 2A: article service link falls back by category and /cases/ bot 
   assert.equal(articleLinks.getArticleServiceLink('any-meta-article', 'Реклама в Instagram и Facebook')?.href, '/meta-ads/');
   assert.equal(articleLinks.getArticleServiceLink('any-analytics-article', 'Аналитика и трекинг')?.href, '/consult/');
   assert.equal(articleLinks.getArticleServiceLink('reklama-mobilnyh-prilozheniy-v-meta-ads-ot-trekinga-do-okupaemyh-podpisok')?.href, '/meta-apps/');
+  assert.equal(articleLinks.getArticleServiceLink('targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads')?.href, '/online-schools/');
+  assert.equal(articleLinks.getArticleServiceLink('lid-magnit-shkoly')?.href, '/online-schools/');
+  assert.equal(articleLinks.getArticleServiceLink('any-edtech-article', 'Онлайн-школы')?.href, '/online-schools/');
 
   const casesHtml = seoLib.renderArticleCatalogHtml('https://www.whalewzrd.com', {
     sectionPath: '/cases',
@@ -281,5 +286,6 @@ test('SEO Phase 2A: article service link falls back by category and /cases/ bot 
     .filter(Boolean).length;
   assert.ok(plainWords >= 220, `expected >= 220 words in /cases/ bot HTML, got ${plainWords}`);
   assert.ok(casesHtml.includes('href="/meta-apps/"'), '/cases/ overview must link to /meta-apps/');
+  assert.ok(casesHtml.includes('href="/online-schools/"'), '/cases/ overview must link to /online-schools/');
   assert.ok(casesHtml.includes('Казахстане'), '/cases/ overview must cover target geographies');
 });

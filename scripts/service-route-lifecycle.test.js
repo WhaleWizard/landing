@@ -23,7 +23,7 @@ function resolvedLoader(value) {
   return Object.assign(async () => value, { resolved: value });
 }
 
-for (const service of ['consult', 'meta-ads', 'meta-apps', 'google-ads']) {
+for (const service of ['consult', 'meta-ads', 'meta-apps', 'online-schools', 'google-ads']) {
   test(`${service}: ordinary parent renders preserve DOM, state and mounted animations`, (t) => {
     const previous = { window: globalThis.window, document: globalThis.document };
     const { window } = parseHTML('<html><body><div id="root"></div></body></html>');

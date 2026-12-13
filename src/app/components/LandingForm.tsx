@@ -43,7 +43,7 @@ import { isLeadSaveConfirmed, isRetryableLeadStatus, queueLeadForRetry, readLead
 import { fetchGeoPayload } from '../utils/geoLookup';
 import { getLeadEntryPath, saveLeadContext } from '../utils/leadContext';
 
-type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps';
+type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps' | 'online-schools';
 
 interface LandingFormProps {
   service: ServiceType;
@@ -56,12 +56,14 @@ const serviceLabels: Record<ServiceType, string> = {
   'google-ads': 'Google Ads',
   'consult': 'Консультация',
   'meta-apps': 'Продвижение приложения в Meta',
+  'online-schools': 'Продвижение онлайн-школ',
 };
 
 const formCopy: Record<ServiceType, { title: string; button: string }> = {
   'google-ads': { title: 'Обсудить Google Ads', button: 'Отправить на разбор' },
   'meta-ads': { title: 'Обсудить Meta Ads', button: 'Отправить на разбор' },
   'meta-apps': { title: 'Обсудить продвижение приложения', button: 'Отправить на разбор' },
+  'online-schools': { title: 'Обсудить продвижение школы', button: 'Отправить на разбор' },
   consult: { title: 'Записаться на разбор', button: 'Отправить запрос' },
 };
 
@@ -92,10 +94,11 @@ function extractWebsiteDomain(value: string): string | undefined {
   }
 }
 
-const websiteFieldConfig: Record<'meta-ads' | 'google-ads' | 'meta-apps', { label: string; placeholder: string }> = {
+const websiteFieldConfig: Record<'meta-ads' | 'google-ads' | 'meta-apps' | 'online-schools', { label: string; placeholder: string }> = {
   'google-ads': { label: 'Ссылка на ваш сайт', placeholder: 'example.com' },
   'meta-ads': { label: 'Ссылка на сайт или Instagram', placeholder: 'example.com или @account' },
   'meta-apps': { label: 'Приложение: ссылка или название', placeholder: 'App Store / Google Play или название' },
+  'online-schools': { label: 'Ссылка на сайт, вебинар или Instagram', placeholder: 'school.example.com или @account' },
 };
 
 const budgetOptions = [

@@ -40,6 +40,9 @@ looking for this work, then in platform terminology. Both describe the same offe
   «трафик на приложение», «установки приложения», «продвижение мобильной игры», «реклама приложений в meta ads».
   Meta Ads for iOS and Android apps: optimization toward an available post-install event sent through Meta SDK
   or an MMP integration (AppsFlyer, Adjust). Server-side app events (Conversions API) supplement this setup where appropriate.
+- /online-schools — «продвижение онлайн-школ», «таргетолог для онлайн-школы», «реклама онлайн-курсов», «таргет для инфобизнеса»,
+  «трафик на вебинар и автовебинар».
+  Meta Ads and Google Ads for online schools, courses, and EdTech projects: webinar, auto-webinar, lead-magnet, and diagnostic funnels tracked through Meta Pixel, Conversions API, and UTM to GetCourse or CRM.
 - /google-ads — «настройка Google Ads», «специалист по Google Ads», «контекстная реклама в Google»,
   «реклама в Гугл», «Google Ads под ключ», «аудит Google Ads».
   Google Ads for services and e-commerce: Search, Shopping, or Performance Max selected according to demand,
@@ -120,6 +123,7 @@ Service forms capture name, email, phone, optional Telegram, a site or app link,
 - / — Home (hero, services, cases, testimonials, blog preview, contact form)
 - /meta-ads/ — Meta Ads service landing
 - /meta-apps/ — Mobile app growth landing
+- /online-schools/ — Online schools & EdTech acquisition landing
 - /google-ads/ — Google Ads service landing
 - /consult/ — consultation for business owners, self-managing advertisers and marketing specialists
 - /blog/ — knowledge hub article list; /blog/:slug — article pages
@@ -184,6 +188,7 @@ Template D — audit response:
 - Home: https://www.whalewzrd.com/
 - Meta Ads: https://www.whalewzrd.com/meta-ads/
 - Mobile apps: https://www.whalewzrd.com/meta-apps/
+- Online schools: https://www.whalewzrd.com/online-schools/
 - Google Ads: https://www.whalewzrd.com/google-ads/
 - Consultation: https://www.whalewzrd.com/consult/
 - Blog: https://www.whalewzrd.com/blog/

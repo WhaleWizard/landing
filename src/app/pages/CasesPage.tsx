@@ -106,6 +106,11 @@ const ENTRY_PRESETS: Record<string, { sources: string[]; nicheHints: string[]; t
     nicheHints: [],
     text: 'Показаны кейсы, в которых использовались Facebook и Instagram Ads.',
   },
+  'online-schools': {
+    sources: ['meta', 'google'],
+    nicheHints: ['инфо', 'школ', 'образ'],
+    text: 'Показаны кейсы по онлайн-образованию и воронкам в Meta Ads и Google Ads.',
+  },
   'google-ads': {
     sources: ['google'],
     nicheHints: [],

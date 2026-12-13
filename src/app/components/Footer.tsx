@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
-import { MessageCircle } from 'lucide-react';
+import { GraduationCap, MessageCircle } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { openCookieSettings, trackContact } from '../consent/consent';
 import { withReturnTo } from '../utils/siteNavigation';
@@ -159,6 +159,13 @@ function Footer() {
                 <li>
                   <Link to="/meta-apps/" state={linkState} className={footerLinkClass}>
                     <FooterServiceLabel label="Продвижение приложений" icon={<PlatformMark platform="appstore" tone={platformTone} size={14} />} />
+                  </Link>
+                </li>
+              )}
+              {!isHiddenInNav('/online-schools') && (
+                <li>
+                  <Link to="/online-schools/" state={linkState} className={footerLinkClass}>
+                    <FooterServiceLabel label="Продвижение онлайн-школ" icon={<GraduationCap size={14} className="text-[#e9edf9]" />} />
                   </Link>
                 </li>
               )}

@@ -10,6 +10,7 @@ export const ROUTE_LABELS: Record<string, string> = {
   '/': 'Главная',
   '/meta-ads': 'Meta Ads',
   '/meta-apps': 'Продвижение приложений',
+  '/online-schools': 'Онлайн-школы',
   '/google-ads': 'Google Ads',
   '/consult': 'Консультация',
   '/blog': 'Блог',
@@ -28,6 +29,7 @@ export const ROUTE_LABELS: Record<string, string> = {
 // Короткие варианты для узких мест: мобильные крошки и подписи.
 const SHORT_LABELS: Record<string, string> = {
   '/meta-apps': 'Meta Apps',
+  '/online-schools': 'Онлайн-школы',
   '/marketing-glossary': 'Словарь',
   '/calculator': 'Калькулятор',
   '/roi-calculator': 'Калькулятор ROI',
@@ -39,6 +41,7 @@ const BACK_LABELS: Record<string, string> = {
   '/': 'На главную',
   '/meta-ads': 'Назад в Meta Ads',
   '/meta-apps': 'Назад в Meta Apps',
+  '/online-schools': 'Назад к онлайн-школам',
   '/google-ads': 'Назад в Google Ads',
   '/consult': 'Назад к консультации',
   '/blog': 'Назад в блог',
@@ -68,6 +71,7 @@ export const FROM_ALIASES: Record<string, string> = {
   home: '/',
   'meta-ads': '/meta-ads/',
   'meta-apps': '/meta-apps/',
+  'online-schools': '/online-schools/',
   'google-ads': '/google-ads/',
   consult: '/consult/',
   blog: '/blog/',

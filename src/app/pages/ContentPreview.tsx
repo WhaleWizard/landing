@@ -69,6 +69,12 @@ const SERVICE_THEMES: Record<ServiceType, {
     labelClassName: 'text-[#4F7DFF]', titleGradientClassName: 'from-[#4F7DFF] via-[#B04DFF] to-[#FF7AB6]',
     checkGradientClassName: 'from-[#4F7DFF] to-[#B04DFF]', shadowClassName: 'shadow-[#4F7DFF]/20',
   },
+  'online-schools': {
+    primary: '#6366F1', accent: '#A855F7', secondary: '#EC4899',
+    badgeClassName: 'bg-[#6366F1]/10 border-[#6366F1]/20', sparkleClassName: 'text-[#818CF8]',
+    labelClassName: 'text-[#9CA8FF]', titleGradientClassName: 'from-[#6366F1] via-[#A855F7] to-[#EC4899]',
+    checkGradientClassName: 'from-[#6366F1] to-[#A855F7]', shadowClassName: 'shadow-[#6366F1]/20',
+  },
   'google-ads': {
     primary: '#4285F4', accent: '#34A853', secondary: '#FBBC04',
     badgeClassName: 'bg-[#4285F4]/10 border-[#4285F4]/20', sparkleClassName: 'text-[#4285F4]',
@@ -83,7 +89,7 @@ const SERVICE_THEMES: Record<ServiceType, {
   },
 };
 
-const PREVIEW_PAGES = new Set(['home', 'meta-ads', 'meta-apps', 'google-ads', 'consult', 'about']);
+const PREVIEW_PAGES = new Set(['home', 'meta-ads', 'meta-apps', 'online-schools', 'google-ads', 'consult', 'about']);
 
 /**
  * Какую картинку хиро рисует живая страница. Держать это списком, а не
@@ -98,6 +104,7 @@ const PREVIEW_PAGES = new Set(['home', 'meta-ads', 'meta-apps', 'google-ads', 'c
 const PREVIEW_HERO_VISUALS: Record<string, HeroVisual> = {
   home: 'cosmic',
   'meta-apps': 'meta-apps',
+  'online-schools': 'default',
   'google-ads': 'default',
 };
 const PREVIEW_SECTIONS = new Set(['seo', 'hero', 'services', 'cases', 'cta', 'testimonials', 'contact', ...ABOUT_SECTIONS]);

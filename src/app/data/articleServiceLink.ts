@@ -11,6 +11,12 @@ const links = {
     eyebrow: 'Реклама приложений',
     shortLabel: 'Продвижение приложений в Meta Ads',
   },
+  onlineSchools: {
+    href: '/online-schools/',
+    label: 'Продвижение онлайн-школ и курсов в Instagram и Google Ads',
+    eyebrow: 'Трафик для EdTech',
+    shortLabel: 'Продвижение онлайн-школ',
+  },
   google: {
     href: '/google-ads/',
     label: 'Настройка и ведение контекстной рекламы Google Ads',
@@ -42,7 +48,9 @@ const relatedBySlug = new Map<string, keyof typeof links>([
   ['prodvizhenie-premialnogo-konserzh-servisa-klienty-i-trafik-dlya-konserzh-servisa-cherez-targetirovannuyu-reklamu', 'meta'],
   ['trafik-dlya-premialnyh-nish-i-lyuks-segmenta-2-goda-raboty-i-260k-reklamnogo-byudzheta', 'meta'],
   ['reklama-mobilnyh-prilozheniy-v-meta-ads-ot-trekinga-do-okupaemyh-podpisok', 'metaApps'],
-  ['targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads', 'meta'],
+  ['targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads', 'onlineSchools'],
+  ['lid-magnit-shkoly', 'onlineSchools'],
+  ['vebinar-ili-mini-kurs', 'onlineSchools'],
 ]);
 
 const relatedByCategory = new Map<string, keyof typeof links>([
@@ -54,7 +62,8 @@ const relatedByCategory = new Map<string, keyof typeof links>([
   ['ретаргетинг', 'meta'],
   ['google ads', 'google'],
   ['ниши', 'meta'],
-  ['инфобизнес', 'meta'],
+  ['инфобизнес', 'onlineSchools'],
+  ['онлайн-школы', 'onlineSchools'],
   ['e-commerce', 'google'],
   ['b2b', 'google'],
   ['geo', 'google'],

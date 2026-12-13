@@ -293,7 +293,7 @@ test('discovery files are present and robots points to the canonical sitemap', (
 test('commercial pages expose links in their visible SSR content and use truthful sitemap dates', () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const indexableUrls = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url));
-  for (const route of ['meta-ads', 'meta-apps', 'google-ads', 'consult']) {
+  for (const route of ['meta-ads', 'meta-apps', 'online-schools', 'google-ads', 'consult']) {
     const html = readFileSync(join(DIST, route, 'index.html'), 'utf8');
     const section = html.match(/<section aria-labelledby="service-practice-title"[^>]*>[\s\S]*?<\/section>/)?.[0];
     assert.ok(section, route + ' needs the commercial search section in SSR');
@@ -669,7 +669,7 @@ test('bypassed static assets retain security and cache headers', () => {
     assert.ok(line.length <= 2_000, `_headers line exceeds the Cloudflare Pages 2,000-character limit`);
   }
   const hintRules = parseHeadersFile(output.slice(markerAt));
-  for (const route of ['/', '/meta-ads/', '/meta-apps/', '/google-ads/', '/consult/']) {
+  for (const route of ['/', '/meta-ads/', '/meta-apps/', '/online-schools/', '/google-ads/', '/consult/']) {
     const link = hintRules.get(route)?.get('link') || '';
     assert.match(link, /<\/assets\/index-[^>]+\.css>; rel=preload; as=style; crossorigin/, `${route}: early hints must preload the global stylesheet`);
   }

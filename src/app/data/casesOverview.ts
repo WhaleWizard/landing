@@ -25,8 +25,8 @@ export const CASES_OVERVIEW_BLOCKS: readonly CasesOverviewBlock[] = [
   {
     title: 'Онлайн-школы, курсы и инфобизнес',
     description: 'Таргет и поисковый трафик на вебинары, автовебинары, мини-курсы и прямые продажи образовательных продуктов. Считаю окупаемость до фактических оплат с учётом доходимости, рассрочек и возвратов, а не по цене сырой регистрации.',
-    href: '/blog/targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads',
-    linkLabel: 'Разбор для онлайн-школ',
+    href: '/online-schools/',
+    linkLabel: 'Продвижение онлайн-школ',
   },
   {
     title: 'Контекстная реклама Google Ads и аудит кабинетов',

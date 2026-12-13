@@ -25,7 +25,7 @@ test('landing layouts preserve known sections and remove pinned and duplicate en
     hiddenSections: ['hero', 'cases', 'aboutIntro', 'cases'],
   };
   const expected = { sectionOrder: ['contact', 'services'], hiddenSections: ['cases'] };
-  for (const key of ['site:home', 'service:meta-ads', 'service:meta-apps', 'service:google-ads', 'service:consult']) {
+  for (const key of ['site:home', 'service:meta-ads', 'service:meta-apps', 'service:online-schools', 'service:google-ads', 'service:consult']) {
     assert.deepEqual(sanitizeSiteContent(key, input), expected, key);
     assert.deepEqual(safeSiteJsonObject(key, JSON.stringify(input)), expected, key);
     assert.deepEqual(sanitizeSiteContent(key, { hiddenSections: [] }), { hiddenSections: [] }, key);

@@ -146,7 +146,7 @@ function isAllowedSrcSet(value = '') {
 }
 
 const STATIC_ROUTE_SLUGS = new Set([
-  'meta-ads', 'meta-apps', 'google-ads', 'consult',
+  'meta-ads', 'meta-apps', 'online-schools', 'google-ads', 'consult',
   'blog', 'cases', 'about', 'faq', 'marketing-glossary',
   'calculator', 'roi-calculator', 'privacy-policy', 'offer', 'cookie-policy',
 ]);

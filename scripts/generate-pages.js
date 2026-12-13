@@ -326,6 +326,7 @@ const ROUTE_ENTRY_MODULES = {
     'src/app/components/Hero.tsx',
     'src/app/components/MetaAppsHeroVisual.tsx',
   ],
+  '/online-schools': ['src/app/pages/ServiceLandingPage.tsx', 'src/app/components/Hero.tsx'],
   '/google-ads': ['src/app/pages/ServiceLandingPage.tsx', 'src/app/components/Hero.tsx'],
   '/consult': [
     'src/app/pages/ServiceLandingPage.tsx',
@@ -507,6 +508,7 @@ const SSR_PRELOAD_SHALLOW_ROUTES = new Set([
   '/',
   '/meta-ads',
   '/meta-apps',
+  '/online-schools',
   '/google-ads',
   '/consult',
 ]);
@@ -515,6 +517,7 @@ const DEFERRED_BOOTSTRAP_ROUTES = new Set([
   '/',
   '/meta-ads',
   '/meta-apps',
+  '/online-schools',
   '/google-ads',
   '/consult',
   '/marketing-glossary',
@@ -1744,6 +1747,7 @@ const SHELL_NAV_LINKS = [
   { href: '/', label: 'Главная' },
   { href: '/meta-ads/', label: 'Реклама в Meta' },
   { href: '/meta-apps/', label: 'Реклама приложений' },
+  { href: '/online-schools/', label: 'Онлайн-школы' },
   { href: '/google-ads/', label: 'Google Ads' },
   { href: '/consult/', label: 'Консультация' },
   { href: '/cases/', label: 'Кейсы' },
@@ -2059,6 +2063,7 @@ function heroSupportingText(hero = {}) {
 const SERVICE_TYPE_LABELS = {
   'meta-ads': 'Таргетированная реклама в Instagram и Facebook (Meta Ads)',
   'meta-apps': 'Продвижение мобильных приложений в Meta Ads',
+  'online-schools': 'Продвижение онлайн-школ в Meta Ads и Google Ads',
   'google-ads': 'Контекстная реклама в Google Ads',
   consult: 'Консультация по рекламе и аудит рекламного кабинета',
 };
@@ -2069,6 +2074,7 @@ const SERVICE_TYPE_LABELS = {
 const SERVICE_SCHEMA_DETAILS = {
   'meta-ads': { audience: 'Бизнес, e-commerce, инфобизнес и B2B, которым нужны заявки и продажи из Instagram и Facebook' },
   'meta-apps': { audience: 'Команды iOS- и Android-приложений, которым нужны платящие пользователи, а не дешёвые установки' },
+  'online-schools': { audience: 'Онлайн-школы, авторы курсов и EdTech-проекты, которым нужны окупаемые регистрации и оплаты по CRM' },
   'google-ads': { audience: 'Услуги, B2B и интернет-магазины, которых уже ищут в Google' },
   consult: {
     audience: 'Владельцы бизнеса, специалисты, ведущие рекламу сами, и таргетологи',
@@ -2202,6 +2208,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
     },
     serviceStaticPage('meta-ads'),
     serviceStaticPage('meta-apps'),
+    serviceStaticPage('online-schools'),
     serviceStaticPage('google-ads'),
     serviceStaticPage('consult'),
     {
@@ -2307,7 +2314,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
       if (bodyHtml.includes(SSR_ASSET_PLACEHOLDER)) {
         throw new Error(`Server-rendered ${page.route} references a bundled image; its URL would differ from the browser build and break hydration.`);
       }
-      const MARKETING_HERO_ROUTES = new Set(['/', '/meta-ads', '/meta-apps', '/google-ads', '/consult']);
+      const MARKETING_HERO_ROUTES = new Set(['/', '/meta-ads', '/meta-apps', '/online-schools', '/google-ads', '/consult']);
       if (MARKETING_HERO_ROUTES.has(page.route) && !bodyHtml.includes('id="hero"')) {
         throw new Error(`Server-rendered ${page.route} has no hero: the generated first screen is incomplete.`);
       }
@@ -2628,6 +2635,13 @@ function validateGeneratedOutput(staticPages = [], latestArticles = [], homeArti
     escapeHtml(metaAppsPage?.description || ''),
     `${SITE_URL}/meta-apps/`,
   ], 'Generated /meta-apps HTML');
+
+  const onlineSchoolsPage = staticPages.find((page) => page.route === '/online-schools');
+  assertFileContains(routeIndexPath('/online-schools'), [
+    escapeHtml(onlineSchoolsPage?.h1 || ''),
+    escapeHtml(onlineSchoolsPage?.description || ''),
+    `${SITE_URL}/online-schools/`,
+  ], 'Generated /online-schools HTML');
 
   assertFileContains(routeIndexPath('/faq'), [
     'application/ld+json',

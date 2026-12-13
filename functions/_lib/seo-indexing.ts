@@ -18,6 +18,7 @@ export const INDEXABLE_STATIC_ROUTES: ReadonlyArray<{ path: string; title: strin
   { path: '/', title: 'Главная страница' },
   { path: '/meta-ads/', title: 'Услуга: Таргетированная реклама Meta Ads' },
   { path: '/meta-apps/', title: 'Услуга: Продвижение мобильных приложений' },
+  { path: '/online-schools/', title: 'Услуга: Продвижение онлайн-школ' },
   { path: '/google-ads/', title: 'Услуга: Контекстная реклама Google Ads' },
   { path: '/consult/', title: 'Услуга: Консультация и аудит рекламы' },
   { path: '/blog/', title: 'Блог (каталог статей)' },
