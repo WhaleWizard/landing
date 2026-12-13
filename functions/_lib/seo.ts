@@ -1,6 +1,11 @@
 import type { Article } from './types';
 import { sanitizeArticleHtml } from './sanitize';
 import { getArticleServiceLink } from '../../src/app/data/articleServiceLink';
+import {
+  CASES_OVERVIEW_BLOCKS,
+  CASES_OVERVIEW_INTRO,
+  CASES_OVERVIEW_TITLE,
+} from '../../src/app/data/casesOverview';
 import { categoryDisplayLabel, sectionOfArticle } from '../../src/app/data/blogSections';
 import { hasCustomCover } from '../../src/app/utils/articleCover';
 
@@ -341,7 +346,7 @@ export function renderArticleHtml(
   const keyTakeaways = (article.keyTakeaways || []).filter(Boolean);
   const faqItems = (article.faq || []).filter((item) => item?.question && item?.answer);
   const safeContent = sanitizeArticleHtml(article.content || '');
-  const serviceLink = getArticleServiceLink(article.slug);
+  const serviceLink = getArticleServiceLink(article.slug, article.category);
   const relatedArticles = (options.relatedArticles || []).filter((item) => item?.slug && item.slug !== article.slug);
   const freshArticles = (options.freshArticles || []).filter((item) => item?.slug && item.slug !== article.slug);
   const hasCover = typeof hasCustomCover === 'function'
@@ -584,6 +589,15 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
       </article>`;
       }).join('\n      ')}
     </section>
+    ${isCases && Array.isArray(CASES_OVERVIEW_BLOCKS) && CASES_OVERVIEW_BLOCKS.length > 0 ? `<section aria-label="${escapeHtml(CASES_OVERVIEW_TITLE || 'Направления работы')}">
+      <h2>${escapeHtml(CASES_OVERVIEW_TITLE)}</h2>
+      <p>${escapeHtml(CASES_OVERVIEW_INTRO)}</p>
+      ${CASES_OVERVIEW_BLOCKS.map((block) => `<article>
+        <h3>${escapeHtml(block.title)}</h3>
+        <p>${escapeHtml(block.description)}</p>
+        <p><a href="${escapeHtml(block.href)}">${escapeHtml(block.linkLabel)}</a></p>
+      </article>`).join('\n      ')}
+    </section>` : ''}
     ${totalPages > 1 ? `<nav aria-label="Страницы">
       <ul>
         ${pageNumbers.map((num) => `<li>${num === page ? `<strong>${num}</strong>` : `<a href="${escapeHtml(buildCatalogPageHref(sectionPath, num, topic))}">${num}</a>`}</li>`).join(' ')}

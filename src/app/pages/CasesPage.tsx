@@ -13,6 +13,11 @@ import {
   type SetStateAction,
 } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import {
+  CASES_OVERVIEW_BLOCKS,
+  CASES_OVERVIEW_INTRO,
+  CASES_OVERVIEW_TITLE,
+} from '../data/casesOverview';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -890,6 +895,42 @@ export default function CasesPage() {
                 )}
               </div>
             </div>
+
+            <section
+              aria-labelledby="cases-overview-title"
+              className="mt-14 rounded-3xl border border-border/70 bg-card/60 p-6 backdrop-blur-md sm:p-8"
+            >
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-primary">Направления и география</p>
+              <h2 id="cases-overview-title" className="mt-1.5 text-balance text-xl font-bold sm:text-2xl">
+                <AccentTitle prefix={CASES_OVERVIEW_TITLE} />
+              </h2>
+              <p className="mt-2.5 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground">
+                {CASES_OVERVIEW_INTRO}
+              </p>
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                {CASES_OVERVIEW_BLOCKS.map((block) => (
+                  <article
+                    key={block.title}
+                    className="flex flex-col justify-between rounded-2xl border border-border/60 bg-background/45 p-5"
+                  >
+                    <div>
+                      <h3 className="text-base font-semibold leading-snug text-foreground">{block.title}</h3>
+                      <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground">
+                        {block.description}
+                      </p>
+                    </div>
+                    <Link
+                      to={block.href}
+                      state={withReturnTo(location)}
+                      className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+                    >
+                      <span>{block.linkLabel}</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </section>
 
             {/* Перекрёстная связь разделов: из кейсов — в блог. */}
             <section className="mt-14 overflow-hidden rounded-3xl border border-primary/25 bg-gradient-to-r from-primary/10 via-card/60 to-accent/10 p-6 sm:p-8">

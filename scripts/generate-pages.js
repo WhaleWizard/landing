@@ -799,14 +799,15 @@ function buildWebsiteJsonLd() {
   };
 }
 
-function buildFaqJsonLd(faqs = []) {
+function buildFaqJsonLd(faqs = [], route = '/faq') {
   if (!faqs.length) return null;
+  const baseUrl = `${SITE_URL}${withTrailingSlashIfStaticRoute(route)}`;
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
     mainEntity: faqs.map((f) => ({
       '@type': 'Question',
-      '@id': `${SITE_URL}/faq/#faq-${escapeStructuredId(f.id || fallbackFaqId(f.question))}`,
+      '@id': `${baseUrl}#faq-${escapeStructuredId(f.id || fallbackFaqId(f.question))}`,
       name: f.question,
       acceptedAnswer: {
         '@type': 'Answer',
@@ -2189,6 +2190,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
       description: 'Посчитайте, сколько нужно бюджета на рекламу в Instagram, Facebook и Google, сколько заявок и продаж он даст в трёх сценариях и сколько стоит ведение. По вашим цифрам, а не по средним по рынку.',
       h1: 'Калькулятор рекламного бюджета',
       lead: 'Укажите медиабюджет, площадки и задачу — калькулятор даст ориентир по стоимости ведения Google Ads и Meta Ads, а вкладка «Прогноз» покажет, сколько заявок и продаж принесёт бюджет в осторожном, базовом и сильном сценарии.',
+      extraJsonLd: [buildFaqJsonLd(content.CALCULATOR_GUIDE_FAQS?.budget || [], '/calculator')],
     },
     {
       route: '/roi-calculator',
@@ -2196,6 +2198,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
       description: 'Калькулятор ROI, ROMI и ROAS рекламы: рассчитайте окупаемость и точку безубыточности с учётом ведения, креативов, сервисов, налогов и комиссий — по своим цифрам, а не по средним по рынку.',
       h1: 'Калькулятор окупаемости ROI и ROMI',
       lead: 'Подставьте расход рекламных кабинетов, выручку, средний чек и маржу, добавьте ведение, креативы, сервисы и налоги — калькулятор покажет ROAS, полный ROMI и точку безубыточности по вашим цифрам, а не по средним по рынку.',
+      extraJsonLd: [buildFaqJsonLd(content.CALCULATOR_GUIDE_FAQS?.roi || [], '/roi-calculator')],
     },
     serviceStaticPage('meta-ads'),
     serviceStaticPage('meta-apps'),
@@ -2403,7 +2406,7 @@ async function renderArticlePages(articles, baseHtml, content) {
     const articleTitle = `${article.seoTitle || article.title} | Whale Wizard`;
     const articleDescription = article.seoDescription || article.description;
     const isCase = isCaseArticle(article);
-    const articleFaqJsonLd = isCase ? null : buildFaqJsonLd(article.faq || []);
+    const articleFaqJsonLd = isCase ? null : buildFaqJsonLd(article.faq || [], path);
     const coverPreload = resolveArticleCoverPreload(article);
     // Ровно та статья, что уедет в <script id="ww-article-seed">: сервер
     // рендерит из неё, браузер читает её же — после JSON, чтобы undefined и

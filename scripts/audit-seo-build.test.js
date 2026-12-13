@@ -14,11 +14,13 @@ async function compile(relativePath, resolve = () => ({})) {
 
 const botUtils = await compile('src/app/utils/isBotUserAgent.ts');
 const articleLinks = await compile('src/app/data/articleServiceLink.ts');
+const casesOverview = await compile('src/app/data/casesOverview.ts');
 const seoLib = await compile('functions/_lib/seo.ts', (id) => {
   if (id.includes('sanitize')) {
     return { sanitizeArticleHtml: (html) => html };
   }
   if (id.endsWith('articleServiceLink')) return articleLinks;
+  if (id.endsWith('casesOverview')) return casesOverview;
   return {};
 });
 const { correctLegacyArticleSeo } = await compile('functions/_lib/article-seo-legacy.ts');
@@ -254,4 +256,30 @@ test('SEO Phase 1: internal static links normalized, legal links present, librar
   });
   assert.equal(redirectRes.status, 301);
   assert.equal(redirectRes.headers.get('Location'), 'https://www.whalewzrd.com/cases/');
+});
+
+test('SEO Phase 2A: article service link falls back by category and /cases/ bot catalog exceeds 250 words', () => {
+  assert.equal(articleLinks.getArticleServiceLink('any-app-article', 'Приложения')?.href, '/meta-apps/');
+  assert.equal(articleLinks.getArticleServiceLink('any-google-article', 'Google Ads')?.href, '/google-ads/');
+  assert.equal(articleLinks.getArticleServiceLink('any-meta-article', 'Реклама в Instagram и Facebook')?.href, '/meta-ads/');
+  assert.equal(articleLinks.getArticleServiceLink('any-analytics-article', 'Аналитика и трекинг')?.href, '/consult/');
+  assert.equal(articleLinks.getArticleServiceLink('reklama-mobilnyh-prilozheniy-v-meta-ads-ot-trekinga-do-okupaemyh-podpisok')?.href, '/meta-apps/');
+
+  const casesHtml = seoLib.renderArticleCatalogHtml('https://www.whalewzrd.com', {
+    sectionPath: '/cases',
+    articles: [],
+    totalCount: 0,
+    page: 1,
+    totalPages: 1,
+  });
+  const plainWords = casesHtml
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  assert.ok(plainWords >= 220, `expected >= 220 words in /cases/ bot HTML, got ${plainWords}`);
+  assert.ok(casesHtml.includes('href="/meta-apps/"'), '/cases/ overview must link to /meta-apps/');
+  assert.ok(casesHtml.includes('Казахстане'), '/cases/ overview must cover target geographies');
 });

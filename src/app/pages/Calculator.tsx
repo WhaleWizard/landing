@@ -1,4 +1,5 @@
 import BudgetCalculator from '../components/BudgetCalculator';
+import CalculatorSeoGuide from '../components/CalculatorSeoGuide';
 import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -23,6 +24,7 @@ export default function CalculatorPage() {
           />
         </div>
         <BudgetCalculator />
+        <CalculatorSeoGuide variant="budget" />
         {/* Подвал — вне серверной разметки: страница приходит готовой из HTML и
             гидратируется, а ленивый модуль внутри renderToString отдавал бы
             границу «дорисовать с клиента» и ошибку гидратации. */}

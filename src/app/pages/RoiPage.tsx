@@ -1,3 +1,4 @@
+import CalculatorSeoGuide from '../components/CalculatorSeoGuide';
 import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -23,6 +24,7 @@ export default function RoiPage() {
           />
         </div>
         <RoiCalculatorPopup />
+        <CalculatorSeoGuide variant="roi" />
         {/* Подвал — вне серверной разметки: страница приходит готовой из HTML и
             гидратируется, а ленивый модуль внутри renderToString отдавал бы
             границу «дорисовать с клиента» и ошибку гидратации. */}

@@ -5,6 +5,12 @@ const links = {
     eyebrow: 'Настройка и ведение',
     shortLabel: 'Таргет в Instagram и Facebook',
   },
+  metaApps: {
+    href: '/meta-apps/',
+    label: 'Продвижение мобильных приложений iOS и Android в Meta Ads',
+    eyebrow: 'Реклама приложений',
+    shortLabel: 'Продвижение приложений в Meta Ads',
+  },
   google: {
     href: '/google-ads/',
     label: 'Настройка и ведение контекстной рекламы Google Ads',
@@ -35,9 +41,37 @@ const relatedBySlug = new Map<string, keyof typeof links>([
   ['kak-snizit-cpa-v-meta-ads-v-2026-rabochaya-sistema-a-ne-magiya', 'meta'],
   ['prodvizhenie-premialnogo-konserzh-servisa-klienty-i-trafik-dlya-konserzh-servisa-cherez-targetirovannuyu-reklamu', 'meta'],
   ['trafik-dlya-premialnyh-nish-i-lyuks-segmenta-2-goda-raboty-i-260k-reklamnogo-byudzheta', 'meta'],
+  ['reklama-mobilnyh-prilozheniy-v-meta-ads-ot-trekinga-do-okupaemyh-podpisok', 'metaApps'],
+  ['targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads', 'meta'],
 ]);
 
-export function getArticleServiceLink(slug: string) {
-  const key = relatedBySlug.get(slug);
-  return key ? links[key] : undefined;
+const relatedByCategory = new Map<string, keyof typeof links>([
+  ['приложения', 'metaApps'],
+  ['mobile apps', 'metaApps'],
+  ['meta apps', 'metaApps'],
+  ['реклама в instagram и facebook', 'meta'],
+  ['meta ads', 'meta'],
+  ['ретаргетинг', 'meta'],
+  ['google ads', 'google'],
+  ['ниши', 'meta'],
+  ['инфобизнес', 'meta'],
+  ['e-commerce', 'google'],
+  ['b2b', 'google'],
+  ['geo', 'google'],
+  ['деньги и окупаемость', 'consult'],
+  ['аналитика и трекинг', 'consult'],
+  ['аналитика', 'consult'],
+  ['crm', 'consult'],
+  ['как выбрать подрядчика', 'consult'],
+  ['google + meta', 'consult'],
+  ['кейсы', 'meta'],
+]);
+
+export function getArticleServiceLink(slug: string, category?: string): ArticleServiceLink | undefined {
+  const bySlug = relatedBySlug.get(slug);
+  if (bySlug) return links[bySlug];
+  const normalizedCategory = String(category || '').trim().toLowerCase();
+  if (!normalizedCategory) return undefined;
+  const byCategory = relatedByCategory.get(normalizedCategory);
+  return byCategory ? links[byCategory] : undefined;
 }

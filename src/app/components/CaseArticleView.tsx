@@ -102,7 +102,7 @@ export default function CaseArticleView({
   onRelated,
   settledEntrance = false,
 }: CaseArticleViewProps) {
-  const serviceLink = getArticleServiceLink(article.slug);
+  const serviceLink = getArticleServiceLink(article.slug, article.category);
   const reduceMotion = useReducedMotion();
   const skipEntrance = reduceMotion || settledEntrance;
   const titleFit = useManagedTitleFit<HTMLHeadingElement>(CASE_TITLE_LINES, { minFontSize: 17 });

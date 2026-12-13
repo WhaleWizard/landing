@@ -949,7 +949,7 @@ function BlogPageComponent() {
   if (selectedArticle) {
     const seoTitle = buildArticleSeoTitle(selectedArticle);
     const seoDescription = buildArticleSeoDescription(selectedArticle);
-    const serviceLink = getArticleServiceLink(selectedArticle.slug);
+    const serviceLink = getArticleServiceLink(selectedArticle.slug, selectedArticle.category);
 
     if (isCasesRoute) {
       return (

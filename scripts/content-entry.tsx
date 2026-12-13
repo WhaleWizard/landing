@@ -1,4 +1,5 @@
 export { FAQ_CATEGORIES, FAQ_SEO, faqs } from '../src/app/pages/FAQPage';
+export { CALCULATOR_GUIDE_FAQS } from '../src/app/components/CalculatorSeoGuide';
 export { ABOUT_DEFAULTS } from '../src/app/data/about';
 export {
   GLOSSARY_SECTIONS,
