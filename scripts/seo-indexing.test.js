@@ -905,6 +905,7 @@ test('автоповтор таймаутов Google, перелинковка, 
       }
       return new Response(JSON.stringify({
         inspectionResult: {
+          inspectionResultLink: 'https://search.google.com/search-console/inspect?resource_id=sc-domain%3Awhalewzrd.com&id=MockToken1234567890&utm_medium=link',
           indexStatusResult: {
             verdict: 'PASS',
             coverageState: 'Страница проиндексирована',
@@ -948,6 +949,10 @@ test('автоповтор таймаутов Google, перелинковка, 
   const hubEntry = retryRes.inspected.find((e) => e.url.endsWith('/hub-article'));
   const deadEntry = retryRes.inspected.find((e) => e.url.endsWith('/target-linked'));
   assert.equal(hubEntry.ok, true);
+  assert.equal(
+    hubEntry.inspectionResultLink,
+    'https://search.google.com/search-console/inspect?resource_id=sc-domain%3Awhalewzrd.com&id=MockToken1234567890&utm_medium=link',
+  );
   assert.equal(inspectCalls.get('https://www.whalewzrd.com/blog/hub-article'), 2);
   assert.equal(deadEntry.ok, false);
   assert.match(deadEntry.error, /Таймаут ответа Google/);

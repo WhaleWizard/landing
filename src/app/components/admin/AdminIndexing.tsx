@@ -99,9 +99,21 @@ interface AutopilotPreviewState {
   items: AutopilotPreviewItem[];
 }
 
-function buildGscInspectUrl(gscProperty: string, targetUrl: string): string {
+function buildGscPropertyUrl(gscProperty: string): string {
   const resource = gscProperty?.trim() || 'sc-domain:whalewzrd.com';
-  return `https://search.google.com/search-console/inspect?resource_id=${encodeURIComponent(resource)}&id=${encodeURIComponent(targetUrl)}`;
+  return `https://search.google.com/search-console?resource_id=${encodeURIComponent(resource)}`;
+}
+
+function isSafeGscConsoleLink(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:'
+      && parsed.hostname === 'search.google.com'
+      && parsed.pathname.startsWith('/search-console');
+  } catch {
+    return false;
+  }
 }
 
 type IndexingTab = 'pages' | 'connections' | 'runs';
@@ -310,6 +322,8 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const [pageFilter, setPageFilter] = useState('all' as PageFilter);
   const [selectedUrls, setSelectedUrls] = useState([] as string[]);
   const [expandedUrl, setExpandedUrl] = useState(null as string | null);
+  const [openingGscUrl, setOpeningGscUrl] = useState(null as string | null);
+  const gscInspectLinkCacheRef = useRef(new Map<string, string>());
   const [lastHint, setLastHint] = useState(null as string | null);
 
   // Локальная форма настроек авто-индексации
@@ -414,6 +428,93 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
       abortRef.current = null;
     };
   }, [loadData]);
+
+  const openUrlInGsc = useCallback(async (targetUrl: string) => {
+    const fallbackUrl = buildGscPropertyUrl(data?.config.gscProperty || '');
+    // Копируем URL без await, чтобы window.open ниже выполнился строго синхронно внутри клика.
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(targetUrl).catch(() => undefined);
+    }
+
+    const cached = gscInspectLinkCacheRef.current.get(targetUrl);
+    if (cached && isSafeGscConsoleLink(cached)) {
+      window.open(cached, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    const popup = window.open('', '_blank');
+    if (popup && !popup.closed) {
+      try {
+        popup.document.title = 'Открываем Google Search Console…';
+        popup.document.body.style.cssText = 'margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0a0f;color:#f5f5f7;font-family:system-ui,-apple-system,sans-serif;font-size:15px;';
+        popup.document.body.textContent = 'Получаем прямую ссылку проверки страницы из Google Search Console…';
+      } catch {
+        // Игнорируем ограничения доступа к about:blank
+      }
+    }
+
+    const navigatePopup = (url: string) => {
+      if (popup && !popup.closed) {
+        try {
+          popup.opener = null;
+          popup.location.replace(url);
+          return;
+        } catch {
+          // Фолбэк ниже
+        }
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
+    if (!data?.config.gscConfigured) {
+      navigatePopup(fallbackUrl);
+      notify.info(
+        'Ссылка страницы скопирована в буфер',
+        'Вставьте Ctrl+V в верхнюю строку проверки Google Search Console и нажмите Enter.',
+      );
+      return;
+    }
+
+    setOpeningGscUrl(targetUrl);
+    try {
+      const res = await fetch('/api/admin/indexing', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Password': password,
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ action: 'inspect_google', urls: [targetUrl] }),
+      });
+      const json = await res.json().catch(() => null) as {
+        success?: boolean;
+        inspected?: Array<{ url?: string; inspectionResultLink?: string }>;
+      } | null;
+
+      const match = json?.inspected?.find((row) => row.url === targetUrl) || json?.inspected?.[0];
+      const directLink = match?.inspectionResultLink;
+      if (res.ok && isSafeGscConsoleLink(directLink)) {
+        gscInspectLinkCacheRef.current.set(targetUrl, directLink);
+        navigatePopup(directLink);
+        void loadData(false);
+        return;
+      }
+
+      navigatePopup(fallbackUrl);
+      notify.info(
+        'Ссылка страницы скопирована в буфер',
+        'Вставьте Ctrl+V в верхнюю строку проверки Google Search Console и нажмите Enter.',
+      );
+    } catch {
+      navigatePopup(fallbackUrl);
+      notify.info(
+        'Ссылка страницы скопирована в буфер',
+        'Вставьте Ctrl+V в верхнюю строку проверки Google Search Console и нажмите Enter.',
+      );
+    } finally {
+      setOpeningGscUrl((prev) => (prev === targetUrl ? null : prev));
+    }
+  }, [data?.config.gscConfigured, data?.config.gscProperty, loadData, password]);
 
   const runAction = async (
     action: string,
@@ -2037,16 +2138,16 @@ export default {
                                     <Send size={14} aria-hidden="true" />
                                   </button>
                                   {item.state?.googleVerdict !== 'PASS' && (
-                                    <a
-                                      href={buildGscInspectUrl(data.config.gscProperty, item.url)}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
+                                    <button
+                                      type="button"
                                       className="admin-idx-icon-btn"
+                                      disabled={openingGscUrl === item.url}
                                       title="Открыть эту страницу в Google Search Console → Запросить индексирование"
                                       aria-label={`Открыть ${item.path} в Google Search Console`}
+                                      onClick={() => void openUrlInGsc(item.url)}
                                     >
                                       <ExternalLink size={14} aria-hidden="true" />
-                                    </a>
+                                    </button>
                                   )}
                                 </div>
                               </td>
@@ -2060,15 +2161,15 @@ export default {
                                       <p>{diag.advice}</p>
                                     </div>
                                     <div className="admin-idx-diag-box__actions">
-                                      <a
-                                        href={buildGscInspectUrl(data.config.gscProperty, item.url)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
+                                      <button
+                                        type="button"
                                         className="admin-button admin-button--secondary admin-button--compact"
+                                        disabled={openingGscUrl === item.url}
+                                        onClick={() => void openUrlInGsc(item.url)}
                                       >
                                         <ExternalLink size={13} aria-hidden="true" />
-                                        <span>Открыть в GSC</span>
-                                      </a>
+                                        <span>{openingGscUrl === item.url ? 'Открываем GSC…' : 'Открыть в GSC'}</span>
+                                      </button>
                                       <button
                                         type="button"
                                         className="admin-button admin-button--secondary admin-button--compact"

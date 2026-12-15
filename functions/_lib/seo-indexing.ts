@@ -885,9 +885,30 @@ interface SingleInspectResult {
   indexingState: string | null;
   lastCrawlAt: string | null;
   googleCanonical: string | null;
+  inspectionResultLink?: string | null;
   error?: string;
   retriable?: boolean;
   statusCode?: number;
+}
+
+/**
+ * URL Inspection API возвращает официальную ссылку вида
+ * `https://search.google.com/search-console/inspect?resource_id=...&id=<token>`,
+ * где `id` — внутренний токен Google (передача сырого URL в `id=` даёт 404).
+ * Пропускаем наружу только валидные HTTPS-ссылки на search.google.com/search-console/.
+ */
+function sanitizeGscInspectionLink(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'search.google.com') return null;
+    if (!parsed.pathname.startsWith('/search-console/')) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }
 
 function normalizeGoogleInspectionError(raw: unknown): string {
@@ -945,6 +966,7 @@ async function inspectSingleGoogleUrl(
     }
     const data = await res.json() as {
       inspectionResult?: {
+        inspectionResultLink?: string;
         indexStatusResult?: {
           verdict?: string;
           coverageState?: string;
@@ -963,6 +985,7 @@ async function inspectSingleGoogleUrl(
       indexingState: status?.indexingState || null,
       lastCrawlAt: status?.lastCrawlTime || null,
       googleCanonical: status?.googleCanonical || null,
+      inspectionResultLink: sanitizeGscInspectionLink(data.inspectionResult?.inspectionResultLink),
     };
   } catch (err) {
     return {
@@ -992,6 +1015,7 @@ export async function inspectGoogleUrls(
     indexingState: string | null;
     lastCrawlAt: string | null;
     googleCanonical: string | null;
+    inspectionResultLink?: string;
     error?: string;
   }>;
   error?: string;
@@ -1062,6 +1086,7 @@ export async function inspectGoogleUrls(
       indexingState: entry.indexingState,
       lastCrawlAt: entry.lastCrawlAt,
       googleCanonical: entry.googleCanonical,
+      ...(entry.inspectionResultLink ? { inspectionResultLink: entry.inspectionResultLink } : {}),
       ...(entry.error ? { error: entry.error } : {}),
     };
   });
