@@ -33,6 +33,7 @@ import { AdminSelect, parseDecimalInput } from './AdminUI';
 import { toIsoDate } from './plannerModel';
 import { suggestLeadScore } from './leadScore';
 import CrmBoard from './CrmBoard';
+import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
 import CrmAnalytics from './CrmAnalytics';
 import CrmCalendar from './CrmCalendar';
 import PipelineStepper, { isDealStale } from './PipelineStepper';
@@ -1050,8 +1051,8 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
           <strong>{clientLink ? 'Клиент заведён' : 'Стал клиентом?'}</strong>
           <span>
             {clientLink
-              ? 'Договор, отчёты по месяцам и доступы живут в карточке клиента.'
-              : 'Заведу карточку в разделе «Клиенты» и переведу сделку в «Выиграны».'}
+              ? 'Из карточки клиента можно открыть проекты и счета.'
+              : 'Перенесём контакты в карточку клиента и отметим сделку как выигранную.'}
           </span>
         </div>
         {clientLink ? (
@@ -1605,7 +1606,12 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
   );
 }
 
-export default function AdminLeads({ password, onOpenClients, target }: { target?: import('../../../../shared/admin-workspace').WorkspaceTarget; password: string; onOpenClients?: (leadId: number) => void }) {
+export default function AdminLeads({ password, onOpenClients, onNavigate, target }: {
+  password: string;
+  target?: WorkspaceTarget;
+  onOpenClients?: (leadId: number) => void;
+  onNavigate?: (target: WorkspaceTarget) => void;
+}) {
   const [query, setQuery] = useState(target?.leadId ? String(target.leadId) : '');
   const [stage, setStage] = useState('all');
   const [priority, setPriority] = useState('all');
@@ -1706,6 +1712,10 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
 
   useEffect(() => {
     if (target?.section !== 'leads') return;
+    if (target.tab === 'analytics') {
+      setView('analytics');
+      return;
+    }
     if (target.leadId) {
       setQuery(String(target.leadId));
       setStage('all');
@@ -1722,7 +1732,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
       setDue(target.due || 'all');
       setView('list');
     }
-  }, [target?.nonce, target?.leadId, target?.due, target?.stage, target?.section]);
+  }, [target?.nonce, target?.leadId, target?.due, target?.stage, target?.section, target?.tab]);
 
   const params = useMemo(() => {
     const value = new URLSearchParams({
@@ -2000,7 +2010,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
 
   return (
     <div className="admin-stack admin-stack--lg">
-      <div className="admin-section-header"><div><p className="admin-eyebrow">CRM</p><h2 className="admin-title">Заявки и&nbsp;сделки</h2><p className="admin-subtitle">Единое рабочее место: приоритеты, задачи, заметки, деньги, качество лида и&nbsp;фактическая доставка событий в&nbsp;Meta.</p></div><button className="admin-button" type="button" onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить</button></div>
+      <div className="admin-section-header"><div><h2 className="admin-title">Заявки и&nbsp;сделки</h2></div><button className="admin-button" type="button" onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить</button></div>
 
       {error ? <div className="admin-notice admin-notice--danger" role="alert">{error}</div> : null}
       {trashedTarget ? (
@@ -2088,7 +2098,7 @@ export default function AdminLeads({ password, onOpenClients, target }: { target
         ))}
       </div>
 
-      {view === 'analytics' ? <CrmAnalytics password={password} refreshToken={trashVersion} /> : null}
+      {view === 'analytics' ? <CrmAnalytics password={password} onNavigate={onNavigate} refreshToken={trashVersion} /> : null}
 
       {view === 'calendar' ? (
         <>

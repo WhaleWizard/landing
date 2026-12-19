@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useRef, useState, type MouseEvent, type Ref } from 'react';
-import { Plus, Trash2, ArrowUp, ArrowDown, GripVertical, Copy, Undo2, Redo2, Upload, List, ListOrdered, Columns2, Monitor, Tablet, Smartphone, PanelLeft, Eye } from 'lucide-react';
+import { memo, useCallback, useEffect, useImperativeHandle, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { Plus, Trash2, ArrowUp, ArrowDown, GripVertical, Copy, Undo2, Redo2, Upload, List, ListOrdered, Columns2, Monitor, Tablet, Smartphone, PanelLeft, Eye, SlidersHorizontal, X, Code2 } from 'lucide-react';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
@@ -49,6 +49,10 @@ interface ArticleEditorProps {
   onUpload?: (file: File) => Promise<string | null>;
   readOnly?: boolean;
   editorRef?: Ref<ArticleEditorHandle>;
+  titleField?: ReactNode;
+  previewHeader?: ReactNode;
+  settings?: ReactNode;
+  settingsLabel?: string;
 }
 
 const DRAG_TYPE = 'WW_BLOCK';
@@ -67,7 +71,7 @@ const BLOCK_LABELS: Record<Exclude<BlockType, 'list' | 'separator'>, string> = {
   gallery: 'Галерея изображений',
   downloadButton: 'Кнопка скачивания',
   spacer: 'Отступ',
-  rawHtml: 'HTML (fallback)',
+  rawHtml: 'HTML-фрагмент',
 };
 
 const BLOCK_TYPES: BlockType[] = ['heading', 'paragraph', 'accent', 'list', 'card', 'quote', 'code', 'image', 'video', 'gallery', 'downloadButton', 'separator', 'spacer', 'rawHtml'];
@@ -320,6 +324,22 @@ function parseNodeToBlock(node: ChildNode): ContentBlock | null {
   }
   return rawBlock();
 }
+
+// Для чтения сложного блока выводим только текст. Вставлять сюда исходный
+// HTML нельзя. Нажатие на сводку открывает неизменённый исходник в textarea.
+const HtmlBlockExcerpt = memo(function HtmlBlockExcerpt({ html }: { html: string }) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content.querySelectorAll('script, style, noscript').forEach((node) => node.remove());
+  template.content.querySelectorAll('br, p, div, li, tr').forEach((node) => node.after('\n'));
+  const text = template.content.textContent?.replace(/\n{3,}/g, '\n\n').trim();
+  return (
+    <summary>
+      {text && <span>{text}</span>}
+      <span><Code2 aria-hidden="true" /> Редактировать HTML</span>
+    </summary>
+  );
+});
 
 function parseHtmlToBlocks(html: string): ContentBlock[] {
   const source = String(html || '').trim();
@@ -714,21 +734,29 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
       )}
 
       {block.type === 'rawHtml' && (
-        <textarea
-          name="blockRawHtml"
-          aria-label="HTML блока"
-          value={block.html || ''}
-          onChange={(e) => onUpdate(block.id, { html: e.target.value })}
-          rows={7}
-          placeholder="<div>Ваш HTML...</div>"
-          className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-xs font-mono resize-y"
-        />
+        <details className="publication-html-block">
+          <HtmlBlockExcerpt html={block.html || ''} />
+          <textarea
+            name="blockRawHtml"
+            aria-label="HTML блока"
+            value={block.html || ''}
+            onChange={(e) => onUpdate(block.id, { html: e.target.value })}
+            rows={7}
+            placeholder="<div>Ваш HTML...</div>"
+            className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-xs font-mono resize-y"
+          />
+        </details>
       )}
     </div>
   );
 });
 
-function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, editorRef }: ArticleEditorProps) {
+function ArticleEditorBody({
+  content, onChange, onUpload, readOnly = false, editorRef, titleField, previewHeader,
+  settings, settingsLabel = 'Параметры и SEO',
+}: ArticleEditorProps) {
+  const [showSettings, setShowSettings] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   const [blocks, setBlocks] = useState<ContentBlock[]>(() => parseHtmlToBlocks(content));
   const [htmlOutput, setHtmlOutput] = useState(() => serializeBlocks(blocks));
   const [history, setHistory] = useState<{ past: ContentBlock[][]; future: ContentBlock[][] }>({ past: [], future: [] });
@@ -759,6 +787,7 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
   });
 
   const changeViewMode = (mode: 'editor' | 'split' | 'preview') => {
+    setShowSettings(false);
     setViewMode(mode);
     try {
       localStorage.setItem('ww_editor_view_mode', mode);
@@ -1062,13 +1091,41 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
     return () => window.removeEventListener('keydown', handler);
   }, [blocks, insertBlockAfter, markdownMode, moveBlockByArrow, redo, selectedBlockId, undo]);
 
+  // Настройки остаются смонтированными: при переключении вида не теряем
+  // незавершённые правки полей кейса и выбранную обложку.
+  const inspector = settings && (
+    <aside id="article-settings" className="publication-inspector scrollbar-brand" aria-label={settingsLabel} hidden={!showSettings}>
+      <div className="publication-inspector__head">
+        <strong>{settingsLabel}</strong>
+        <button type="button" className="admin-button admin-button--quiet" aria-label="Закрыть параметры"
+          onClick={() => { setShowSettings(false); settingsButton.current?.focus(); }}>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      {settings}
+    </aside>
+  );
+  const toggleSettings = settings && (
+    <button type="button" ref={settingsButton}
+      className="admin-button admin-button--quiet publication-settings-toggle"
+      aria-controls="article-settings" aria-expanded={showSettings}
+      onClick={() => setShowSettings((shown) => !shown)}>
+      <SlidersHorizontal className="h-4 w-4" /> {settingsLabel}
+    </button>
+  );
+
   if (readOnly) {
     return (
-      <div className="admin-panel p-4">
-        <div className="mb-3 text-sm font-medium text-[var(--adm-fg)]">Просмотр статьи</div>
-        {/* data-blog-ui даёт реальные тёмные стили блога независимо от темы админки */}
-        <div data-blog-ui="true" className="rounded-xl p-4 sm:p-6">
-          <div className="blog-article-content max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }} />
+      <div className="admin-article-editor">
+        <div className="admin-editor-toolbar flex items-center justify-between gap-2">
+          <span>Просмотр публикации</span>{toggleSettings}
+        </div>
+        <div className="publication-panes" data-settings={showSettings}>
+          <div data-blog-ui="true" className="publication-preview__page rounded-xl p-4 sm:p-6 bg-[#090b10]">
+            {previewHeader}
+            <div className="blog-article-content max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }} />
+          </div>
+          {inspector}
         </div>
       </div>
     );
@@ -1076,6 +1133,7 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
 
   const renderEditorPane = () => (
     <div className="admin-editor-pane space-y-4">
+      {titleField}
       <details className="admin-panel admin-block-picker p-3 sm:p-4">
         <summary className="flex items-center justify-between gap-2">
           <span className="text-sm font-medium text-[var(--adm-fg)]/80">Добавить блок</span>
@@ -1171,15 +1229,16 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
         : 'w-full';
 
     return (
-      <div className={`admin-panel p-4 ${isSticky ? 'sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto scrollbar-brand' : ''}`}>
-        <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--adm-border)]/60 pb-2 text-xs">
-          <span className="font-semibold text-[var(--adm-fg)]">Живой предпросмотр статьи</span>
-          <span className="font-mono text-[var(--adm-fg)]/60 bg-[var(--adm-muted)] px-2 py-0.5 rounded">
+      <div className="publication-preview admin-panel scrollbar-brand" data-sticky={isSticky}>
+        <div className="publication-preview__head">
+          <span className="font-semibold text-[var(--adm-fg)]">Предпросмотр</span>
+          <span className="text-[var(--adm-fg)]/65">
             {previewViewport === 'desktop' ? 'Десктоп' : previewViewport === 'tablet' ? 'Планшет · до 768 px' : 'Телефон · до 375 px'}
           </span>
         </div>
         <div role="region" aria-label="Предпросмотр содержания" className={`transition-all duration-200 ${viewportWidthClass} ${previewViewport !== 'desktop' ? 'border border-[var(--adm-border)]/80 rounded-2xl shadow-xl overflow-hidden' : ''}`}>
-          <div data-blog-ui="true" className="rounded-xl p-4 sm:p-6 bg-[#090b10]">
+          <div data-blog-ui="true" className="publication-preview__page rounded-xl p-4 sm:p-6 bg-[#090b10]">
+            {previewHeader}
             <div className="blog-article-content max-w-none" onClick={handlePreviewLink} dangerouslySetInnerHTML={{ __html: htmlOutput }} />
           </div>
         </div>
@@ -1188,7 +1247,7 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
   };
 
   return (
-    <div className="admin-article-editor space-y-4">
+    <div className="admin-article-editor">
       <div className="admin-editor-toolbar flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)]">
         <div className="w-full sm:w-auto">
           {/* Переключатель режимов: Редактор / Сплит / Предпросмотр */}
@@ -1207,13 +1266,13 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
             <button
               type="button"
               onClick={() => changeViewMode('split')}
-              aria-label="Сплит (50/50)"
-              aria-pressed={viewMode === 'split'}
-              className={`flex min-w-0 items-center justify-center gap-1.5 px-1.5 py-2 sm:px-3 sm:py-1.5 rounded-md font-medium transition-colors ${viewMode === 'split' ? 'bg-[var(--adm-primary-solid)] text-white shadow-sm' : 'text-[var(--adm-fg)]/70 hover:text-[var(--adm-fg)]'}`}
+              aria-label={previewViewport === 'mobile' ? 'Сплит с телефоном' : 'Сплит (50/50)'}
+              aria-pressed={viewMode === 'split' && !showSettings}
+              className={`flex min-w-0 items-center justify-center gap-1.5 px-1.5 py-2 sm:px-3 sm:py-1.5 rounded-md font-medium transition-colors ${viewMode === 'split' && !showSettings ? 'bg-[var(--adm-primary-solid)] text-white shadow-sm' : 'text-[var(--adm-fg)]/70 hover:text-[var(--adm-fg)]'}`}
               title="Сплит-скрин: редактор и живой предпросмотр бок о бок"
             >
               <Columns2 className="hidden w-3.5 h-3.5 sm:block" />
-              <span>Сплит<span className="hidden sm:inline"> (50/50)</span></span>
+              <span>Сплит{previewViewport !== 'mobile' && <span className="hidden sm:inline"> (50/50)</span>}</span>
             </button>
             <button
               type="button"
@@ -1231,7 +1290,7 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
 
         <div className="flex items-center gap-2">
           {/* Вьюпорт экрана для предпросмотра */}
-          {viewMode !== 'editor' && (
+          {viewMode !== 'editor' && !(showSettings && viewMode === 'split') && (
             <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-surface-subtle)] text-xs">
               <button
                 type="button"
@@ -1278,18 +1337,15 @@ function ArticleEditorBody({ content, onChange, onUpload, readOnly = false, edit
             </button>
           </div>
         </div>
+        {toggleSettings}
       </div>
 
-      {viewMode === 'split' ? (
-        <div className="admin-editor-split-layout grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-          <div className="min-w-0">{renderEditorPane()}</div>
-          <div className="min-w-0">{renderPreviewPane(true)}</div>
-        </div>
-      ) : viewMode === 'editor' ? (
-        renderEditorPane()
-      ) : (
-        renderPreviewPane(false)
-      )}
+      <div className={`publication-panes ${viewMode === 'split' && !showSettings ? 'admin-editor-split-layout' : ''}`}
+        data-settings={showSettings} data-viewport={previewViewport}>
+        {viewMode !== 'preview' && renderEditorPane()}
+        {(viewMode === 'preview' || (viewMode === 'split' && !showSettings)) && renderPreviewPane(viewMode === 'split')}
+        {inspector}
+      </div>
     </div>
   );
 }

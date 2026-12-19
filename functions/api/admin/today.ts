@@ -24,6 +24,7 @@ type TodayItem = {
 /** Конкретное дело с именем и сроком, а не просто счётчик. */
 type FocusItem = {
   id: string;
+  leadId?: number;
   kind: 'lead_overdue' | 'lead_new' | 'task_overdue' | 'task_today' | 'planner_task';
   title: string;
   subtitle: string;
@@ -211,9 +212,9 @@ async function topSources(db: D1Database, schema: SchemaCache, timezoneOffset = 
     // и общий расход делится на все его заявки, а не показывается дважды.
     `SELECT LOWER(COALESCE(NULLIF(TRIM(utm_source), ''), '')) AS source, COUNT(*) AS leads
      FROM leads
-     WHERE date(${leadTime}, ?) >= date('now', ?, '-29 day')${hasSoftDelete ? ' AND deleted_at IS NULL' : ''}
+     WHERE date(${leadTime}, ?1) BETWEEN date('now', ?1, '-29 day') AND date('now', ?1)${hasSoftDelete ? ' AND deleted_at IS NULL' : ''}
      GROUP BY source ORDER BY leads DESC, source ASC LIMIT 3`,
-  ).bind(localModifier, localModifier).all<{ source: string; leads: number }>();
+  ).bind(localModifier).all<{ source: string; leads: number }>();
 
   const sources = rows.results || [];
   if (!sources.length) return [];
@@ -222,7 +223,7 @@ async function topSources(db: D1Database, schema: SchemaCache, timezoneOffset = 
   if (await schema.tableExists('ad_spend')) {
     const spend = await db.prepare(
       `SELECT source, currency, SUM(amount) AS amount FROM ad_spend
-       WHERE day >= date('now', ?, '-29 day') GROUP BY source, currency`,
+       WHERE day BETWEEN date('now', ?1, '-29 day') AND date('now', ?1) GROUP BY source, currency`,
     ).bind(localModifier).all<{ source: string; currency: string; amount: number }>();
     for (const row of spend.results || []) {
       const key = String(row.source || '').trim().toLowerCase();
@@ -329,6 +330,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     let outboxRetry = 0;
     let outboxDead = 0;
     let contentDrafts = 0;
+    // null — география недоступна, [] — нет обращений за период.
+    let countries: { country: string; leads: number }[] | null = null;
 
     if (hasLeads) {
       const [hasPipelineStage, hasNextAction, hasLastSubmittedAt, hasStatus, hasTelegramDelivered, hasCreatedAt, hasSoftDelete, hasNextActionText] = await Promise.all([
@@ -360,6 +363,26 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       ).first<{ fresh: number; telegram_missing: number }>();
       newLeads = Number(leadSummary?.fresh || 0);
       telegramMissing = Number(leadSummary?.telegram_missing || 0);
+
+      // Та же дата обращения и корзина, что у источников. В браузер уходит
+      // только группировка по сохранённой стране сети, без контактов и IP.
+      if (hasCreatedAt && await schema.columnExists('leads', 'country')) {
+        const modifier = sqliteLocalModifier(timezoneOffset);
+        try {
+          const result = await db.prepare(
+            `SELECT CASE WHEN UPPER(TRIM(country)) GLOB '[A-Z][A-Z]' AND UPPER(TRIM(country)) <> 'XX'
+                     THEN UPPER(TRIM(country)) ELSE '' END AS country,
+                    COUNT(*) AS leads
+             FROM leads
+             WHERE ${activeCond}
+               AND date(${leadTime}, ?1) BETWEEN date('now', ?1, '-29 day') AND date('now', ?1)
+             GROUP BY 1 ORDER BY leads DESC, 1 ASC`,
+          ).bind(modifier).all<{ country: string; leads: number }>();
+          countries = result.results ?? null;
+        } catch {
+          // Недоступная разбивка по странам не блокирует план и действия по сделкам.
+        }
+      }
 
       if (hasNextAction) {
         const terminalFilter = hasPipelineStage
@@ -397,6 +420,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         for (const row of rows.results || []) {
           focus.push({
             id: `lead-overdue-${row.id}`,
+            leadId: row.id,
             kind: 'lead_overdue',
             title: leadTitle(row),
             subtitle: String(row.next_action_text || '').trim() || row.service || 'Следующий шаг просрочен',
@@ -420,6 +444,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         for (const row of rows.results || []) {
           focus.push({
             id: `lead-new-${row.id}`,
+            leadId: row.id,
             kind: 'lead_new',
             title: leadTitle(row),
             subtitle: row.service ? `Новая заявка · ${row.service}` : 'Новая заявка',
@@ -555,16 +580,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       tasksToday = Number(counters?.today || 0);
 
       const rows = await db.prepare(
-        `SELECT t.id, t.title, t.due_at, l.name, l.email, l.phone, l.telegram_username
+        `SELECT t.id, t.title, t.due_at, t.lead_id, l.name, l.email, l.phone, l.telegram_username
          FROM crm_tasks t INNER JOIN leads l ON l.id = t.lead_id
          WHERE t.status = 'open' AND t.due_at IS NOT NULL
            AND date(t.due_at, ?1) <= ?2 AND ${activeCond}
          ORDER BY datetime(t.due_at) ASC LIMIT ${FOCUS_LIMIT_PER_KIND * 2}`,
-      ).bind(localModifier, localToday).all<{ id: number; title: string; due_at: string; name: string; email: string; phone: string; telegram_username: string }>();
+      ).bind(localModifier, localToday).all<{ id: number; lead_id: number; title: string; due_at: string; name: string; email: string; phone: string; telegram_username: string }>();
       for (const row of rows.results || []) {
         const overdue = new Date(row.due_at).getTime() < Date.now();
         focus.push({
           id: `task-${row.id}`,
+          leadId: row.lead_id,
           kind: overdue ? 'task_overdue' : 'task_today',
           title: String(row.title || 'Задача').slice(0, 200),
           subtitle: `Задача по сделке · ${leadTitle(row)}`,
@@ -630,6 +656,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       focus,
       planner,
       sources,
+      countries,
       health: {
         outboxPending,
         outboxRetry,

@@ -1,9 +1,10 @@
+import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AlertTriangle, CalendarClock, CircleDollarSign, Clock3, Gauge,
+  AlertTriangle, ArrowRight, Wallet, CalendarClock, CircleDollarSign, Clock3, Gauge,
   Info, RefreshCw, Target, Timer, TrendingUp, Trophy,
 } from 'lucide-react';
-import { StatTile, formatMoney, formatNumber, formatPercent } from './AttributionCharts';
+import { StatTile, WinRing, formatMoney, formatNumber, formatPercent } from './AttributionCharts';
 import { AdminBlank, AdminSectionSkeleton } from './AdminFeedback';
 import { withPlural } from '../../utils/plural';
 
@@ -42,6 +43,14 @@ interface AnalyticsResponse {
   wonBySource?: Array<{ source: string; deals: number; value: number | null; priced?: number; otherCurrencyDeals?: number }>;
   notes?: string[];
 }
+
+const CUMULATIVE_LABELS: Record<string, string> = {
+  new: 'Все без архива',
+  contacted: 'Связались и далее',
+  discovery: 'Обсуждение и далее',
+  proposal: 'Предложение и победы',
+  won: 'Выиграны',
+};
 
 const STAGE_LABELS: Record<string, string> = {
   new: 'Новые',
@@ -177,7 +186,11 @@ function RevenueColumns({ months, currency }: { months: RevenueMonth[]; currency
 }
 
 /** Дашборд CRM: состояние пайплайна, деньги и причины потерь. */
-export default function CrmAnalytics({ password, refreshToken }: { password: string; refreshToken: number }) {
+export default function CrmAnalytics({ password, refreshToken, onNavigate }: {
+  password: string;
+  refreshToken: number;
+  onNavigate?: (target: WorkspaceTarget) => void;
+}) {
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -258,7 +271,7 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
         />
         <StatTile
           icon={<Trophy aria-hidden="true" />}
-          title="Выиграно"
+          title="Выиграно в CRM"
           value={formatMoney(totals?.wonValue ?? null, currency)}
           detail={`${formatNumber(totals?.won ?? null)} сделок закрыто в плюс.${valueCoverage(totals?.wonPriced, totals?.wonWithoutValue)}`}
         />
@@ -266,13 +279,62 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
           icon={<TrendingUp aria-hidden="true" />}
           title="Средний чек"
           value={formatMoney(totals?.averageDeal ?? null, currency)}
-          detail="Выигранная сумма, делённая на число выигранных сделок."
+          detail={`Только победы с указанной суммой в ${currency}.`}
         />
+      </div>
+
+      <div className="orbit-crm-overview">
+        <section className="admin-panel adm-card">
+          <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Воронка CRM</h3>
+          {data.funnel?.length ? (
+            <>
+              <p className="admin-hint">Срез по текущему этапу. Проигранные входят только в общую строку. История переходов не учитывается.</p>
+              <div className="orbit-crm-funnel">
+                {data.funnel.map((step) => (
+                  <div key={step.stage}>
+                    <span>{CUMULATIVE_LABELS[step.stage] || step.label}</span>
+                    <div className="orbit-crm-bar" aria-hidden="true">
+                      <i style={{ width: `${step.totalCr ?? 0}%` }} />
+                    </div>
+                    <strong>{formatNumber(step.count)}</strong>
+                    <span title="Доля от всех без архива">{formatPercent(step.totalCr)}</span>
+                    <small>{step.stageCr === null ? 'База' : `${formatPercent(step.stageCr)} от строки выше`}</small>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <RankedBars slot={1} items={activeStages.map((stage) => ({
+              key: STAGE_LABELS[stage.stage] || stage.stage,
+              value: stage.count,
+            }))} emptyText="Этапы пока не указаны." formatValue={formatNumber} />
+          )}
+        </section>
+        <section className="admin-panel adm-card">
+          <h3 className="admin-card-title"><Trophy aria-hidden="true" /> Доля побед</h3>
+          <WinRing rate={totals.winRate} label="из закрытых" />
+          <div className="orbit-crm-ledger">
+            <span>Выиграно <strong>{formatNumber(totals.won)}</strong></span>
+            <span>Проиграно <strong>{formatNumber(totals.lost)}</strong></span>
+          </div>
+          {onNavigate && (
+            <button className="admin-button admin-button--compact" type="button"
+              onClick={() => onNavigate({section: 'leads', stage: 'won'})}>
+              Выигранные сделки <ArrowRight aria-hidden="true" />
+            </button>
+          )}
+        </section>
+      </div>
+
+      <div className="adm-tiles adm-tiles--crm-analytics">
         <StatTile
           icon={<Target aria-hidden="true" />}
-          title="Доля побед"
-          value={formatPercent(totals?.winRate ?? null)}
-          detail="Выигранные среди закрытых сделок: открытые исход ещё не определили."
+          title="Без оценки качества"
+          value={formatNumber(data.quality?.unrated)}
+          detail={data.quality
+            ? `Целевые · ${formatNumber(data.quality.target)}. Нецелевые · ${formatNumber(data.quality.nontarget)}.`
+            : 'Оценка качества недоступна.'}
+          tone={data.quality ? 'default' : 'muted'}
         />
         <StatTile
           icon={<Timer aria-hidden="true" />}
@@ -283,7 +345,7 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
               ? `${formatNumber(Math.round(data.firstResponse.averageMinutes))} мин`
               : `${formatNumber(Math.round(data.firstResponse.averageMinutes / 6) / 10)} ч`}
           detail={data.firstResponse?.available
-            ? `Среднее время до первого касания по ${formatNumber(data.firstResponse.answered)} заявкам.`
+            ? `По заявкам с ответом · ${formatNumber(data.firstResponse.answered)}.`
             : 'Нужна миграция 0025 — до неё время первого ответа не фиксируется.'}
           tone={data.firstResponse?.available ? 'default' : 'muted'}
         />
@@ -294,7 +356,7 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
             ? '—'
             : `${formatNumber(data.cycle.averageDays)} дн.`}
           detail={data.cycle?.available
-            ? `Среднее время от заявки до победы по ${formatNumber(data.cycle.deals)} сделкам.`
+            ? `От заявки до победы · ${formatNumber(data.cycle.deals)} сд.`
             : 'В схеме нет даты закрытия сделки.'}
           tone={data.cycle?.available ? 'default' : 'muted'}
         />
@@ -302,8 +364,8 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
 
       <section className="admin-panel adm-card">
         <header className="adm-card__head">
-          <h3 className="admin-card-title"><AlertTriangle aria-hidden="true" /> Здоровье пайплайна</h3>
-          <p className="admin-hint">Что требует внимания прямо сейчас.</p>
+          <h3 className="admin-card-title"><AlertTriangle aria-hidden="true" /> На контроле</h3>
+          <p className="admin-hint">Следующие шаги по открытым сделкам и задачам.</p>
         </header>
         <div className="crm-health">
           <div className={Number(health?.overdue || 0) ? 'is-alarm' : ''}>
@@ -327,7 +389,7 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
         <section className="admin-panel adm-card">
           <header className="adm-card__head">
             <h3 className="admin-card-title">Сделки по этапам</h3>
-            <p className="admin-hint">Текущее состояние, а не число переходов за период.</p>
+            <p className="admin-hint">Каждая сделка учитывается один раз.</p>
             {/*
               Суммы считаются только по сделкам в {currency}: курсов в системе
               нет. Сервер давно присылал число выпавших сделок, но раздел его
@@ -356,10 +418,16 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
 
         <section className="admin-panel adm-card">
           <header className="adm-card__head">
-            <h3 className="admin-card-title">Выручка по месяцам</h3>
-            <p className="admin-hint">Выигранные сделки в {currency}, последние 12 месяцев.</p>
+            <h3 className="admin-card-title">Выиграно по месяцам</h3>
+            <p className="admin-hint">По дате победы в CRM · {currency} · последние 12 месяцев.</p>
           </header>
           <RevenueColumns months={data.revenueByMonth || []} currency={currency} />
+          {onNavigate && (
+            <button type="button" className="admin-button admin-button--compact"
+              onClick={() => onNavigate({section: 'finance', tab: 'totals'})}>
+              <Wallet aria-hidden="true" /> Поступления по дате оплаты <ArrowRight aria-hidden="true" />
+            </button>
+          )}
         </section>
 
         <section className="admin-panel adm-card">
@@ -401,42 +469,6 @@ export default function CrmAnalytics({ password, refreshToken }: { password: str
           />
         </section>
       </div>
-
-      {data.funnel && data.funnel.length > 0 ? (
-        <section className="admin-panel adm-card">
-          <header className="adm-card__head">
-            <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Воронка и конверсия этапов (CR)</h3>
-            <p className="admin-hint">
-              Сквозной путь сделок: процент перехода на следующий шаг и общая конверсия от входа.
-            </p>
-          </header>
-          <div className="crm-funnel-steps">
-            {data.funnel.map((step, idx) => (
-              <div key={step.stage} className="crm-funnel-step">
-                <div className="crm-funnel-step__head">
-                  <span className="crm-funnel-step__index">{idx + 1}</span>
-                  <strong className="crm-funnel-step__name">{step.label}</strong>
-                  <span className="crm-funnel-step__count">{formatNumber(step.count)} сделок</span>
-                </div>
-                <div className="crm-funnel-step__metrics">
-                  {step.stageCr !== null ? (
-                    <span className="crm-funnel-step__badge" title="Конверсия из предыдущего шага">
-                      Конверсия шага: {formatPercent(step.stageCr)}
-                    </span>
-                  ) : (
-                    <span className="crm-funnel-step__badge crm-funnel-step__badge--start">Начало</span>
-                  )}
-                  {step.totalCr !== null ? (
-                    <span className="crm-funnel-step__badge crm-funnel-step__badge--total" title="Общая конверсия от входа">
-                      Сквозная: {formatPercent(step.totalCr)}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <section className="admin-panel adm-card adm-card--quiet">
         <header className="adm-card__head">

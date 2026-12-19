@@ -1347,11 +1347,7 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
       <section className="admin-card admin-card--hero planner-hero" aria-labelledby="planner-title">
         <div className="planner-hero__top">
           <div>
-            <p className="admin-eyebrow">Личный контур</p>
             <h2 id="planner-title" className="admin-title">Планер недели</h2>
-            <p className="admin-subtitle">
-              Цели, задачи по дням, привычки и дневник — с автосохранением и живой аналитикой.
-            </p>
           </div>
           <div className="planner-hero__state">
             <span className={saveBadge.className} role="status" aria-atomic="true">
@@ -1399,7 +1395,7 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
                 ? `Примените миграцию ${templateMigration} — до неё шаблон негде хранить.`
                 : template
                   ? `Повторяющихся дел: ${countTemplateItems(template)}. Новая пустая неделя открывается уже с ними.`
-                  : 'Сохраните удачную неделю как шаблон — повторяющиеся дела будут появляться в\u00a0новых неделях сами.'}
+                  : 'Повторяющиеся дела появятся в начале новой недели.'}
             </span>
           </div>
           <div className="planner-template__actions">
@@ -1438,7 +1434,7 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
           </p>
         )}
       </section>
-      <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} all />
+
 
 
       {loading && (
@@ -1470,7 +1466,7 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
         </div>
       )}
       {!loading && !loadError && (
-        <>
+        <div className="orbit-planner-summary">
           <div className="planner-overview">
             <section className="admin-card planner-total" aria-label="Итог недели">
               <ProgressRing
@@ -1527,6 +1523,11 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
             </div>
           </div>
 
+        </div>
+      )}
+      <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} all />
+      {!loading && !loadError && (
+        <>
           <section className="admin-card planner-section" aria-labelledby="planner-goals">
             <div className="planner-section__head">
               <div>

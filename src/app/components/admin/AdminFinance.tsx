@@ -4,7 +4,7 @@ import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { invoiceIsOverdue, invoiceReceipts, invoiceReceived, invoiceOutstanding, type WorkPayment, type WorkspaceTarget } from '../../../../shared/admin-workspace';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
-  Clock3, CircleDollarSign, Handshake, Plus, Receipt, RefreshCw, Save, Trash2, Wallet, Pencil,
+  ArrowRight, ChartColumn, Clock3, CircleDollarSign, Handshake, Plus, Receipt, RefreshCw, Save, Trash2, Trophy, Wallet, Pencil,
 } from 'lucide-react';
 import { AdminDecimalInput, AdminSelect } from './AdminUI';
 import { AdminBlank, AdminSectionSkeleton, confirmAsk, notify } from './AdminFeedback';
@@ -196,6 +196,61 @@ function formatMonthLabel(month: string): string {
     .toLocaleDateString('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** Используем ту же выборку, что и в таблице. Поступление относится
+ * к месяцу платежа, даже если счёт выставлен или выигран раньше. */
+function CashFlowChart({ months, primary }: {
+  months: Array<[string, { received: Money; spent: Money }]>;
+  primary: string;
+}) {
+  const [selection, setSelection] = useState('');
+  const [activeMonth, setActiveMonth] = useState('');
+  const currencies = [...new Set(months.flatMap(([, m]) => [...m.received.keys(), ...m.spent.keys()]))];
+  const currency = currencies.includes(selection) ? selection : currencies.includes(primary) ? primary : currencies[0];
+  if (!currency) return null;
+  const rows = months.map(([month, {received, spent}]) => ({
+    month, income: received.get(currency), expenses: spent.get(currency),
+  })).filter((item) => item.income !== undefined || item.expenses !== undefined).reverse();
+  const highest = Math.max(...rows.flatMap((item) => [item.income ?? 0, item.expenses ?? 0]));
+  if (!rows.length || highest <= 0) return null;
+  const current = rows.find((item) => item.month === activeMonth) || rows[rows.length - 1];
+  const amount = (value: number | undefined) => value === undefined ? '—' : formatOne(value, currency);
+
+  return (
+    <section className="admin-panel adm-card orbit-cash">
+      <header className="adm-card__head adm-card__head--row">
+        <div>
+          <h3 className="admin-card-title"><ChartColumn aria-hidden="true" /> Поступления и расходы</h3>
+          <p className="admin-hint">Месяцы с операциями в {currency}. Оплаты по дате поступления, расходы по дате записи.</p>
+        </div>
+        {currencies.length > 1 && (
+          <AdminSelect compact ariaLabel="Валюта графика" value={currency} onValueChange={setSelection}
+            options={currencies.map((value) => ({value, label: value}))} />
+        )}
+      </header>
+      <div className="orbit-cash-summary" aria-live="polite">
+        <strong>{formatMonthLabel(current.month)}</strong>
+        <span>Получено <b>{amount(current.income)}</b></span>
+        <span>Расходы <b>{amount(current.expenses)}</b></span>
+      </div>
+      <div className="orbit-cash-plot" role="group" aria-label="Сравнение по месяцам">
+        {rows.map(({month, income, expenses}) => (
+          <button type="button" key={month} aria-pressed={month === current.month}
+            aria-label={`${formatMonthLabel(month)}, получено ${amount(income)}, расходы ${amount(expenses)}`}
+            onPointerEnter={() => setActiveMonth(month)}
+            onFocus={() => setActiveMonth(month)}
+            onClick={() => setActiveMonth(month)}>
+            <span aria-hidden="true">
+              <i style={{ height: `${100 * (income ?? 0) / highest}%` }} />
+              <i style={{ height: `${100 * (expenses ?? 0) / highest}%` }} />
+            </span>
+            <small>{formatMonthLabel(month).slice(0, 3)} {month.slice(2,4)}</small>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function AdminFinance({ password, target, onNavigate, onRegisterLeaveGuard }: { password: string; target?: WorkspaceTarget; onNavigate?: (t:WorkspaceTarget)=>void; onRegisterLeaveGuard?: (g:(()=>Promise<boolean>)|null)=>void }) {
   const [connectedWorkspace, setConnectedWorkspace] = useState(false);
   const [work, setWork] = useState<FinanceWork[]>([]);
@@ -285,7 +340,16 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
     window.addEventListener('ww-workspace-changed', refresh);
     return () => window.removeEventListener('ww-workspace-changed', refresh);
   }, [load]);
-  useEffect(()=>{if(target?.section==='finance'){setPaymentTarget(target);setTab(target.tab==='time'?'time':'control');if(target.tab==='time')setTimeDraft({id:0,client_id:target.clientId||null,work_id:target.workId||null,day:new Date().toLocaleDateString('sv-SE'),hours:1,note:''});}},[target]);
+  useEffect(() => {
+    if (target?.section !== 'finance' || !loaded) return;
+    setPaymentTarget(target);
+    const tab = target.tab;
+    setTab(tab === 'time' || tab === 'totals' || tab === 'invoices' ? tab : connectedWorkspace ? 'control' : 'invoices');
+    if (tab === 'time') {
+      setTimeDraft({ id: 0, client_id: target.clientId || null, work_id: target.workId || null,
+        day: new Date().toLocaleDateString('sv-SE'), hours: 1, note: '' });
+    }
+  }, [target, loaded, connectedWorkspace]);
   useWorkspaceGuard(Boolean(invoiceDraft||expenseDraft||timeDraft||saleDraft),onRegisterLeaveGuard);
 
   const request = useCallback(async (payload: Record<string, unknown>, success?: string) => {
@@ -508,48 +572,53 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
     <div className="admin-stack admin-stack--lg finance">
       <div className="admin-section-header">
         <div>
-          <p className="admin-eyebrow">Факт</p>
-          <h2 className="admin-title">Финансы</h2>
+          <h2 className="admin-title"><Wallet aria-hidden="true" /> Финансы</h2>
           <p className="admin-subtitle">
-            Счета, свои расходы и&nbsp;часы по&nbsp;клиентам. «Цели&nbsp;и&nbsp;деньги» — про план, здесь только то, что&nbsp;случилось на&nbsp;самом&nbsp;деле.
+            Поступления учитываются в день оплаты счёта. Суммы выигранных сделок смотрите в CRM.
           </p>
         </div>
-        <button type="button" className="admin-button admin-button--secondary" disabled={loading} onClick={() => void load()}>
-          <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить
-        </button>
+        <div className="finance__head-actions">
+          {onNavigate && <button type="button" className="admin-button"
+            onClick={() => onNavigate({section: 'leads', tab: 'analytics'})}>
+            <Trophy aria-hidden="true" /> Сделки CRM <ArrowRight aria-hidden="true" />
+          </button>}
+          <button type="button" className="admin-button admin-button--secondary" disabled={loading} onClick={() => void load()}>
+            <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Обновить
+          </button>
+        </div>
       </div>
 
       {error && <div className="admin-notice admin-notice--danger" role="alert">{error}</div>}
 
-      <div className="adm-tiles">
+      <div className="adm-tiles orbit-finance-tiles">
         <div className="adm-tile">
-          <span className="adm-tile__title">Ждём оплаты</span>
+          <span className="adm-tile__title"><Receipt aria-hidden="true" /> Ждём оплаты</span>
           <strong className="adm-tile__value">{formatMoney(summary.outstanding)}</strong>
           <span className="admin-hint">
             {summary.overdue.size ? `Просрочено: ${formatMoney(summary.overdue)}` : 'Просроченных счетов нет.'}
           </span>
         </div>
         <div className="adm-tile">
-          <span className="adm-tile__title">Получено в этом месяце</span>
+          <span className="adm-tile__title"><Wallet aria-hidden="true" /> Получено в этом месяце</span>
           <strong className="adm-tile__value">{formatMoney(summary.receivedThisMonth)}</strong>
           <span className="admin-hint">
             {settings.tax_rate > 0 ? `Отложить на налог: ${formatMoney(summary.tax)}` : 'Ставка налога не задана — налог не считается.'}
           </span>
         </div>
         <div className="adm-tile">
-          <span className="adm-tile__title">Прибыль в этом месяце</span>
+          <span className="adm-tile__title"><CircleDollarSign aria-hidden="true" /> Прибыль в этом месяце</span>
           <strong className="adm-tile__value">{formatMoney(summary.profit)}</strong>
-          <span className="admin-hint">Получено минус налог и&nbsp;расходы, по&nbsp;каждой валюте&nbsp;отдельно.</span>
+          <span className="admin-hint">Получено за вычетом налога и расходов.</span>
         </div>
         {oneOffSales && (
           <div className="adm-tile">
-            <span className="adm-tile__title">Разовые продажи за месяц</span>
+            <span className="adm-tile__title"><Handshake aria-hidden="true" /> Разовые продажи за месяц</span>
             <strong className="adm-tile__value">
               {oneOffThisMonth.count === 0 ? '—' : `${oneOffThisMonth.count} · ${formatMoney(oneOffThisMonth.money)}`}
             </strong>
             <span className="admin-hint">
               {oneOffThisMonth.count === 0
-                ? 'Консультации, аудиты и разовые настройки. Пока ни одной оплаченной.'
+                ? 'Пока нет оплаченных разовых услуг.'
                 : `${oneOffThisMonth.breakdown}. Считаются по дате оплаты.`}
             </span>
           </div>
@@ -830,10 +899,11 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       {/* ---------- Итоги ---------- */}
       {tab === 'totals' && (
         <>
+          <CashFlowChart months={byMonth} primary={settings.main_currency} />
           <section className="admin-panel adm-card">
             <header className="adm-card__head">
               <h3 className="admin-card-title"><Wallet aria-hidden="true" /> Настройки расчёта</h3>
-              <p className="admin-hint">Ставку налога не угадываю: у режимов она разная, а ошибка в проценте — это ошибка в отложенных деньгах.</p>
+              <p className="admin-hint">Налог рассчитывается от поступлений в каждой валюте отдельно.</p>
             </header>
             <div className="admin-crm-form-grid">
               <label className="admin-field"><span className="admin-label">Ставка налога, %</span>

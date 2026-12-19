@@ -1,0 +1,429 @@
+/* Публикации и кейсы используют один редактор. Пороги зависят от ширины
+   рабочей области, чтобы панель навигации не отнимала место у текста. */
+.admin-root .admin-editor-layout > * { min-inline-size: 0; }
+.admin-root .admin-editor-list { container: publication-list / inline-size; }
+.admin-root .publication-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 0 20px;
+}
+.admin-root .publication-filters button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 10px 16px;
+  color: var(--adm-text-secondary);
+  background: var(--adm-surface-raised);
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: 13px;
+  font: 500 14px/1.3 var(--adm-font-text);
+  transition: background-color .18s, border-color .18s;
+}
+.admin-root .publication-filters button:hover { border-color: var(--adm-primary); }
+.admin-root .publication-filters button[aria-pressed="true"] {
+  color: var(--adm-primary);
+  background: color-mix(in srgb, var(--adm-primary) 10%, var(--adm-card));
+  border-color: color-mix(in srgb, var(--adm-primary) 52%, transparent);
+}
+.admin-root .publication-filters svg { width: 18px; height: 18px; flex-shrink: 0; }
+.admin-root .publication-filters strong {
+  margin-inline-start: auto;
+  font: 600 22px/1.2 var(--adm-font-display);
+  font-variant-numeric: tabular-nums;
+}
+.admin-root .admin-editor-list .admin-article-row__main {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.admin-root .admin-editor-list .admin-article-row__title { text-wrap: pretty; }
+.admin-root .publication-thumb {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  aspect-ratio: 1.6;
+  flex: none;
+  overflow: hidden;
+  border-radius: 8px;
+  color: var(--adm-text-tertiary);
+  background: var(--adm-muted);
+}
+.admin-root .publication-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.admin-root .publication-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 7px;
+  color: var(--adm-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.admin-root .publication-status::before {
+  content: "";
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  background: var(--adm-success);
+  border-radius: 50%;
+}
+.admin-root .publication-status[data-status="draft"]::before { background: var(--adm-warning); }
+.admin-root .publication-status[data-status="planned"]::before { background: var(--adm-primary); }
+@container publication-list (max-width: 760px) {
+  .admin-root .publication-filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .admin-root .publication-filters button { min-height: 46px; font-size: 13px; padding: 8px 10px; gap: 6px; }
+  .admin-root .publication-filters strong { font-size: 18px; }
+}
+@container publication-list (max-width: 430px) {
+  .admin-root .publication-filters svg { display: none; }
+  .admin-root .admin-editor-list .admin-article-row {
+    grid-template-areas: "main main" "badges badges" "pin actions";
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .admin-root .admin-editor-list .admin-article-row__actions { justify-self: end; }
+  .admin-root .admin-editor-list .admin-article-row__main { gap: 9px; }
+  .admin-root .publication-thumb { width: 56px; aspect-ratio: 1.18; }
+  .admin-root .publication-status { padding: 0; }
+}
+
+/* Команды публикации остаются под общей шапкой, панели меняют ширину
+   без пересоздания блоков и полей с несохранённым текстом. */
+.admin-root .publication-desk {
+  --publication-top: calc(var(--adm-sticky-top) + 76px);
+  --publication-gap: clamp(12px, 1.25cqi, 22px);
+  min-inline-size: 0;
+  color: var(--adm-text-primary);
+}
+.admin-root .publication-bar,
+.admin-root .publication-desk .admin-editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: 15px;
+  background: var(--adm-card);
+}
+.admin-root .publication-bar {
+  position: sticky;
+  top: var(--adm-sticky-top);
+  z-index: 5;
+  box-shadow: var(--adm-shadow-sm);
+}
+.admin-root .publication-category { flex: 0 1 250px; min-inline-size: 0; }
+.admin-root .publication-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--adm-text-secondary);
+  font: 500 12px/1.4 var(--adm-font-text);
+  font-variant-numeric: tabular-nums;
+}
+.admin-root .publication-commands { margin-inline-start: auto; display: flex; gap: 6px; align-items: center; }
+.admin-root .publication-commands .publication-link { width: 40px; padding-inline: 0; }
+.admin-root .publication-desk .admin-editor-toolbar {
+  position: static;
+  margin-block: 8px var(--publication-gap);
+  justify-content: space-between;
+}
+.admin-root .publication-desk .publication-settings-toggle[aria-expanded=true] {
+  color: var(--adm-primary);
+  background: color-mix(in srgb, var(--adm-primary) 12%, transparent);
+}
+.admin-root .publication-panes {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: start;
+  gap: var(--publication-gap);
+}
+.admin-root .publication-panes > * { min-width: 0; }
+.admin-root .publication-panes :is(.admin-editor-pane, .publication-preview, .publication-inspector) {
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: 18px;
+  background: var(--adm-card);
+  box-shadow: var(--adm-shadow-sm);
+}
+.admin-root .publication-panes .admin-editor-pane {
+  container: publication-paper / inline-size;
+  padding: clamp(12px, 2cqi, 36px);
+}
+.admin-root .publication-desk #admin-article-title {
+  display: block;
+  width: 100%;
+  min-height: 1.35em;
+  padding: 0;
+  margin: 0;
+  color: var(--adm-text-primary);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  resize: vertical;
+  field-sizing: content;
+  font: 650 clamp(24px, 4.2cqi, 36px)/1.22 var(--adm-font-display);
+  letter-spacing: -.025em;
+}
+.admin-root .publication-desk .admin-block-picker {
+  padding: 9px 0;
+  border-width: 1px 0;
+  border-radius: 0;
+  border-color: var(--adm-border-subtle);
+  box-shadow: none;
+  background: transparent;
+}
+.admin-root .publication-desk .admin-block-picker summary { cursor: pointer; min-height: 30px; }
+.admin-root .publication-desk .admin-block-picker summary span:first-child { color: var(--adm-primary); }
+.admin-root .publication-desk .admin-editor-block {
+  padding: 12px;
+  min-width: 0;
+  border-color: var(--adm-border-subtle);
+  border-radius: 12px;
+  background: transparent;
+}
+.admin-root .publication-desk .admin-editor-block:focus-within { border-color: var(--adm-primary); }
+.admin-root .publication-desk .admin-block-head__type span { font-size: 11px; color: var(--adm-text-secondary); }
+.admin-root .publication-desk .admin-block-head__type select { max-width: 220px; font-size: 13px; }
+.admin-root .publication-desk textarea[name="blockText"],
+.admin-root .publication-desk input[name="headingText"] {
+  display: block;
+  padding: 4px;
+  min-width: 0;
+  resize: vertical;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  field-sizing: content;
+  font: 400 16px/1.7 var(--adm-font-text);
+}
+.admin-root .publication-desk textarea[name="blockText"] { min-height: 3.6em; }
+.admin-root .publication-desk input[name="headingText"] { font: 600 21px/1.36 var(--adm-font-display); }
+.admin-root .publication-desk .admin-editor-block :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+.admin-root .publication-desk :is(input, textarea, select, button, summary) { scroll-margin-block-start: var(--publication-top); }
+
+/* Предпросмотр сохраняет тему публичного блога и ограничение ширины устройства. */
+.admin-root .publication-preview { padding: 0 12px 12px; }
+.admin-root .publication-preview__head,
+.admin-root .publication-inspector__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 14px 4px;
+  font-size: 13px;
+  color: var(--adm-text-secondary);
+}
+.admin-root .publication-preview__head span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.admin-root .publication-preview__head span:first-child::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--adm-success);
+}
+.admin-root .publication-preview__page {
+  max-width: 900px;
+  margin-inline: auto;
+  container: publication-preview / inline-size;
+  color: #f1f5ff;
+  background: #090b10;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+.admin-root .publication-preview__intro img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+.admin-root .publication-preview__intro > div { font: 500 12px/1.55 var(--adm-font-text); color: #b5bad5; }
+.admin-root .publication-preview__intro h2 {
+  font: 650 clamp(22px, 5cqi, 34px)/1.22 var(--adm-font-display);
+  letter-spacing: -.02em;
+  color: #fff;
+  margin: 8px 0 20px;
+}
+
+.admin-root .publication-inspector {
+  padding-inline: 16px;
+  container: publication-inspector / inline-size;
+}
+.admin-root .publication-inspector[hidden] { display: none; }
+.admin-root .publication-inspector__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0;
+  font: 600 16px/1.3 var(--adm-font-display);
+  color: var(--adm-text-primary);
+  background: var(--adm-card);
+}
+.admin-root .publication-inspector__head button { padding-inline: 10px; }
+.admin-root .publication-inspector :is(fieldset, .grid > *, input) { min-width: 0; }
+.admin-root .publication-inspector .publication-group {
+  border-top: 1px solid var(--adm-border-subtle);
+  padding-block: 4px;
+}
+.admin-root .publication-inspector .publication-group[open] { padding-bottom: 18px; }
+.admin-root .publication-group > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  color: var(--adm-text-secondary);
+  font: 550 14px/1.4 var(--adm-font-text);
+}
+.admin-root .publication-group > summary::-webkit-details-marker { display: none; }
+.admin-root .publication-group > summary > svg { width: 16px; height: 16px; color: var(--adm-primary); flex: none; }
+.admin-root .publication-group > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 6px 4px auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.admin-root .publication-group[open] > summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+.admin-root .publication-group[open] > summary { color: var(--adm-text-primary); }
+.admin-root .publication-inspector .admin-case-fields { padding: 6px 0; background: transparent; border: 0; }
+.admin-root .publication-inspector .admin-case-fields > .grid { grid-template-columns: repeat(auto-fit, minmax(min(172px,100%),1fr)); }
+.admin-root .publication-inspector .seo-assistant__list { grid-template-columns: minmax(0,1fr); }
+@container publication-inspector (max-width: 370px) {
+  .admin-root .publication-group > .grid { grid-template-columns: minmax(0,1fr); }
+}
+@container article-workspace (min-width: 820px) {
+  .admin-root .publication-panes.admin-editor-split-layout { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-root .publication-panes.admin-editor-split-layout[data-viewport=mobile] { grid-template-columns: minmax(0,1fr) minmax(350px,405px); }
+  .admin-root .publication-panes[data-settings=true] { grid-template-columns: minmax(0,1fr) clamp(350px,36cqi,484px); }
+  .admin-root .publication-panes :is(.publication-preview[data-sticky=true],.publication-inspector) {
+    position: sticky;
+    top: var(--publication-top);
+    max-height: calc(100dvh - var(--publication-top) - 18px);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .admin-root .publication-panes:not(.admin-editor-split-layout)[data-settings=false] > .admin-editor-pane {
+    padding-inline: max(28px, calc((100% - 980px) / 2));
+  }
+}
+@container article-workspace (max-width: 959px) {
+  .admin-root .publication-bar { position: static; }
+  .admin-root .publication-desk { --publication-top: var(--adm-sticky-top); }
+  .admin-root .publication-desk .publication-commands { flex-wrap: wrap; }
+  .admin-root .publication-desk .admin-editor-toolbar > div { flex-wrap: wrap; }
+}
+@container article-workspace (max-width: 819px) {
+  .admin-root .publication-inspector { order: -1; }
+  .admin-root .publication-category { flex: 1 1 180px; }
+  .admin-root .publication-info { width: 100%; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
+  .admin-root .publication-commands { width: 100%; }
+  .admin-root .publication-commands > button:not(.publication-link) { flex: 1; }
+  .admin-root .publication-desk .admin-editor-toolbar > div { width: 100%; justify-content: space-between; }
+}
+@container article-workspace (max-width: 500px) {
+  .admin-root .publication-desk :is(.publication-bar,.admin-editor-toolbar) { padding: 8px; gap: 8px; }
+  .admin-root .publication-desk .publication-bar > button:first-child { padding-inline: 10px; }
+  .admin-root .publication-desk .publication-bar > button:first-child span { display: none; }
+  .admin-root .publication-commands button { padding-inline: 8px; font-size: 13px; }
+  .admin-root .publication-desk .publication-commands > button:not(.publication-link) svg { display: none; }
+  .admin-root .publication-desk .publication-settings-toggle { width: 100%; }
+  .admin-root .publication-preview { padding-inline: 8px; }
+  .admin-root .publication-desk .publication-preview__page { padding: 14px; }
+  .admin-root .publication-desk :is(.publication-inspector,.admin-editor-pane) { padding-inline: 10px; }
+  .admin-root .publication-desk .admin-editor-block { padding: 8px; }
+}
+@container publication-paper (max-width: 540px) {
+  .admin-root .publication-desk .admin-editor-block > .grid { grid-template-columns: minmax(0,1fr); }
+  .admin-root .publication-desk .admin-block-head__type { flex-basis: 100%; }
+  .admin-root .publication-desk .admin-block-head__type select { max-width: none; }
+  .admin-root .publication-desk .admin-block-head__actions { width: 100%; justify-content: space-between; gap: 1px; }
+  .admin-root .publication-desk .admin-block-palette { grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .admin-root .admin-editor-layout :is(button,summary,select) { min-height: 44px; }
+  .admin-root .admin-editor-layout button:has(> svg:only-child) { min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-root .publication-filters button, .admin-root .publication-panes [role=region] { transition: none; }
+}
+
+
+.admin-root :is(.publication-controls, .publication-controls__sort, .publication-controls__type) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-root .publication-controls { flex-wrap: wrap; margin-block: 12px 18px; }
+.admin-root .publication-controls__sort { margin-inline-start: auto; }
+.admin-root .publication-controls .admin-select-trigger { width: auto; min-width: 0; max-width: 100%; }
+.admin-root .publication-controls__type {
+  background: var(--adm-surface-subtle);
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+}
+.admin-root .publication-controls__type button {
+  padding: 7px 16px;
+  font: 570 14px/1.4 var(--adm-font-text);
+  color: var(--adm-text-secondary);
+  border-radius: 8px;
+}
+.admin-root .publication-controls__type button[aria-pressed='true'] {
+  color: var(--adm-primary-strong);
+  background: var(--adm-surface-elevated);
+  box-shadow: var(--adm-shadow-xs);
+}
+.admin-root .publication-html-block {
+  min-width: 0;
+  border-inline-start: 2px solid var(--adm-border-strong);
+  padding-inline: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-root .publication-html-block summary { cursor: pointer; color: var(--adm-text-secondary); }
+.admin-root .publication-html-block summary:hover { color: var(--adm-primary); }
+.admin-root .publication-html-block textarea { display: block; margin-top: 10px; font-size: 14px; }
+@container publication-list (max-width: 760px) {
+  .admin-root .publication-controls > * { flex: 1 1 100%; }
+  .admin-root .publication-controls__type button { flex: 1; padding: 5px; min-height: 44px; }
+  .admin-root .publication-controls__sort { flex-wrap: wrap; }
+  .admin-root .publication-controls__sort .admin-select-trigger { flex: 1 1 150px; }
+  .admin-root .publication-controls__sort button { min-width: 42px; min-height: 44px; }
+}
+
+
+.admin-root .publication-html-block summary span:first-child:not(:last-child) {
+  display: block;
+  margin-block-end: .55em;
+  white-space: pre-line;
+  color: var(--adm-text-primary);
+  line-height: 1.65;
+}
+.admin-root .publication-html-block summary span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 550 13px/1.4 var(--adm-font-text);
+  color: var(--adm-primary);
+}
+.admin-root .publication-html-block summary svg { width: 16px; height: 16px; }
+
+
+
+.admin-root .admin-editor-layout.is-editing .admin-editor-main {
+  padding: 0 0 20px;
+}
+@container article-workspace (max-width: 540px) {
+  .admin-root .publication-category { flex: 1 1 60%; }
+  .admin-root .publication-commands { flex-wrap: wrap; justify-content: flex-end; }
+  .admin-root .publication-info { flex: 1 1 100%; }
+  .admin-root .publication-desk .admin-editor-toolbar { justify-content: center; }
+}

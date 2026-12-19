@@ -1,10 +1,10 @@
 import { defuseFormula } from '../../utils/adminCsv';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, BarChart3, Coins, Download, Eye, Filter, Info, Link2, RefreshCw,
-  Search, ShieldCheck, Target, TrendingUp, Trophy, UserCheck, Users, Wallet, X,
+  ArrowDownUp, BarChart3, Coins, Download, Eye, Info, Link2, RefreshCw,
+  Search, ShieldCheck, Target, TrendingUp, UserCheck, Users, Wallet, X,
 } from 'lucide-react';
-import { AdminSelect } from './AdminUI';
+import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
 import AdminAdSpend from './AdminAdSpend';
 import AdminCampaignStats from './AdminCampaignStats';
 import AdminUtmBuilder from './AdminUtmBuilder';
@@ -17,9 +17,9 @@ import {
   aggregateChannels,
 } from './AttributionVisualPro';
 import {
-  CountUpValue, DeltaBadge, FunnelChart, StatTile, TrendGroup,
+  CountUpValue, DeltaBadge, StatTile, TrendGroup,
   formatMoney, formatNumber, formatPercent,
-  type FunnelStep, type SeriesPoint,
+  type SeriesPoint,
 } from './AttributionCharts';
 
 type DimensionKey = 'page' | 'google_organic' | 'source' | 'campaign' | 'utm' | 'service' | 'country' | 'device' | 'form_id' | 'form_variant';
@@ -136,11 +136,11 @@ const COLUMNS: ColumnSpec[] = [
     format: (row, currency) => formatMoney(row.cpq, currency), visible: (dimension) => dimension.hasSpend,
   },
   {
-    key: 'revenue', label: 'Выручка', numeric: true, format: (row, currency) => formatMoney(row.revenue, currency),
+    key: 'revenue', label: 'Сумма побед', title: 'Сумма выигранных сделок в CRM', numeric: true, format: (row, currency) => formatMoney(row.revenue, currency),
     visible: (dimension) => dimension.rows.some((row) => row.revenue !== null && row.revenue > 0),
   },
   {
-    key: 'romi', label: 'ROMI', title: 'Окупаемость: (выручка − расход) ÷ расход', numeric: true,
+    key: 'romi', label: 'ROMI', title: 'Окупаемость по CRM: (сумма побед − расход) ÷ расход', numeric: true,
     format: (row) => formatPercent(row.romi), visible: (dimension) => dimension.hasSpend,
     tone: (row) => (row.romi === null ? '' : row.romi >= 0 ? 'is-good' : 'is-bad'),
   },
@@ -182,7 +182,10 @@ function toCsv(dimension: DimensionResult, rows: DimensionRow[], currency: strin
 
 type AttributionSubTab = 'funnel' | 'campaigns' | 'utm_builder';
 
-export default function AdminAttribution({ password }: { password: string }) {
+export default function AdminAttribution({ password, onNavigate }: {
+  password: string;
+  onNavigate?: (target: WorkspaceTarget) => void;
+}) {
   const [subTab, setSubTab] = useState<AttributionSubTab>('funnel');
   const [days, setDays] = useState(30);
   const [data, setData] = useState<AttributionResponse | null>(null);
@@ -278,42 +281,6 @@ export default function AdminAttribution({ password }: { password: string }) {
 
   const shownRows = showAll ? visibleRows : visibleRows.slice(0, 12);
 
-  const funnelSteps: FunnelStep[] = useMemo(() => {
-    if (!summary) return [];
-    return [
-      {
-        key: 'visitors',
-        label: 'Уникальные посетители',
-        value: summary.visitors,
-        // Посетители учитываются при согласии на аналитику или маркетинг (DA-111).
-        hint: 'Сумма уникальных за каждый день UTC с согласием на cookie аналитики или маркетинга.',
-      },
-      {
-        key: 'leads',
-        label: 'Заявки',
-        value: summary.leads,
-        hint: 'Дедуплицированные контакты, оставившие заявку.',
-        transitionComparable: false,
-        transitionNote: 'Посетители и заявки охватывают разные выборки',
-      },
-      {
-        key: 'qualified',
-        label: 'Целевые',
-        value: summary.qualified,
-        hint: coverage?.qualityAvailable ? 'Отмечены целевыми в CRM.' : 'Оценка качества недоступна в текущей схеме.',
-        transitionNote: 'качество лидов не размечено',
-      },
-      {
-        key: 'won',
-        label: 'Выиграно',
-        value: summary.won,
-        hint: coverage?.wonAvailable ? `Текущий этап сделки · ${coverage.wonSource}.` : 'Нет однозначного этапа сделки.',
-        transitionComparable: false,
-        transitionNote: 'Выигранные сделки среди всех заявок',
-      },
-    ];
-  }, [coverage, summary]);
-
   const cpl = summary && summary.spend !== null && summary.leads ? summary.spend / summary.leads : null;
   const cpq = summary && summary.spend !== null && summary.qualified ? summary.spend / summary.qualified : null;
   const previousCpl = previous && previous.spend !== null && previous.leads ? previous.spend / previous.leads : null;
@@ -349,10 +316,10 @@ export default function AdminAttribution({ password }: { password: string }) {
     <div className="admin-stack admin-stack--lg adm-attribution">
       <div className="admin-section-header admin-section-header--wide-actions">
         <div>
-          <p className="admin-eyebrow">Аналитика</p>
+
           <h2 className="admin-title">
-            {subTab === 'campaigns' ? <><Target aria-hidden="true" /> Сквозная аналитика UTM-кампаний</> :
-             subTab === 'utm_builder' ? <><Link2 aria-hidden="true" /> Генератор ссылок с UTM-метками</> :
+            {subTab === 'campaigns' ? <><Target aria-hidden="true" /> UTM-кампании</> :
+             subTab === 'utm_builder' ? <><Link2 aria-hidden="true" /> Генератор UTM</> :
              <><BarChart3 aria-hidden="true" /> Воронка и атрибуция</>}
           </h2>
           <p className="admin-subtitle">
@@ -360,7 +327,7 @@ export default function AdminAttribution({ password }: { password: string }) {
               ? 'Сравнивайте расходы, заявки и\u00a0выигранные сделки по\u00a0кампаниям.'
               : subTab === 'utm_builder'
               ? 'Выберите рекламную систему и посадочную страницу, затем скопируйте ссылку.'
-              : 'Только показатели, которые подтверждаются данными. Деньги считаются по введённым расходам и суммам выигранных сделок — ничего не подставляется «примерно».'}
+              : 'Изменения к предыдущему периоду той же длины.'}
           </p>
           {data?.checkedAt && subTab === 'funnel' && <p className="admin-meta">Обновлено: {formatDate(data.checkedAt)}</p>}
         </div>
@@ -371,29 +338,14 @@ export default function AdminAttribution({ password }: { password: string }) {
               <button
                 key={d}
                 type="button"
+                aria-label={`За ${d} дней`}
                 className={`admin-crm-chip ${days === d ? 'is-active is-primary' : ''}`}
                 aria-pressed={days === d}
                 onClick={() => selectDays(d)}
               >
-                {d}д
+                {d} дн.
               </button>
             ))}
-          </div>
-          <div className="adm-attribution__period">
-            <Filter aria-hidden="true" />
-            <AdminSelect
-              ariaLabel="Период атрибуции"
-              value={String(days)}
-              disabled={loading}
-              compact
-              options={[
-                { value: '7', label: '7 дней' },
-                { value: '14', label: '14 дней' },
-                { value: '30', label: '30 дней' },
-                { value: '90', label: '90 дней' },
-              ]}
-              onValueChange={(value) => selectDays(Number(value))}
-            />
           </div>
           <button type="button" onClick={() => void load()} disabled={loading} className="admin-button">
             <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
@@ -463,7 +415,7 @@ export default function AdminAttribution({ password }: { password: string }) {
               icon={<Users aria-hidden="true" />}
               title="Уникальные"
               value={<CountUpValue value={summary.visitors} />}
-              detail="Сумма уникальных за каждый день периода."
+              detail="Сумма по дням UTC с согласием."
               delta={<DeltaBadge current={summary.visitors} previous={previous?.visitors} label="Уникальные" />}
               tone={summary.visitors === null ? 'muted' : 'default'}
               spark={(data.series || []).map((point) => point.visitors)}
@@ -473,7 +425,7 @@ export default function AdminAttribution({ password }: { password: string }) {
               icon={<Eye aria-hidden="true" />}
               title="Просмотры"
               value={<CountUpValue value={summary.views} />}
-              detail="Агрегированные просмотры страниц."
+              detail="Просмотры страниц по дням UTC."
               delta={<DeltaBadge current={summary.views} previous={previous?.views} label="Просмотры" />}
               tone={summary.views === null ? 'muted' : 'default'}
               spark={(data.series || []).map((point) => point.views)}
@@ -484,8 +436,8 @@ export default function AdminAttribution({ password }: { password: string }) {
               title="Заявки"
               value={<CountUpValue value={summary.leads} />}
               detail={summary.submissions === null
-                ? 'Уникальные контакты в leads.'
-                : `${formatNumber(summary.submissions)} накопленных отправок у этих контактов.`}
+                ? 'Уникальные контакты в CRM.'
+                : `Всего отправок у этих контактов · ${formatNumber(summary.submissions)}`}
               delta={<DeltaBadge current={summary.leads} previous={previous?.leads} label="Заявки" />}
               tone={summary.leads === null ? 'muted' : 'default'}
               spark={(data.series || []).map((point) => point.leads)}
@@ -497,34 +449,25 @@ export default function AdminAttribution({ password }: { password: string }) {
               value={<CountUpValue value={summary.qualified} />}
               detail={summary.unqualified === null
                 ? 'Оценка качества недоступна.'
-                : `${formatNumber(summary.unqualified)} отмечены нецелевыми.`}
+                : `Нецелевые · ${formatNumber(summary.unqualified)}`}
               delta={<DeltaBadge current={summary.qualified} previous={previous?.qualified} label="Целевые" />}
               tone={summary.qualified === null ? 'muted' : 'default'}
               spark={(data.series || []).map((point) => point.qualified)}
               sparkSlot={4}
             />
-            <StatTile
-              icon={<Trophy aria-hidden="true" />}
-              title="Выиграно"
-              value={<CountUpValue value={summary.won} />}
-              detail={coverage?.wonAvailable
-                ? 'Выигранные сделки среди заявок выбранного периода.'
-                : 'Нет однозначного этапа сделки — число не вычисляется.'}
-              delta={<DeltaBadge current={summary.won} previous={previous?.won} label="Выиграно" />}
-              tone={summary.won === null ? 'muted' : 'default'}
-            />
           </div>
 
-          <ChannelBattleCards channels={channelStats} currency={currency} />
-
           <ConversionCascade
-            visitors={summary.visitors}
             leads={summary.leads}
             qualified={summary.qualified}
             won={summary.won}
             revenue={summary.revenue}
+            previousWon={previous?.won}
             currency={currency}
+            onNavigate={onNavigate}
           />
+
+          <ChannelBattleCards channels={channelStats} currency={currency} />
 
           {coverage?.spendAvailable ? (
             <div className="adm-tiles adm-tiles--money">
@@ -532,67 +475,58 @@ export default function AdminAttribution({ password }: { password: string }) {
                 icon={<Wallet aria-hidden="true" />}
                 title="Расход"
                 value={formatMoney(summary.spend, currency)}
-                detail="Сумма введённых вручную рекламных расходов за период."
+                detail="Введено вручную за период."
                 delta={<DeltaBadge current={summary.spend} previous={previous?.spend} invert label="Расход" />}
               />
               <StatTile
                 icon={<Coins aria-hidden="true" />}
                 title="Цена лида"
                 value={formatMoney(cpl, currency)}
-                detail="Расход, делённый на число заявок периода."
+                detail="Расход на одну заявку."
                 delta={<DeltaBadge current={cpl} previous={previousCpl} invert label="Цена лида" />}
               />
               <StatTile
                 icon={<Target aria-hidden="true" />}
                 title="Цена целевого"
                 value={formatMoney(cpq, currency)}
-                detail="Расход, делённый на число целевых заявок."
+                detail="Расход на целевую заявку."
               />
               <StatTile
                 icon={<TrendingUp aria-hidden="true" />}
-                title="Выручка"
+                title="Сумма побед"
                 value={formatMoney(summary.revenue, currency)}
                 detail={`Сумма выигранных сделок в ${currency || 'основной валюте'}.`}
-                delta={<DeltaBadge current={summary.revenue} previous={previous?.revenue} label="Выручка" />}
+                delta={<DeltaBadge current={summary.revenue} previous={previous?.revenue} label="Сумма побед" />}
               />
               <StatTile
                 icon={<BarChart3 aria-hidden="true" />}
                 title="ROMI"
                 value={formatPercent(romi)}
-                detail="Окупаемость рекламы: (выручка − расход) ÷ расход."
+                detail="(Сумма побед − расход) ÷ расход."
               />
             </div>
           ) : (
             <div className="admin-notice" role="status">
               <strong>Цена лида и окупаемость пока не считаются.</strong>
-              <p>В системе нет рекламных расходов, а выдумывать их нельзя. Заполни их в блоке «Рекламные расходы» ниже — все денежные показатели появятся сами.</p>
+              <p>Проверьте блок «Рекламные расходы» ниже.</p>
             </div>
           )}
 
-          <div className="adm-attribution__charts">
-            <section className="admin-panel adm-card">
-              <header className="adm-card__head">
-                <h3 className="admin-card-title">Путь до сделки</h3>
-                <p className="admin-hint">Где именно теряются люди. Самый слабый переход помечен.</p>
-              </header>
-              <FunnelChart steps={funnelSteps} />
-            </section>
-
-            <section className="admin-panel adm-card">
+          <section className="admin-panel adm-card orbit-trend">
               <header className="adm-card__head">
                 <h3 className="admin-card-title">Динамика по дням</h3>
-                <p className="admin-hint">Наведи курсор или пройди стрелками — покажет значение конкретного дня.</p>
+                <p className="admin-hint">Значения за день доступны по наведению и стрелками на клавиатуре.</p>
               </header>
               <TrendGroup
                 points={data.series || []}
                 series={[
-                  { key: 'views', label: 'Просмотры', slot: 5 },
+                  { key: 'views', label: 'Просмотры', slot: 2 },
+                  { key: 'visitors', label: 'Уникальные', slot: 5 },
                   { key: 'leads', label: 'Заявки', slot: 1 },
-                  { key: 'qualified', label: 'Целевые заявки', slot: 2 },
+                  { key: 'qualified', label: 'Целевые', slot: 4 },
                 ]}
               />
-            </section>
-          </div>
+          </section>
 
           {(data.cohorts || []).length > 1 && (
             <CohortHeatmapMatrix cohorts={data.cohorts || []} />

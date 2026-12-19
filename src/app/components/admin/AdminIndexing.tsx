@@ -850,7 +850,6 @@ export default {
       <section className="admin-card admin-card--hero admin-idx-hero">
         <div className="admin-section-header">
           <div className="admin-idx-hero__main">
-            <p className="admin-eyebrow">SEO и обход поисковиками</p>
             <div className="admin-idx-title-row">
               <h2 className="admin-title">
                 <Radar size={21} aria-hidden="true" />
@@ -869,7 +868,7 @@ export default {
               ))}
             </div>
             <p className="admin-subtitle">
-              Обновление Sitemap и&nbsp;кэша, бережная очередь новых статей без «массового залива», проверка индексации Google и&nbsp;автопрогон в&nbsp;конце дня.
+              Отправка новых страниц в поиск, обновление кэша и проверка индексации.
             </p>
           </div>
 
@@ -969,7 +968,7 @@ export default {
                 )}
               </div>
               <div className="admin-idx-kpi__value">
-                {data.stats.googleIndexedCount} / {data.stats.googleInspectedCount}
+                {data.stats.googleInspectedCount > 0 ? `${data.stats.googleIndexedCount} / ${data.stats.googleInspectedCount}` : '—'}
               </div>
               {data.stats.googleInspectedCount > 0 && (
                 <div className="admin-idx-progress" aria-hidden="true">
@@ -977,7 +976,7 @@ export default {
                 </div>
               )}
               <div className="admin-idx-kpi__sub">
-                {data.stats.googleNotIndexedCount > 0 ? (
+                {data.stats.googleInspectedCount === 0 ? 'Пока нет результатов' : data.stats.googleNotIndexedCount > 0 ? (
                   <>
                     Не в&nbsp;индексе: {data.stats.googleNotIndexedCount}
                     {(data.stats.googleUnknownCount || 0) > 0
@@ -988,7 +987,7 @@ export default {
                       : ''}
                   </>
                 ) : (
-                  'Все проверенные в\u00A0индексе'
+                  data.stats.googleIndexedCount === data.stats.googleInspectedCount ? 'Все проверенные в\u00A0индексе' : 'Есть страницы без подтверждения'
                 )}
                 {(data.stats.googleErrorCount || 0) > 0 && ` · ошибки:\u00A0${data.stats.googleErrorCount}`}
                 {(data.stats.googleUncheckedCount || 0) > 0 && ` · без проверки:\u00A0${data.stats.googleUncheckedCount}`}

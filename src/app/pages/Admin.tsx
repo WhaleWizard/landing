@@ -13,6 +13,11 @@ import '../../styles/admin-ui.css';
 // Строго после admin-ui.css: слой темы переопределяет её поверхности.
 import '../../styles/admin-theme.css';
 import '../../styles/admin-workspace.css';
+import '../../styles/admin-orbit.css';
+import '../../styles/admin-orbit-today.css';
+import '../../styles/admin-orbit-analytics.css';
+import '../../styles/admin-orbit-editor.css';
+import * as Dialog from '@radix-ui/react-dialog';
 import type { WorkspaceTarget } from '../../../shared/admin-workspace';
 import { WorkspaceGuardContext } from '../components/admin/workspace/useWorkspaceGuard';
 import { Component, lazy, memo, Suspense, useEffect, useState, useMemo, useCallback, useDeferredValue, useRef, createContext, useContext, type ErrorInfo, type ReactNode } from 'react';
@@ -26,7 +31,7 @@ import {
   LayoutDashboard, Newspaper, Briefcase, Inbox, Images, Stethoscope,
   Activity, BarChart3, PanelsTopLeft, Gauge, CalendarCheck, RefreshCw, Target, FileText,
   Rows2, Rows3, LayoutGrid, Users, Wallet, Lock, Radio, Database, Globe, Rocket, Calculator, Bell,
-  PanelLeftClose, PanelLeftOpen,
+  PanelLeftClose, PanelLeftOpen, X, Grid3X3, ArrowLeft,
   Keyboard, CheckCircle2, Clock3, AlertTriangle, Radar,
   type LucideIcon
 } from 'lucide-react';
@@ -657,7 +662,8 @@ interface AdminThemeContextValue {
   setDensity: (value: AdminDensity) => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
-  setSidebarCollapsed: (value: boolean) => void;
+  sidebarHidden: boolean;
+  toggleVisibility: () => void;
 }
 
 const AdminThemeContext = createContext<AdminThemeContextValue | null>(null);
@@ -672,7 +678,8 @@ function useAdminTheme() {
       setDensity: () => {},
       sidebarCollapsed: false,
       toggleSidebar: () => {},
-      setSidebarCollapsed: () => {},
+      sidebarHidden: true,
+      toggleVisibility: () => {},
     };
   }
   return context;
@@ -832,7 +839,7 @@ function writeAdminSetting(key: string, value: string): void {
   }
 }
 
-function AdminThemeProvider({ children }: { children: React.ReactNode }) {
+function AdminThemeProvider({ children, writing = false }: { children: React.ReactNode; writing?: boolean }) {
   useCardSpotlight();
   const [mode, setMode] = useState<'light' | 'dark'>(() => {
     const stored = readAdminSetting('ww-admin-theme');
@@ -871,7 +878,18 @@ function AdminThemeProvider({ children }: { children: React.ReactNode }) {
     readAdminSetting('ww-admin-sidebar-collapsed') === 'true'
   ));
 
-  const setSidebarCollapsed = useCallback((value: boolean) => setSidebarCollapsedState(value), []);
+  // Редактор запоминает свой режим независимо от остальной админки.
+  const [hidden, setHidden] = useState(() => readAdminSetting('ww-admin-sidebar-hidden') !== 'false');
+  const [editorHidden, setEditorHidden] = useState(() => readAdminSetting('ww-admin-editor-hidden') !== 'false');
+  const sidebarHidden = writing ? editorHidden : hidden;
+  const toggleVisibility = useCallback(() => {
+    if (writing) setEditorHidden((value) => !value);
+    else setHidden((value) => !value);
+  }, [writing]);
+  useEffect(() => {
+    writeAdminSetting('ww-admin-sidebar-hidden', String(hidden));
+    writeAdminSetting('ww-admin-editor-hidden', String(editorHidden));
+  }, [hidden, editorHidden]);
   const toggleSidebar = useCallback(() => setSidebarCollapsedState((c) => !c), []);
 
   useEffect(() => {
@@ -882,16 +900,16 @@ function AdminThemeProvider({ children }: { children: React.ReactNode }) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'BracketLeft' || e.key === '[')) {
         e.preventDefault();
-        setSidebarCollapsedState((c) => !c);
+        toggleVisibility();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [toggleVisibility]);
 
   return (
-    <AdminThemeContext.Provider value={{ mode, toggleMode, density, setDensity, sidebarCollapsed, toggleSidebar, setSidebarCollapsed }}>
-      <div style={{ minHeight: '100vh' }} className="admin-root transition-colors duration-300" data-theme={mode} data-density={density} data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}>
+    <AdminThemeContext.Provider value={{ mode, toggleMode, density, setDensity, sidebarCollapsed, toggleSidebar, sidebarHidden, toggleVisibility }}>
+      <div style={{ minHeight: '100vh' }} className="admin-root transition-colors duration-300" data-theme={mode} data-density={density} data-sidebar-hidden={sidebarHidden} data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}>
         <div className="admin-shell bg-[var(--adm-bg)] text-[var(--adm-fg)] min-h-screen">
           <AdminConfirmProvider><AdminPromptProvider>{children}</AdminPromptProvider></AdminConfirmProvider>
           <AdminToaster theme={mode} />
@@ -917,6 +935,17 @@ function AdminThemeToggleButton() {
   );
 }
 
+function AdminPanelToggle() {
+  const { sidebarHidden, toggleVisibility } = useAdminTheme();
+  const label = sidebarHidden ? 'Показать боковую панель' : 'Скрыть боковую панель';
+  return (
+    <button type="button" className="orbit-panel-toggle" aria-label={label} aria-controls="admin-sidebar"
+      title={label + ' (Ctrl+[)'} aria-expanded={!sidebarHidden} onClick={toggleVisibility}>
+      {sidebarHidden ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+    </button>
+  );
+}
+
 function AdminSidebarCollapseButton() {
   const { sidebarCollapsed, toggleSidebar } = useAdminTheme();
   return (
@@ -924,7 +953,7 @@ function AdminSidebarCollapseButton() {
       type="button"
       className="admin-sidebar__collapse-btn"
       onClick={toggleSidebar}
-      title={sidebarCollapsed ? 'Развернуть меню (Ctrl+[)' : 'Свернуть меню (Ctrl+[)'}
+      title={sidebarCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
       aria-label={sidebarCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
       aria-expanded={!sidebarCollapsed}
     >
@@ -944,18 +973,18 @@ function AdminCommandHost({ open, onOpenChange, groups }: {
   onOpenChange: (value: boolean) => void;
   groups: AdminCommandGroup[];
 }) {
-  const { mode, toggleMode, density, setDensity, sidebarCollapsed, toggleSidebar } = useAdminTheme();
+  const { mode, toggleMode, density, setDensity, sidebarHidden, toggleVisibility } = useAdminTheme();
   const withTheme = groups.map((group) => (group.heading !== 'Действия' ? group : {
     ...group,
     items: [
       ...group.items,
       {
         id: 'sidebar-collapse',
-        label: sidebarCollapsed ? 'Развернуть боковое меню' : 'Свернуть боковое меню',
+        label: sidebarHidden ? 'Показать боковую панель' : 'Скрыть боковую панель',
         searchText: 'Боковое меню сайдбар свернуть развернуть навигация',
         keywords: ['sidebar', 'меню', 'сайдбар', 'навигация'],
-        icon: sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />,
-        run: toggleSidebar,
+        icon: sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />,
+        run: toggleVisibility,
       },
       {
         id: 'density',
@@ -1076,6 +1105,18 @@ interface AdminArticleItemProps {
 // весь список. Обработчики строк приходят стабильными (useCallback), статья
 // меняется только вместе со списком — строка перерисовывается лишь тогда,
 // когда изменилась она сама.
+function publicationStatus(article: Article, now = Date.now()) {
+  if (article.status === 'draft') return 'draft';
+  return article.publishedAt && Date.parse(article.publishedAt) > now ? 'planned' : 'published';
+}
+
+const publicationFilters = [
+  ['all', 'Всего', <Newspaper aria-hidden="true" />],
+  ['published', 'На сайте', <CheckCircle2 aria-hidden="true" />],
+  ['draft', 'Черновики', <FileText aria-hidden="true" />],
+  ['planned', 'В плане', <CalendarCheck aria-hidden="true" />],
+] as const;
+
 const AdminArticleItem = memo(function AdminArticleItem({ article, featuredIndex, featuredCount, canFeature, featuredSaving, onEdit, onDuplicate, onDelete, onToggleFeatured, onMoveFeatured, locked }: AdminArticleItemProps) {
   const staleDays = daysSinceUpdate(article);
   const isFeatured = featuredIndex !== null;
@@ -1102,8 +1143,15 @@ const AdminArticleItem = memo(function AdminArticleItem({ article, featuredIndex
         {isFeatured ? <Pin className="w-4 h-4" /> : <PinOff className="w-4 h-4" />}
       </button>
       <button type="button" onClick={() => onEdit(article)} className="admin-article-row__main" aria-label={`Редактировать: ${article.title}`}>
-        <span className="admin-article-row__title">{article.title}</span>
-        <span className="admin-article-row__slug">{article.slug}</span>
+        <span className="publication-thumb" aria-hidden="true">
+          {article.image
+            ? <img {...articleImageAttributes(article.image, '80px')} alt="" loading="lazy" decoding="async" />
+            : <Newspaper className="w-5 h-5" />}
+        </span>
+        <span className="min-w-0">
+          <span className="admin-article-row__title">{article.title}</span>
+          <span className="admin-article-row__slug">{article.category && <>{article.category} · </>}{article.slug}</span>
+        </span>
       </button>
       <div className="admin-article-row__badges">
         {locked && (
@@ -1142,13 +1190,9 @@ const AdminArticleItem = memo(function AdminArticleItem({ article, featuredIndex
             не обновлялась {formatStaleAge(staleDays)}
           </span>
         )}
-        {article.status === 'draft' ? (
-          <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400">черновик</span>
-        ) : article.publishedAt && new Date(article.publishedAt) > new Date() ? (
-          <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400">запланирована</span>
-        ) : (
-          <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/20 text-green-400">опубл.</span>
-        )}
+        <span className="publication-status" data-status={publicationStatus(article)}>
+          {article.status === 'draft' ? 'Черновик' : publicationStatus(article) === 'planned' ? 'В плане' : 'На сайте'}
+        </span>
       </div>
       <div className="admin-article-row__actions">
       <button
@@ -1383,6 +1427,7 @@ export default function Admin() {
   const { query, setQuery, filtered } = useFilteredArticles(articles);
   const [adminSectionFilter, setAdminSectionFilter] = useState<'all' | 'blog' | 'cases'>('all');
   const [articleSubFilter, setArticleSubFilter] = useState<string>('');
+  const [publicationFilter, setPublicationFilter] = useState<typeof publicationFilters[number][0]>('all');
   const [articleViewMode, setArticleViewMode] = useState<'list' | 'grid'>(() => {
     try {
       return (localStorage.getItem('ww_admin_articles_view') as 'list' | 'grid') || 'list';
@@ -1395,7 +1440,7 @@ export default function Admin() {
 
   useEffect(() => {
     setArticleLimit(ARTICLE_PAGE_SIZE);
-  }, [query, adminSectionFilter, articleSubFilter, articleSort]);
+  }, [query, adminSectionFilter, articleSubFilter, articleSort, publicationFilter]);
 
   const changeArticleViewMode = (mode: 'list' | 'grid') => {
     setArticleViewMode(mode);
@@ -1459,8 +1504,14 @@ export default function Admin() {
     return list;
   }, [adminSectionFilter, articleSubFilter, filtered]);
 
+  const publicationGroups = useMemo(() => {
+    const groups: Record<ReturnType<typeof publicationStatus>, Article[]> = { published: [], draft: [], planned: [] };
+    const now = Date.now();
+    for (const article of filteredBySection) groups[publicationStatus(article, now)].push(article);
+    return { ...groups, all: filteredBySection };
+  }, [filteredBySection]);
   const sortedArticles = useMemo(() => {
-    const copy = [...filteredBySection];
+    const copy = [...publicationGroups[publicationFilter]];
     const dateScore = (article: Article) => Date.parse(article.publishedAt || article.updatedAt || '') || 0;
     switch (articleSort) {
       case 'date-desc':
@@ -1476,7 +1527,7 @@ export default function Admin() {
       default:
         return copy;
     }
-  }, [filteredBySection, articleSort]);
+  }, [publicationGroups, publicationFilter, articleSort]);
   const visibleArticles = useMemo(() => sortedArticles.slice(0, articleLimit), [sortedArticles, articleLimit]);
   const articleStats = useMemo(() => {
     const drafts = articles.filter((article) => article.status === 'draft').length;
@@ -1485,8 +1536,8 @@ export default function Admin() {
       article.publishedAt &&
       new Date(article.publishedAt) > new Date()
     )).length;
-    return { total: articles.length, drafts, planned, shown: filteredBySection.length };
-  }, [articles, filteredBySection.length]);
+    return { drafts, planned };
+  }, [articles]);
   const contentStats = useMemo(() => {
     const text = stripHtmlToText(editingArticle?.content || '');
     return {
@@ -1508,7 +1559,10 @@ export default function Admin() {
   const savingArticleRef = useRef(false);
   const [isSavingArticle, setIsSavingArticle] = useState(false);
 
+  // Запросы тела статьи не должны открывать редактор в другом разделе.
+  const articleRequestRef = useRef(0);
   const openArticleEditor = useCallback((article: Article, options?: { dirty?: boolean; slugEdited?: boolean }) => {
+    articleRequestRef.current += 1;
     editorSessionRef.current += 1;
     setIsUploadingCover(false);
     const draft = { ...article };
@@ -1621,7 +1675,7 @@ export default function Admin() {
   useEffect(() => {
     if (!isAuthenticated) return;
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [adminView, isAuthenticated]);
+  }, [adminView, adminSectionFilter, isAuthenticated]);
 
   // Сессия кончилась посреди работы (12 часов, не продлевается). Раньше
   // разделы сыпали «session_required», формы входа не было, а перезагрузка
@@ -1936,19 +1990,22 @@ export default function Admin() {
   }, [confirmDialog, password, refreshHealth, removeArticle]);
 
   // Список приходит без текстов: перед редактором статья догружается целиком.
-  const openArticleForEdit = useCallback(async (article: Article) => {
+  const openArticleForEdit = useCallback(async (article: Article, confirmed = false) => {
     // Повторный клик по уже открытой статье не перечитывает её с сервера:
     // свежая копия затёрла бы правки.
     if (isSameArticle(editingArticleRef.current, article)) return;
-    if (!(await confirmLeaveEditor())) return;
+    if (!confirmed && !(await confirmLeaveEditor())) return;
+    const requestId = ++articleRequestRef.current;
     const hasBody = !article._summary && Boolean(article.content);
     if (!article.slug || article.id === 0 || hasBody) {
       openArticleEditor(article);
       return;
     }
     try {
-      openArticleEditor(await loadAdminArticle(article.slug, password));
+      const loaded = await loadAdminArticle(article.slug, password);
+      if (articleRequestRef.current === requestId) openArticleEditor(loaded);
     } catch (err) {
+      if (articleRequestRef.current !== requestId) return;
       const message = err instanceof Error ? err.message : 'Неизвестная ошибка';
       notify.error('Не удалось открыть статью', message);
     }
@@ -1960,11 +2017,14 @@ export default function Admin() {
       return;
     }
     if (!(await confirmLeaveEditor())) return;
+    const requestId = ++articleRequestRef.current;
     let source = article;
     if (article._summary || !article.content) {
       try {
         source = await loadAdminArticle(article.slug, password);
+        if (articleRequestRef.current !== requestId) return;
       } catch (err) {
+        if (articleRequestRef.current !== requestId) return;
         const message = err instanceof Error ? err.message : 'Неизвестная ошибка';
         notify.error('Не удалось открыть статью', message);
         return;
@@ -2082,24 +2142,22 @@ export default function Admin() {
         { key: 'dashboard', label: 'Сегодня', icon: LayoutDashboard },
         { key: 'planner', label: 'Планер', icon: CalendarCheck },
         { key: 'launchpad', label: 'Чек-листы запуска', icon: Rocket },
+      ],
+    },
+    {
+      title: 'CRM',
+      items: [
         { key: 'leads', label: 'Заявки', icon: Inbox },
         { key: 'clients', label: 'Клиенты', icon: Users },
         { key: 'projects', label: 'Проекты', icon: Briefcase },
       ],
     },
     {
-      title: 'Аналитика',
+      title: 'Финансы',
       items: [
         { key: 'finance', label: 'Финансы', icon: Wallet },
         { key: 'goals', label: 'Цели и деньги', icon: Target },
         { key: 'unit_econ', label: 'Юнит-экономика', icon: Calculator },
-        { key: 'attribution', label: 'Воронка', icon: BarChart3 },
-        { key: 'seo', label: 'SEO и Поиск', icon: Globe },
-        { key: 'indexing', label: 'Индексация и Sitemap', icon: Radar },
-        { key: 'meta', label: 'Meta CAPI', icon: Activity },
-        { key: 'events', label: 'События', icon: Radio },
-        { key: 'performance', label: 'Скорость', icon: Gauge },
-        { key: 'report', label: 'Отчёт за месяц', icon: FileText },
       ],
     },
     {
@@ -2107,8 +2165,25 @@ export default function Admin() {
       items: [
         { key: 'articles', label: 'Статьи', icon: Newspaper },
         { key: 'cases', label: 'Кейсы', icon: Briefcase },
-        { key: 'content', label: 'Редактор сайта', icon: PanelsTopLeft },
         { key: 'media', label: 'Медиатека', icon: Images },
+        { key: 'content', label: 'Редактор сайта', icon: PanelsTopLeft },
+      ],
+    },
+    {
+      title: 'Аналитика',
+      items: [
+        { key: 'attribution', label: 'Воронка', icon: BarChart3 },
+        { key: 'seo', label: 'SEO и Поиск', icon: Globe },
+        { key: 'indexing', label: 'Индексация и Sitemap', icon: Radar },
+        { key: 'report', label: 'Отчёт за месяц', icon: FileText },
+      ],
+    },
+    {
+      title: 'Мониторинг',
+      items: [
+        { key: 'meta', label: 'Meta CAPI', icon: Activity },
+        { key: 'events', label: 'События', icon: Radio },
+        { key: 'performance', label: 'Скорость', icon: Gauge },
       ],
     },
     {
@@ -2122,6 +2197,17 @@ export default function Admin() {
       ],
     },
   ];
+  const activeGroup = adminNavGroups.find((group) => group.items.some((item) => item.key === currentNavKey))!;
+  const primaryNav: { key: AdminNavKey; label: string }[] = [
+    { key: 'dashboard', label: 'Сегодня' },
+    { key: 'planner', label: 'Планер' },
+    { key: 'leads', label: 'CRM' },
+    { key: 'finance', label: 'Финансы' },
+    { key: 'articles', label: 'Статьи' },
+    { key: 'attribution', label: 'Аналитика' },
+  ];
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const primaryKey = currentNavKey === 'planner' || currentNavKey === 'launchpad' ? 'planner' : activeGroup.items[0].key;
   const topbarRef = useTopbarHeight();
 
   const adminNavigation = adminNavGroups.flatMap((group) => group.items);
@@ -2149,23 +2235,37 @@ export default function Admin() {
     return () => registerLeaveGuard(null);
   }, [adminView, confirmLeaveEditor, isEditingArticleOpen, registerLeaveGuard]);
 
+  const leaveArticleView = useCallback(() => {
+    articleRequestRef.current += 1;
+    if (adminView === 'articles' && isEditingArticleOpen) {
+      const draft = getCurrentArticle();
+      if (draft && (hasUnsavedChangesRef.current || draft !== editingArticleRef.current)) saveEditorBackup(draft);
+      editorSessionRef.current += 1;
+      setIsUploadingCover(false);
+      setEditingArticle(null);
+      setSavedArticleSnapshot('');
+      setSlugManuallyEdited(false);
+    }
+  }, [adminView, isEditingArticleOpen, getCurrentArticle, saveEditorBackup]);
+
   const navigateWorkspace = useCallback((target: WorkspaceTarget) => {
     void (async () => {
       if (!(await confirmLeaveSection())) return;
+      leaveArticleView();
       setWorkspaceTarget({ ...target, nonce: Date.now() });
       setAdminView(target.section);
     })();
-  }, [confirmLeaveSection]);
+  }, [confirmLeaveSection, leaveArticleView]);
 
   const navigateToAdminSection = async (destination: AdminNavKey) => {
     void preloadAdminSection(destination);
-    // Клик по уже открытому разделу уходом не считается. У мобильного
-    // AdminSelect значение привязано к currentNavKey, поэтому при отказе оно
-    // само возвращается на прежний раздел.
-    if (destination === currentNavKey) return;
+    // Возврат из редактора в список — тоже уход, даже в пределах «Статей».
+    if (destination === currentNavKey && !isEditingArticleOpen && !workspaceTarget) return;
     if (!(await confirmLeaveSection())) return;
+    leaveArticleView();
     setWorkspaceTarget(undefined);
     if (destination === 'articles' || destination === 'cases') {
+      setArticleSubFilter('');
       setAdminSectionFilter(destination === 'cases' ? 'cases' : 'blog');
       setAdminView('articles');
       return;
@@ -2173,8 +2273,8 @@ export default function Admin() {
     setAdminView(destination);
   };
 
-  const createArticleDraft = useCallback(async (category: string) => {
-    if (!(await confirmLeaveEditor())) return;
+  const createArticleDraft = useCallback(async (category: string, confirmed = false) => {
+    if (!confirmed && !(await confirmLeaveEditor())) return;
     openArticleEditor({
       id: 0, slug: '', title: '', category, readTime: '5 мин',
       date: new Date().toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }),
@@ -2219,11 +2319,14 @@ export default function Admin() {
   };
 
   const openArticleFromPalette = useCallback(async (article: Article) => {
+    if (isSameArticle(editingArticleRef.current, article)) return;
     if (!(await confirmLeaveSection())) return;
-    setAdminSectionFilter('all');
+    leaveArticleView();
+    setAdminSectionFilter(article.category === CASES_CATEGORY ? 'cases' : 'blog');
+    setArticleSubFilter('');
     setAdminView('articles');
-    void openArticleForEdit(article);
-  }, [confirmLeaveSection, openArticleForEdit]);
+    void openArticleForEdit(article, true);
+  }, [confirmLeaveSection, leaveArticleView, openArticleForEdit]);
 
   /** Уход на публичный сайт — тоже уход из раздела. */
   const openSite = () => {
@@ -2299,9 +2402,10 @@ export default function Admin() {
           run: () => {
             void (async () => {
               if (!(await confirmLeaveSection())) return;
+              leaveArticleView();
               setAdminSectionFilter('blog');
               setAdminView('articles');
-              void createArticleDraft('');
+              void createArticleDraft('', true);
             })();
           },
         },
@@ -2313,9 +2417,10 @@ export default function Admin() {
           run: () => {
             void (async () => {
               if (!(await confirmLeaveSection())) return;
+              leaveArticleView();
               setAdminSectionFilter('cases');
               setAdminView('articles');
-              void createArticleDraft(CASES_CATEGORY);
+              void createArticleDraft(CASES_CATEGORY, true);
             })();
           },
         },
@@ -2525,7 +2630,7 @@ export default function Admin() {
   }
 
   return (
-    <AdminThemeProvider>
+    <AdminThemeProvider writing={adminView === 'articles' && isEditingArticleOpen}>
       <SEO title="Admin" description="Admin panel" url="/admin" noIndex />
       <AdminCommandHost open={paletteOpen} onOpenChange={setPaletteOpen} groups={commandGroups} />
       <AdminShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
@@ -2542,7 +2647,7 @@ export default function Admin() {
       {/* data-section красит обложку раздела и активный пункт меню: пара тонов
           задана в admin-theme.css, а не здесь, поэтому цвет и разметка не
           расходятся при добавлении раздела. */}
-      <div className="admin-app ym-disable-keys ym-hide-content" data-section={currentNavKey}>
+      <div className="admin-app ym-disable-keys ym-hide-content" data-section={currentNavKey} data-writing={adminView === 'articles' && isEditingArticleOpen}>
         {/*
           Световая волна при смене раздела. key по разделу обязателен:
           CSS-анимация запускается на монтировании узла, и без пересоздания
@@ -2552,22 +2657,59 @@ export default function Admin() {
         <span className="admin-sweep" key={`sweep-${currentNavKey}`} aria-hidden="true" />
         <header className="admin-topbar" ref={topbarRef}>
           <div className="admin-topbar__inner">
+            <AdminPanelToggle />
             <div className="admin-topbar__brand">
               <WhaleMark size="var(--adm-header-whale-size)" className="admin-brand-whale" priority />
               <span className="admin-topbar__brand-copy">
                 <span className="admin-topbar__brand-name">Whale Wizard</span>
-                <span className="admin-topbar__brand-note">Control center</span>
               </span>
             </div>
 
-            <div className="admin-mobile-nav" aria-label="Текущий раздел админки">
-              <AdminSelect
-                ariaLabel="Раздел админки"
-                value={currentNavKey}
-                options={adminNavigation.map((item) => ({ value: item.key, label: item.label }))}
-                onValueChange={(value) => { void navigateToAdminSection(value as AdminNavKey); }}
-              />
-            </div>
+            <nav className="orbit-primary" aria-label="Основные разделы">
+              {primaryNav.map(({ key, label }) => (
+                <button key={key} type="button" data-primary={key} aria-current={key === primaryKey ? 'true' : undefined}
+                  onPointerEnter={() => { void preloadAdminSection(key); }}
+                  onFocus={() => { void preloadAdminSection(key); }}
+                  onClick={() => { void navigateToAdminSection(key); }}>{label}</button>
+              ))}
+            </nav>
+            <Dialog.Root open={directoryOpen} onOpenChange={setDirectoryOpen}>
+              <Dialog.Trigger asChild>
+                <button type="button" className="orbit-all" aria-label="Все разделы" title="Все разделы">
+                  <Grid3X3 aria-hidden /><span>{adminNavigation.find((item) => item.key === currentNavKey)?.label}</span>
+                </button>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="orbit-shade" />
+                <Dialog.Content className="orbit-directory" aria-describedby={undefined}>
+                  <div className="orbit-directory__head">
+                    <Dialog.Title>Все разделы</Dialog.Title>
+                    <Dialog.Close className="orbit-close" aria-label="Закрыть"><X aria-hidden /></Dialog.Close>
+                  </div>
+                  <div className="orbit-directory__groups">
+                    {adminNavGroups.map((group) => (
+                      <section key={group.title}>
+                        <h3>{group.title}</h3>
+                        {group.items.map((item) => (
+                          <Dialog.Close key={item.key} asChild>
+                            <button type="button" data-destination={item.key} aria-current={currentNavKey === item.key ? 'page' : undefined}
+                              onClick={() => { void navigateToAdminSection(item.key); }}>
+                              <item.icon aria-hidden />{item.label}
+                            </button>
+                          </Dialog.Close>
+                        ))}
+                      </section>
+                    ))}
+                  </div>
+                  <div className="orbit-directory__foot">
+                    <Dialog.Close asChild><button type="button" onClick={openSite}><ExternalLink aria-hidden />На сайт</button></Dialog.Close>
+                    <Dialog.Close asChild><button type="button" onClick={() => setShortcutsOpen(true)}><Keyboard aria-hidden />Клавиши</button></Dialog.Close>
+                    <Dialog.Close asChild><button type="button" onClick={() => { void forceRefreshAdminArticles(password).then(refreshHealth).catch(() => notify.error('Не удалось обновить публикации')); }}><RefreshCw aria-hidden />Обновить</button></Dialog.Close>
+                    <Dialog.Close asChild><button type="button" onClick={signOut}><LogOut aria-hidden />Выйти</button></Dialog.Close>
+                  </div>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
 
             <div className="admin-topbar__actions">
               <button
@@ -2595,12 +2737,13 @@ export default function Admin() {
                 type="button"
                 onClick={async () => { await forceRefreshAdminArticles(password); await refreshHealth(); }}
                 className="admin-button admin-button--quiet"
+                aria-label="Обновить данные"
                 title={`Источник контента: ${sourceLabel}`}
               >
                 <RefreshCw aria-hidden="true" /> <span className="admin-topbar__label">Обновить данные</span>
               </button>
               <AdminThemeToggleButton />
-              <button type="button" onClick={openSite} className="admin-button admin-button--quiet" title="Открыть сайт">
+              <button type="button" onClick={openSite} aria-label="Открыть сайт" className="admin-button admin-button--quiet" title="Открыть сайт">
                 <ExternalLink aria-hidden="true" /> <span className="admin-topbar__label">На сайт</span>
               </button>
             </div>
@@ -2608,7 +2751,7 @@ export default function Admin() {
         </header>
 
         <div className="admin-app__body">
-          <aside className="admin-sidebar">
+          <aside className="admin-sidebar" id="admin-sidebar">
             <div className="admin-sidebar__head">
               <span className="admin-sidebar__head-label">Разделы</span>
               <AdminSidebarCollapseButton />
@@ -2628,6 +2771,8 @@ export default function Admin() {
                         onFocus={() => { void preloadAdminSection(item.key); }}
                         aria-current={currentNavKey === item.key ? 'page' : undefined}
                         className="admin-sidebar__link"
+                        data-page={item.key}
+                        aria-label={item.label}
                         title={item.label}
                       >
                         <span className="admin-sidebar__icon" aria-hidden="true"><item.icon /></span>
@@ -2657,15 +2802,21 @@ export default function Admin() {
               анимация появления проигрывается только один раз за загрузку.
             */}
             <div className="admin-content__inner" key={currentNavKey}>
-              {/*
-                Названия раздела над заголовком больше нет: оно повторяло и
-                подсвеченный пункт бокового меню, и сам заголовок страницы —
-                три раза одно слово подряд. На узком экране раздел по-прежнему
-                виден в шапке, там боковое меню скрыто.
-              */}
-
+              {currentNavKey !== 'dashboard' && !(adminView === 'articles' && isEditingArticleOpen) && (
+                <nav className="orbit-secondary" aria-label={activeGroup.title}>
+                  {activeGroup.items.map((item) => (
+                    <button key={item.key} type="button" data-secondary={item.key}
+                      aria-current={item.key === currentNavKey ? 'page' : undefined}
+                      onPointerEnter={() => { void preloadAdminSection(item.key); }}
+                      onClick={() => { void navigateToAdminSection(item.key); }}>
+                      <item.icon aria-hidden />{item.label}
+                      {item.key === 'articles' && articleStats.drafts > 0 && <small title="Черновики">{articleStats.drafts}</small>}
+                    </button>
+                  ))}
+                </nav>
+              )}
             <WorkspaceGuardContext.Provider value={registerLeaveGuard}>
-            {workspaceTarget?.returnTo && <button type="button" className="admin-button admin-button--quiet ws-return" onClick={()=>navigateWorkspace(workspaceTarget.returnTo!)}>← Вернуться к предыдущему экрану</button>}
+            {workspaceTarget?.returnTo && <button type="button" className="admin-button admin-button--quiet ws-return" onClick={()=>navigateWorkspace(workspaceTarget.returnTo!)}><ArrowLeft aria-hidden /> Назад</button>}
             <AdminSectionErrorBoundary sectionKey={adminView}>
             <Suspense fallback={<AdminSectionSkeleton />}>
               <m.div
@@ -2711,13 +2862,13 @@ export default function Admin() {
               )}
               {adminView === 'goals' && <AdminGoals password={password} />}
               {adminView === 'report' && <AdminReport password={password} />}
-              {adminView === 'attribution' && <AdminAttribution password={password} />}
+              {adminView === 'attribution' && <AdminAttribution password={password} onNavigate={navigateWorkspace} />}
               {adminView === 'seo' && <AdminSearchConsole password={password} onOpenIndexing={() => { void navigateToAdminSection('indexing'); }} />}
               {adminView === 'indexing' && <AdminIndexing password={password} />}
               {adminView === 'meta' && <AdminMetaCenter password={password} />}
               {adminView === 'performance' && <AdminPerformance password={password} />}
               {adminView === 'content' && <AdminContentControl password={password} onRegisterLeaveGuard={registerLeaveGuard} />}
-              {adminView === 'leads' && <AdminLeads password={password} target={workspaceTarget} onOpenClients={(leadId) => navigateWorkspace({ section: 'clients', leadId })} />}
+              {adminView === 'leads' && <AdminLeads password={password} target={workspaceTarget} onNavigate={navigateWorkspace} onOpenClients={(leadId) => navigateWorkspace({ section: 'clients', leadId })} />}
               {adminView === 'clients' && (
                 <AdminClients
                   password={password}
@@ -2785,32 +2936,36 @@ export default function Admin() {
                   ))}
                 </div>
               )}
-              <div className="admin-publication-stats" aria-label="Сводка публикаций">
-                <div>
-                  <strong>{articleStats.total}</strong>
-                  <span>всего</span>
-                </div>
-                <div>
-                  <strong>{articleStats.shown}</strong>
-                  <span>в разделе</span>
-                </div>
-                <div>
-                  <strong>{articleStats.drafts}</strong>
-                  <span>черновиков</span>
-                </div>
-                <div>
-                  <strong>{articleStats.planned}</strong>
-                  <span>в плане</span>
-                </div>
+              <div className="publication-filters" role="group" aria-label="Отбор по статусу в текущем разделе">
+                {publicationFilters.map(([value, label, icon]) => (
+                  <button key={value} type="button" aria-pressed={publicationFilter === value}
+                    onClick={() => setPublicationFilter(value)}>
+                    {icon}
+                    <span>{label}</span>
+                    <strong>{publicationGroups[value].length}</strong>
+                  </button>
+                ))}
               </div>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <button type="button" aria-pressed={adminSectionFilter === 'all'} onClick={() => { setAdminSectionFilter('all'); setArticleSubFilter(''); }} className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${adminSectionFilter==='all' ? 'bg-[var(--adm-primary)]/20 border-[var(--adm-primary)] text-[var(--adm-primary)]' : 'border-[var(--adm-border)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]'}`}>Все</button>
-                  <button type="button" aria-pressed={adminSectionFilter === 'blog'} onClick={() => { setAdminSectionFilter('blog'); setArticleSubFilter(''); }} className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${adminSectionFilter==='blog' ? 'bg-[var(--adm-primary)]/20 border-[var(--adm-primary)] text-[var(--adm-primary)]' : 'border-[var(--adm-border)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]'}`}>Блог</button>
-                  <button type="button" aria-pressed={adminSectionFilter === 'cases'} onClick={() => { setAdminSectionFilter('cases'); setArticleSubFilter(''); }} className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${adminSectionFilter==='cases' ? 'bg-[var(--adm-primary)]/20 border-[var(--adm-primary)] text-[var(--adm-primary)]' : 'border-[var(--adm-border)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]'}`}>Кейсы</button>
+              <div className="publication-controls">
+                <div className="publication-controls__type" role="group" aria-label="Тип публикации">
+                  {([['all', 'Все'], ['blog', 'Блог'], ['cases', 'Кейсы']] as const).map(([type, label]) => (
+                    <button key={type} type="button" aria-pressed={adminSectionFilter === type}
+                      onClick={() => { setAdminSectionFilter(type); setArticleSubFilter(''); }}>
+                      {label}
+                    </button>
+                  ))}
                 </div>
-
-                <div className="flex items-center gap-2">
+                {(adminSectionFilter === 'blog' || (adminSectionFilter === 'cases' && knownNiches.length > 0)) && (
+                  <AdminSelect
+                    ariaLabel={adminSectionFilter === 'blog' ? 'Темы статей' : 'Ниши кейсов'}
+                    value={articleSubFilter ? 'item:' + articleSubFilter : 'all'}
+                    onValueChange={(value) => setArticleSubFilter(value === 'all' ? '' : value.slice(5))}
+                    options={adminSectionFilter === 'blog'
+                      ? [{ value: 'all', label: 'Все темы' }, ...BLOG_SECTIONS.map((topic) => ({ value: 'item:' + topic.id, label: topic.short }))]
+                      : [{ value: 'all', label: 'Все ниши' }, ...knownNiches.map((niche) => ({ value: 'item:' + niche, label: niche }))]}
+                  />
+                )}
+                <div className="publication-controls__sort">
                   <AdminSelect
                     ariaLabel="Сортировка публикаций"
                     value={articleSort}
@@ -2849,54 +3004,6 @@ export default function Admin() {
                 </div>
               </div>
 
-              {adminSectionFilter === 'blog' && (
-                <div className="admin-publication-filters" role="group" aria-label="Темы статей">
-                  <button
-                    type="button"
-                    onClick={() => setArticleSubFilter('')}
-                    className={`px-2.5 py-1 rounded-full transition-colors ${!articleSubFilter ? 'bg-[var(--adm-primary-solid)] text-white font-medium' : 'bg-[var(--adm-muted)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]/80'}`}
-                    aria-pressed={!articleSubFilter}
-                  >
-                    Все темы
-                  </button>
-                  {BLOG_SECTIONS.map((sec) => (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => setArticleSubFilter(articleSubFilter === sec.id ? '' : sec.id)}
-                      className={`px-2.5 py-1 rounded-full transition-colors ${articleSubFilter === sec.id ? 'bg-[var(--adm-primary-solid)] text-white font-medium' : 'bg-[var(--adm-muted)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]/80'}`}
-                      aria-pressed={articleSubFilter === sec.id}
-                    >
-                      {sec.short}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {adminSectionFilter === 'cases' && knownNiches.length > 0 && (
-                <div className="admin-publication-filters" role="group" aria-label="Ниши кейсов">
-                  <button
-                    type="button"
-                    onClick={() => setArticleSubFilter('')}
-                    className={`px-2.5 py-1 rounded-full transition-colors ${!articleSubFilter ? 'bg-[var(--adm-primary-solid)] text-white font-medium' : 'bg-[var(--adm-muted)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]/80'}`}
-                    aria-pressed={!articleSubFilter}
-                  >
-                    Все ниши
-                  </button>
-                  {knownNiches.map((niche) => (
-                    <button
-                      key={niche}
-                      type="button"
-                      onClick={() => setArticleSubFilter(articleSubFilter === niche ? '' : niche)}
-                      className={`px-2.5 py-1 rounded-full transition-colors ${articleSubFilter === niche ? 'bg-[var(--adm-primary-solid)] text-white font-medium' : 'bg-[var(--adm-muted)] text-[var(--adm-fg)]/70 hover:bg-[var(--adm-muted)]/80'}`}
-                      aria-pressed={articleSubFilter === niche}
-                    >
-                      {niche}
-                    </button>
-                  ))}
-                </div>
-              )}
-
               <div className="relative mb-3">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--adm-fg)]/40" />
                 <input
@@ -2904,7 +3011,7 @@ export default function Admin() {
                   name="articlesSearch"
                   aria-label="Поиск публикаций"
                   type="text"
-                  placeholder="Поиск..."
+                  placeholder="Поиск публикаций"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] placeholder:text-[var(--adm-fg)]/40 focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
@@ -2915,7 +3022,11 @@ export default function Admin() {
                 <p className="text-sm text-[var(--adm-fg)]/60">Загрузка...</p>
               ) : sortedArticles.length === 0 ? (
                 <div className="adm-inset p-4 text-sm text-[var(--adm-fg)]/60">
-                  Ничего не найдено. Проверьте поиск или фильтр раздела.
+                  Публикаций по этим условиям нет.{' '}
+                  <button className="admin-button admin-button--quiet" type="button"
+                    onClick={() => { setQuery(''); setPublicationFilter('all'); setArticleSubFilter(''); setAdminSectionFilter('all'); }}>
+                    Сбросить фильтры
+                  </button>
                 </div>
               ) : articleViewMode === 'grid' ? (
                 <>
@@ -3031,56 +3142,15 @@ export default function Admin() {
               </details>
             </div>
 
-            <div className="admin-editor-main p-4 sm:p-6 rounded-2xl bg-[var(--adm-card)] border border-[var(--adm-border)]">
+            <div className="admin-editor-main">
               {editingArticle ? (
-                <div className="space-y-4">
-                  <div className="admin-editor-toolbar adm-inset flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <button type="button" onClick={closeArticleEditor} className="admin-button admin-button--quiet">К списку публикаций</button>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                        <span>{editingArticle.id ? 'Редактирование статьи' : 'Новая статья'}</span>
-                        {hasUnsavedChanges && <span className="text-xs rounded-full bg-yellow-500/15 px-2 py-0.5 text-yellow-500">есть изменения</span>}
-                        {isEditingProtected && <span className="text-xs rounded-full bg-[var(--adm-primary)]/20 px-2 py-0.5 text-[var(--adm-primary)]">защищена</span>}
-                      </div>
-                      <div className="mt-1 text-xs text-[var(--adm-fg)]/55">
-                        {contentStats.words} слов / {contentStats.chars} знаков в тексте
-                      </div>
-                    </div>
-                    {editingArticle.slug && (
-                      <button
-                        type="button"
-                        onClick={() => window.open(
-                          // Кейсы живут на /cases: раньше кнопка всегда вела на /blog
-                          // и для кейса открывала несуществующий адрес.
-                          `${isCaseArticle(editingArticle) ? '/cases' : '/blog'}/${editingArticle.slug}`,
-                          '_blank',
-                          'noopener,noreferrer',
-                        )}
-                        className="inline-flex items-center gap-2 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] px-3 py-2 text-sm text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50"
-                      >
-                        <ExternalLink className="h-4 w-4" /> {isCaseArticle(editingArticle) ? 'Открыть кейс' : 'Открыть статью'}
-                      </button>
-                    )}
-                  </div>
-
-                  <SeoAssistant article={editingArticle} knownArticles={articles} />
-
-                  {isEditingProtected && (
-                    <div className="rounded-xl border border-[var(--adm-primary)]/30 bg-[var(--adm-primary)]/10 px-4 py-3 text-sm text-[var(--adm-fg)]/80">
-                      Эта статья защищена: ее нельзя сохранять, удалять, дублировать или перемещать. Можно только открыть и проверить содержимое.
-                    </div>
-                  )}
-
-                  <fieldset disabled={isEditingProtected} className={`space-y-4 ${isEditingProtected ? 'opacity-70' : ''}`}>
-                  <section className="admin-editor-section space-y-4">
-                  <h3 className="admin-editor-section__title">Основное</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Заголовок</label>
-                      <textarea id="admin-article-title" name="articleTitle" aria-label="Заголовок публикации" rows={2} value={editingArticle.title} onChange={(e) => handleTitleChange(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] placeholder:text-[var(--adm-fg)]/50 focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all resize-y" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Раздел публикации</label>
+                <div className="publication-desk">
+                  <div className="publication-bar">
+                    <button type="button" onClick={closeArticleEditor} className="admin-button admin-button--quiet"
+                      title="К списку публикаций" aria-label="К списку публикаций">
+                      <ArrowLeft aria-hidden="true" /> <span>К списку</span>
+                    </button>
+                    <fieldset disabled={isEditingProtected} className="publication-category">
                       <AdminSelect
                         ariaLabel="Раздел публикации"
                         value={editingArticle.category || ''}
@@ -3088,268 +3158,325 @@ export default function Admin() {
                         options={articleCategoryOptions(editingArticle.category)}
                         onValueChange={(value) => setEditingArticle({ ...editingArticle, category: value })}
                       />
+                    </fieldset>
+                    <div className="publication-info">
+                      {isEditingProtected ? <strong>Защищено</strong> : hasUnsavedChanges
+                        ? <strong className="admin-status-warning">Есть изменения</strong>
+                        : <strong>{!editingArticle.id ? 'Новая публикация' : publicationStatus(editingArticle) === 'draft'
+                          ? 'Черновик' : publicationStatus(editingArticle) === 'planned' ? 'В плане' : 'На сайте'}</strong>}
+                      <span>{withPlural(contentStats.words, ['слово', 'слова', 'слов'])} · {withPlural(contentStats.chars, ['знак', 'знака', 'знаков'])}</span>
+                    </div>
+                    <div className="publication-commands" aria-busy={isSavingArticle || isUploadingCover}>
+                      {editingArticle.slug && (
+                        <button
+                          type="button"
+                          onClick={() => window.open(
+                            // Кейсы живут на /cases: раньше кнопка всегда вела на /blog
+                            // и для кейса открывала несуществующий адрес.
+                            `${isCaseArticle(editingArticle) ? '/cases' : '/blog'}/${editingArticle.slug}`,
+                            '_blank',
+                            'noopener,noreferrer',
+                          )}
+                          className="admin-button admin-button--quiet publication-link"
+                          aria-label={isCaseArticle(editingArticle) ? 'Открыть кейс' : 'Открыть статью'}
+                          title="Открыть на сайте"
+                        >
+                          <ExternalLink aria-hidden="true" />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => handleSave('draft')}
+                        disabled={isEditingProtected || isSavingArticle || isUploadingCover}
+                        className="admin-button admin-button--quiet" title="Сохранить как черновик">
+                        <EyeOff aria-hidden="true" /> Черновик
+                      </button>
+                      <button type="button" onClick={() => handleSave('published')}
+                        disabled={isEditingProtected || isSavingArticle || isUploadingCover}
+                        className="admin-button admin-button--primary">
+                        <Save aria-hidden="true" />
+                        {isSavingArticle ? 'Сохраняю…' : isUploadingCover ? 'Загружаю…'
+                          : editingArticle.publishedAt && Date.parse(editingArticle.publishedAt) > Date.now()
+                            ? 'Запланировать' : 'Опубликовать'}
+                      </button>
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Время чтения</label>
-                      <input id="admin-article-read-time" name="articleReadTime" aria-label="Время чтения" type="text" value={editingArticle.readTime} onChange={(e) => setEditingArticle({ ...editingArticle, readTime: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                  {isEditingProtected && (
+                    <div className="rounded-xl border border-[var(--adm-primary)]/30 bg-[var(--adm-primary)]/10 px-4 py-3 text-sm text-[var(--adm-fg)]/80">
+                      Эта статья защищена: ее нельзя сохранять, удалять, дублировать или перемещать. Можно только открыть и проверить содержимое.
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Дата</label>
-                      <input id="admin-article-date" name="articleDate" aria-label="Дата публикации текстом" type="text" value={editingArticle.date} onChange={(e) => setEditingArticle({ ...editingArticle, date: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4">
-                    <label className="text-sm font-medium text-[var(--adm-fg)]/80">Статус:</label>
-                    <div className="min-w-[190px]">
-                      <AdminSelect
-                        ariaLabel="Статус публикации"
-                        value={editingArticle.status || 'published'}
-                        options={[{ value: 'published', label: 'Опубликована' }, { value: 'draft', label: 'Черновик' }]}
-                        onValueChange={(value) => setEditingArticle({ ...editingArticle, status: value as Article['status'] })}
-                      />
-                    </div>
-                    {editingArticle.publishedAt && new Date(editingArticle.publishedAt) > new Date() && editingArticle.status === 'published' && (
-                      <span className="text-xs text-blue-400">(запланирована на {new Date(editingArticle.publishedAt).toLocaleString()})</span>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80 flex items-center gap-2">
-                      <Calendar className="w-4 h-4" /> Дата публикации (оставьте пустой для немедленной)
-                    </label>
-                    <input
-                      id="admin-article-published-at"
-                      name="articlePublishedAt"
-                      aria-label="Дата и время публикации"
-                      type="datetime-local"
-                      value={toDateTimeLocalValue(editingArticle.publishedAt)}
-                      onChange={(e) => setEditingArticle({ ...editingArticle, publishedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                    />
-                  </div>
-                  </section>
-
-                  {editingArticle.category === CASES_CATEGORY && (
-                    <CaseFieldsEditor
-                      value={editingArticle.caseData}
-                      niches={knownNiches}
-                      onChange={(caseData) => setEditingArticle({ ...editingArticle, caseData })}
-                    />
                   )}
 
-                  <section className="admin-editor-section space-y-4">
-                  <h3 className="admin-editor-section__title">Описания</h3>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Краткое описание</label>
-                    <textarea id="admin-article-description" name="articleDescription" aria-label="Краткое описание" value={editingArticle.description} onChange={(e) => setEditingArticle({ ...editingArticle, description: e.target.value })} rows={3} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Краткое описание (AEO)</label>
-                    <textarea id="admin-article-summary" name="articleSummary" aria-label="Краткое описание AEO" value={editingArticle.summary || ''} onChange={(e) => setEditingArticle({ ...editingArticle, summary: e.target.value })} rows={3} maxLength={350} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
-                    <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Ответ для поисковиков и ИИ: {(editingArticle.summary || '').length}/350 знаков — длиннее сервер обрежет.</p>
-                  </div>
-                  </section>
+                  <ArticleEditor
+                    editorRef={articleBodyRef}
+                    content={editingArticle.content}
+                    onChange={handleContentChange}
+                    onUpload={uploadFile}
+                    readOnly={isEditingProtected}
+                    titleField={
+                      <textarea id="admin-article-title" name="articleTitle" aria-label="Заголовок публикации"
+                        rows={2} value={editingArticle.title} placeholder={isCaseArticle(editingArticle) ? 'Заголовок кейса' : 'Заголовок статьи'}
+                        onChange={(e) => handleTitleChange(e.target.value)} />
+                    }
+                    previewHeader={
+                      <header className="publication-preview__intro">
+                        {editingArticle.image && /^(?:https?:\/\/|\/(?!\/))/i.test(editingArticle.image) && (
+                          <img {...articleImageAttributes(editingArticle.image, '(max-width: 767px) 90vw, 680px')} alt="" decoding="async" referrerPolicy="no-referrer" />
+                        )}
+                        <div>{[editingArticle.category, editingArticle.date, editingArticle.readTime].filter(Boolean).join(' · ')}</div>
+                        {editingArticle.title && <h2>{editingArticle.title}</h2>}
+                      </header>
+                    }
+                    settingsLabel={isCaseArticle(editingArticle) ? 'Карточка кейса и SEO' : 'Параметры и SEO'}
+                    settings={
+                      <>
+                        <fieldset disabled={isEditingProtected}>
+                          {editingArticle.category === CASES_CATEGORY && (
+                            <details className="publication-group">
+                              <summary><Briefcase aria-hidden="true" /> Карточка кейса</summary>
+                              <CaseFieldsEditor
+                                value={editingArticle.caseData}
+                                niches={knownNiches}
+                                onChange={(caseData) => setEditingArticle({ ...editingArticle, caseData })}
+                              />
+                            </details>
+                          )}
+                          <details className="publication-group space-y-4" open>
+                            <summary><Calendar aria-hidden="true" /> Публикация</summary>
+                            <div className="flex flex-wrap items-center gap-4">
+                              <label className="text-sm font-medium text-[var(--adm-fg)]/80">Статус</label>
+                              <div className="min-w-[190px]">
+                                <AdminSelect
+                                  ariaLabel="Статус публикации"
+                                  value={editingArticle.status || 'published'}
+                                  options={[{ value: 'published', label: 'Опубликована' }, { value: 'draft', label: 'Черновик' }]}
+                                  onValueChange={(value) => setEditingArticle({ ...editingArticle, status: value as Article['status'] })}
+                                />
+                              </div>
+                              {editingArticle.publishedAt && new Date(editingArticle.publishedAt) > new Date() && editingArticle.status === 'published' && (
+                                <span className="text-xs text-blue-400">(запланирована на {new Date(editingArticle.publishedAt).toLocaleString()})</span>
+                              )}
+                            </div>
 
-                  <section className="admin-editor-section space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="admin-editor-section__title mb-0">SEO</h3>
-                      <div className="text-xs text-[var(--adm-fg)]/55">
-                        title {contentStats.seoTitle}/70 · description {contentStats.seoDescription}/170 · intro {contentStats.description}/160
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">SEO title</label>
-                      <input
-                        id="admin-article-seo-title"
-                        name="articleSeoTitle"
-                        aria-label="SEO title"
-                        type="text"
-                        value={editingArticle.seoTitle || ''}
-                        maxLength={120}
-                        onChange={(e) => setEditingArticle({ ...editingArticle, seoTitle: e.target.value })}
-                        placeholder={editingArticle.title}
-                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                      />
-                      <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Лучше держать в районе 50-70 знаков. API пропустит до 120.</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">SEO description</label>
-                      <textarea
-                        id="admin-article-seo-description"
-                        name="articleSeoDescription"
-                        aria-label="SEO description"
-                        value={editingArticle.seoDescription || ''}
-                        maxLength={220}
-                        onChange={(e) => setEditingArticle({ ...editingArticle, seoDescription: e.target.value })}
-                        placeholder={editingArticle.description}
-                        rows={3}
-                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                      />
-                      <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Лучше держать в районе 140-170 знаков. API пропустит до 220.</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Теги (по одному на строку, до {ARTICLE_MAX_TAGS})</label>
-                      <textarea
-                        id="admin-article-tags"
-                        name="articleTags"
-                        aria-label="Теги публикации"
-                        value={tagsText}
-                        onChange={(e) => {
-                          const tags = e.target.value.split('\n').map((line) => line.trim()).filter(Boolean);
-                          setEditingArticle({ ...editingArticle, tags });
-                        }}
-                        rows={3}
-                        className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                      />
-                      {(editingArticle.tags || []).length > ARTICLE_MAX_TAGS ? (
-                        <p className="mt-1 text-xs text-[var(--adm-warning)]" role="status">
-                          Тегов {(editingArticle.tags || []).length}, сохранятся первые {ARTICLE_MAX_TAGS}. Уберите лишние, чтобы выбрать самим.
-                        </p>
-                      ) : null}
-                    </div>
-                  </section>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80 flex items-center gap-2">
+                                <Calendar className="w-4 h-4" /> Дата и время выхода
+                              </label>
+                              <input
+                                id="admin-article-published-at"
+                                name="articlePublishedAt"
+                                aria-label="Дата и время публикации"
+                                type="datetime-local"
+                                value={toDateTimeLocalValue(editingArticle.publishedAt)}
+                                onChange={(e) => setEditingArticle({ ...editingArticle, publishedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })}
+                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
+                              />
+                            </div>
+                            <p className="admin-meta">Оставьте поле пустым для публикации сразу после сохранения.</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Время чтения</label>
+                                <input id="admin-article-read-time" name="articleReadTime" aria-label="Время чтения" type="text" value={editingArticle.readTime} onChange={(e) => setEditingArticle({ ...editingArticle, readTime: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Дата</label>
+                                <input id="admin-article-date" name="articleDate" aria-label="Дата публикации текстом" type="text" value={editingArticle.date} onChange={(e) => setEditingArticle({ ...editingArticle, date: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                              </div>
+                            </div>
+                          </details>
+                          <details className="publication-group space-y-4">
+                            <summary><Images aria-hidden="true" /> Обложка и адрес</summary>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">URL обложки</label>
+                              <div className="admin-mobile-stack flex gap-2">
+                                <input id="admin-article-image-url" name="articleImageUrl" aria-label="URL обложки" type="text" value={editingArticle.image} onChange={(e) => {
+                                  coverUploadRef.current += 1;
+                                  setIsUploadingCover(false);
+                                  setEditingArticle({ ...editingArticle, image: e.target.value });
+                                }} className="flex-1 w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                                <label className="cursor-pointer px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] hover:bg-[var(--adm-muted)]/50 text-[var(--adm-fg)] transition-all flex items-center justify-center gap-2 whitespace-nowrap">
+                                  <Upload className="w-4 h-4" aria-hidden="true" />
+                                  <span className="sm:hidden">Загрузить файл</span>
+                                  <input
+                                    id="admin-article-cover-file"
+                                    name="articleCoverFile"
+                                    type="file"
+                                    aria-label="Загрузить обложку"
+                                    accept="image/*"
+                                    className="sr-only"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      // Сброс позволяет выбрать тот же файл повторно.
+                                      e.target.value = '';
+                                      if (!file) return;
+                                      const session = editorSessionRef.current;
+                                      const upload = ++coverUploadRef.current;
+                                      setIsUploadingCover(true);
+                                      const url = await uploadFile(file);
+                                      // Обложка пишется поверх текущего состояния, а не
+                                      // копии из замыкания: пока файл грузился, владелец
+                                      // мог править заголовок и текст, и копия откатила
+                                      // бы их. Другая статья за это время — результат
+                                      // отбрасывается.
+                                      if (editorSessionRef.current === session && coverUploadRef.current === upload) {
+                                        setIsUploadingCover(false);
+                                      }
+                                      if (url) {
+                                        setEditingArticle((current) => (
+                                          current && editorSessionRef.current === session && coverUploadRef.current === upload
+                                            ? { ...current, image: url }
+                                            : current
+                                        ));
+                                      }
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                              {isUploadingCover && <p role="status" className="mt-1 text-sm text-[var(--adm-fg)]/70">Обложка загружается…</p>}
+                            </div>
 
-                  <section className="admin-editor-section space-y-4">
-                  <h3 className="admin-editor-section__title">Тезисы и FAQ</h3>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Ключевые тезисы (по одному на строку)</label>
-                    <textarea
-                      id="admin-article-takeaways"
-                      name="articleKeyTakeaways"
-                      aria-label="Ключевые тезисы"
-                      value={takeawaysText}
-                      onChange={(e) => {
-                        const keyTakeaways = e.target.value.split('\n').map((line) => line.trim()).filter(Boolean);
-                        setEditingArticle({ ...editingArticle, keyTakeaways });
-                      }}
-                      rows={4}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                    />
-                  </div>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Slug (URL-адрес статьи)</label>
+                              <input id="admin-article-slug" name="articleSlug" aria-label="Slug публикации" type="text" value={editingArticle.slug} readOnly={Boolean(editingArticle.id)} onChange={(e) => { if (!editingArticle.id) handleSlugChange(e.target.value); }} onBlur={() => { if (!editingArticle.id) setEditingArticle((current) => current ? { ...current, slug: transliterate(current.slug) } : current); }} className={`w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all${editingArticle.id ? ' opacity-70 cursor-not-allowed' : ''}`} />
+                              <p className="text-xs text-[var(--adm-fg)]/50 mt-1">
+                                {editingArticle.id
+                                  ? 'Адрес зафиксирован после создания публикации, чтобы не ломать существующие ссылки.'
+                                  : 'Автоматически из заголовка (если не трогать вручную). Только латиница и дефисы.'}
+                              </p>
+                            </div>
+                          </details>
+                          <details className="publication-group space-y-4">
+                            <summary><FileText aria-hidden="true" /> Описания</summary>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Краткое описание</label>
+                              <textarea id="admin-article-description" name="articleDescription" aria-label="Краткое описание" value={editingArticle.description} onChange={(e) => setEditingArticle({ ...editingArticle, description: e.target.value })} rows={3} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Краткое описание (AEO)</label>
+                              <textarea id="admin-article-summary" name="articleSummary" aria-label="Краткое описание AEO" value={editingArticle.summary || ''} onChange={(e) => setEditingArticle({ ...editingArticle, summary: e.target.value })} rows={3} maxLength={350} className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
+                              <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Ответ для поисковиков и ИИ: {(editingArticle.summary || '').length}/350 знаков — длиннее сервер обрежет.</p>
+                            </div>
+                          </details>
+                          <details className="publication-group space-y-4">
+                            <summary><Search aria-hidden="true" /> SEO и теги</summary>
+                            <div className="text-xs text-[var(--adm-fg)]/55">
+                              title {contentStats.seoTitle}/70 · description {contentStats.seoDescription}/170 · intro {contentStats.description}/160
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">SEO title</label>
+                              <input
+                                id="admin-article-seo-title"
+                                name="articleSeoTitle"
+                                aria-label="SEO title"
+                                type="text"
+                                value={editingArticle.seoTitle || ''}
+                                maxLength={120}
+                                onChange={(e) => setEditingArticle({ ...editingArticle, seoTitle: e.target.value })}
+                                placeholder={editingArticle.title}
+                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
+                              />
+                              <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Лучше держать в районе 50-70 знаков. API пропустит до 120.</p>
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">SEO description</label>
+                              <textarea
+                                id="admin-article-seo-description"
+                                name="articleSeoDescription"
+                                aria-label="SEO description"
+                                value={editingArticle.seoDescription || ''}
+                                maxLength={220}
+                                onChange={(e) => setEditingArticle({ ...editingArticle, seoDescription: e.target.value })}
+                                placeholder={editingArticle.description}
+                                rows={3}
+                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
+                              />
+                              <p className="mt-1 text-xs text-[var(--adm-fg)]/50">Лучше держать в районе 140-170 знаков. API пропустит до 220.</p>
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Теги (по одному на строку, до {ARTICLE_MAX_TAGS})</label>
+                              <textarea
+                                id="admin-article-tags"
+                                name="articleTags"
+                                aria-label="Теги публикации"
+                                value={tagsText}
+                                onChange={(e) => {
+                                  const tags = e.target.value.split('\n').map((line) => line.trim()).filter(Boolean);
+                                  setEditingArticle({ ...editingArticle, tags });
+                                }}
+                                rows={3}
+                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
+                              />
+                              {(editingArticle.tags || []).length > ARTICLE_MAX_TAGS ? (
+                                <p className="mt-1 text-xs text-[var(--adm-warning)]" role="status">
+                                  Тегов {(editingArticle.tags || []).length}, сохранятся первые {ARTICLE_MAX_TAGS}. Уберите лишние, чтобы выбрать самим.
+                                </p>
+                              ) : null}
+                            </div>
+                          </details>
+                          <details className="publication-group space-y-4">
+                            <summary><Rows3 aria-hidden="true" /> Тезисы и FAQ</summary>
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Ключевые тезисы (по одному на строку)</label>
+                              <textarea
+                                id="admin-article-takeaways"
+                                name="articleKeyTakeaways"
+                                aria-label="Ключевые тезисы"
+                                value={takeawaysText}
+                                onChange={(e) => {
+                                  const keyTakeaways = e.target.value.split('\n').map((line) => line.trim()).filter(Boolean);
+                                  setEditingArticle({ ...editingArticle, keyTakeaways });
+                                }}
+                                rows={4}
+                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
+                              />
+                            </div>
 
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">FAQ (формат: вопрос::ответ, каждая пара с новой строки)</label>
-                    <textarea
-                      id="admin-article-faq"
-                      name="articleFaq"
-                      aria-label="FAQ публикации"
-                      value={faqText}
-                      onChange={(e) => {
-                        const faq = e.target.value
-                          .split('\n')
-                          .map((line) => line.trim())
-                          .filter(Boolean)
-                          .map((line) => {
-                            const [question, ...rest] = line.split('::');
-                            return { question: question?.trim() || '', answer: rest.join('::').trim() };
-                          })
-                          .filter((item) => item.question && item.answer);
-                        setEditingArticle({ ...editingArticle, faq });
-                      }}
-                      rows={5}
-                      className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                    />
-                  </div>
-                  </section>
-
-                  <section className="admin-editor-section space-y-4">
-                  <h3 className="admin-editor-section__title">Обложка и адрес</h3>
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">URL обложки</label>
-                    <div className="admin-mobile-stack flex gap-2">
-                      <input id="admin-article-image-url" name="articleImageUrl" aria-label="URL обложки" type="text" value={editingArticle.image} onChange={(e) => {
-                        coverUploadRef.current += 1;
-                        setIsUploadingCover(false);
-                        setEditingArticle({ ...editingArticle, image: e.target.value });
-                      }} className="flex-1 w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all" />
-                      <label className="cursor-pointer px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] hover:bg-[var(--adm-muted)]/50 text-[var(--adm-fg)] transition-all flex items-center justify-center gap-2 whitespace-nowrap">
-                        <Upload className="w-4 h-4" aria-hidden="true" />
-                        <span className="sm:hidden">Загрузить файл</span>
-                        <input
-                          id="admin-article-cover-file"
-                          name="articleCoverFile"
-                          type="file"
-                          aria-label="Загрузить обложку"
-                          accept="image/*"
-                          className="sr-only"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            // Сброс позволяет выбрать тот же файл повторно.
-                            e.target.value = '';
-                            if (!file) return;
-                            const session = editorSessionRef.current;
-                            const upload = ++coverUploadRef.current;
-                            setIsUploadingCover(true);
-                            const url = await uploadFile(file);
-                            // Обложка пишется поверх текущего состояния, а не
-                            // копии из замыкания: пока файл грузился, владелец
-                            // мог править заголовок и текст, и копия откатила
-                            // бы их. Другая статья за это время — результат
-                            // отбрасывается.
-                            if (editorSessionRef.current === session && coverUploadRef.current === upload) {
+                            <div>
+                              <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">FAQ (формат: вопрос::ответ, каждая пара с новой строки)</label>
+                              <textarea
+                                id="admin-article-faq"
+                                name="articleFaq"
+                                aria-label="FAQ публикации"
+                                value={faqText}
+                                onChange={(e) => {
+                                  const faq = e.target.value
+                                    .split('\n')
+                                    .map((line) => line.trim())
+                                    .filter(Boolean)
+                                    .map((line) => {
+                                      const [question, ...rest] = line.split('::');
+                                      return { question: question?.trim() || '', answer: rest.join('::').trim() };
+                                    })
+                                    .filter((item) => item.question && item.answer);
+                                  setEditingArticle({ ...editingArticle, faq });
+                                }}
+                                rows={5}
+                                className="w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-textarea-bg)] text-[var(--adm-fg)] resize-y leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
+                              />
+                            </div>
+                          </details>
+                        </fieldset>
+                        <details className="publication-group">
+                          <summary><CheckCircle2 aria-hidden="true" /> Проверка перед публикацией</summary>
+                          <SeoAssistant article={editingArticle} knownArticles={articles} />
+                        </details>
+                        {Boolean(editingArticle.id) && editingArticle.slug && !isEditingProtected && (
+                          <ArticleVersionsPanel
+                            key={editingArticle.slug}
+                            slug={editingArticle.slug}
+                            password={password}
+                            onRestore={(article) => {
+                              // Восстановленная версия применяется как несохранённые изменения:
+                              // snapshot не трогаем, чтобы сработала защита от случайного закрытия.
+                              const current = editingArticleRef.current;
+                              if (!current || !isSameArticle(current, editingArticle)) return;
+                              editorSessionRef.current += 1;
                               setIsUploadingCover(false);
-                            }
-                            if (url) {
-                              setEditingArticle((current) => (
-                                current && editorSessionRef.current === session && coverUploadRef.current === upload
-                                  ? { ...current, image: url }
-                                  : current
-                              ));
-                            }
-                          }}
-                        />
-                      </label>
-                    </div>
-                    {isUploadingCover && <p role="status" className="mt-1 text-sm text-[var(--adm-fg)]/70">Обложка загружается…</p>}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1.5 text-[var(--adm-fg)]/80">Slug (URL-адрес статьи)</label>
-                    <input id="admin-article-slug" name="articleSlug" aria-label="Slug публикации" type="text" value={editingArticle.slug} readOnly={Boolean(editingArticle.id)} onChange={(e) => { if (!editingArticle.id) handleSlugChange(e.target.value); }} onBlur={() => { if (!editingArticle.id) setEditingArticle((current) => current ? { ...current, slug: transliterate(current.slug) } : current); }} className={`w-full px-4 py-2.5 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all${editingArticle.id ? ' opacity-70 cursor-not-allowed' : ''}`} />
-                    <p className="text-xs text-[var(--adm-fg)]/50 mt-1">
-                      {editingArticle.id
-                        ? 'Адрес зафиксирован после создания публикации, чтобы не ломать существующие ссылки.'
-                        : 'Автоматически из заголовка (если не трогать вручную). Только латиница и дефисы.'}
-                    </p>
-                  </div>
-                  </section>
-
-                  <section className="admin-editor-section space-y-4">
-                    <h3 className="admin-editor-section__title">Содержание статьи</h3>
-                    <ArticleEditor editorRef={articleBodyRef} content={editingArticle.content} onChange={handleContentChange} onUpload={uploadFile} readOnly={isEditingProtected} />
-                  </section>
-                  </fieldset>
-
-                  {Boolean(editingArticle.id) && editingArticle.slug && !isEditingProtected && (
-                    <ArticleVersionsPanel
-                      key={editingArticle.slug}
-                      slug={editingArticle.slug}
-                      password={password}
-                      onRestore={(article) => {
-                        // Восстановленная версия применяется как несохранённые изменения:
-                        // snapshot не трогаем, чтобы сработала защита от случайного закрытия.
-                        const current = editingArticleRef.current;
-                        if (!current || !isSameArticle(current, editingArticle)) return;
-                        editorSessionRef.current += 1;
-                        setIsUploadingCover(false);
-                        setEditingArticle({ ...article, id: current.id, slug: current.slug });
-                      }}
-                    />
-                  )}
-
-                  <div className="admin-editor-actions flex gap-3" aria-busy={isSavingArticle}>
-                    <button type="button" onClick={() => handleSave('published')} disabled={isEditingProtected || isSavingArticle || isUploadingCover} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[var(--adm-primary-solid)] to-[var(--adm-primary-solid-hover)] text-white font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
-                      <Save className="w-4 h-4" /> {isSavingArticle ? 'Сохраняю…' : 'Сохранить и опубликовать'}
-                    </button>
-                    <button type="button" onClick={() => handleSave('draft')} disabled={isEditingProtected || isSavingArticle || isUploadingCover} className="px-6 py-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                      <EyeOff className="w-4 h-4" /> Черновик
-                    </button>
-                    <button type="button" onClick={closeArticleEditor} className="px-6 py-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-card)] text-[var(--adm-fg)] hover:bg-[var(--adm-muted)]/50 transition-all">Отмена</button>
-                  </div>
+                              setEditingArticle({ ...article, id: current.id, slug: current.slug });
+                            }}
+                          />
+                        )}
+                      </>
+                    }
+                  />
                 </div>
               ) : null}
             </div>

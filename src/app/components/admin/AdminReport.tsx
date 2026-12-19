@@ -111,6 +111,8 @@ export default function AdminReport({ password }: { password: string }) {
   const through = report?.through?.split('-').reverse().join('.');
   const leadsChange = change(current?.leads ?? null, previous?.leads ?? null);
 
+  const maxLeads = Math.max(1, ...(report?.sources || []).map((row) => row.leads));
+  const maxViews = Math.max(1, ...(report?.pages || []).map((row) => row.views));
   const plainText = useMemo(() => {
     if (!current) return '';
     const lines = [
@@ -141,11 +143,7 @@ export default function AdminReport({ password }: { password: string }) {
     <div className="admin-stack admin-stack--lg report">
       <div className="admin-section-header">
         <div>
-          <p className="admin-eyebrow">Итоги</p>
           <h2 className="admin-title"><FileText aria-hidden="true" /> Отчёт за месяц</h2>
-          <p className="admin-subtitle">
-            Всё, что нужно, чтобы подвести черту: трафик, заявки, деньги и&nbsp;источники за&nbsp;месяц со&nbsp;сравнением с&nbsp;предыдущим.
-          </p>
         </div>
         <div className="goals__period">
           <button type="button" className="admin-button admin-button--icon" aria-label="Предыдущий месяц" onClick={() => setPeriod((value) => shiftPeriod(value, -1))}>
@@ -262,6 +260,7 @@ export default function AdminReport({ password }: { password: string }) {
                   {report.sources.map((source) => (
                     <li key={source.source}>
                       <span>{source.source}</span>
+                      <i aria-hidden="true" style={{ width: `${100 * source.leads / maxLeads}%` }} />
                       <strong>{formatNumber(source.leads)}</strong>
                       <em>{source.qualified === null ? '' : `целевых ${source.qualified}`}</em>
                     </li>
@@ -277,6 +276,7 @@ export default function AdminReport({ password }: { password: string }) {
                   {report.pages.map((page) => (
                     <li key={page.path}>
                       <span title={page.path}>{page.path === '/' ? 'Главная' : page.path}</span>
+                      <i aria-hidden="true" style={{ width: `${100 * page.views / maxViews}%` }} />
                       <strong>{formatNumber(page.views)}</strong>
                       <em />
                     </li>

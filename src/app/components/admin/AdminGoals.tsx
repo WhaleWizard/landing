@@ -306,10 +306,9 @@ export default function AdminGoals({ password }: { password: string }) {
     <div className="admin-stack admin-stack--lg goals">
       <div className="admin-section-header">
         <div>
-          <p className="admin-eyebrow">Планирование</p>
           <h2 className="admin-title"><Target aria-hidden="true" /> Цели и деньги</h2>
           <p className="admin-subtitle">
-            План на месяц и то, как идут дела на&nbsp;самом деле. Прогноз строится по&nbsp;текущему темпу, деньги — по&nbsp;введённым расходам и&nbsp;суммам выигранных&nbsp;сделок.
+            Прогноз учитывает текущий темп, расходы и суммы выигранных сделок.
           </p>
         </div>
         <div className="goals__period">

@@ -1049,3 +1049,37 @@ test('G-05, G-35, G-38, G-74: leave guard for editor, palette preset filters, pa
   assert.match(adminSrc, /Date\.parse\((?:a|article)\.publishedAt \|\| (?:a|article)\.updatedAt \|\| ''\) \|\| 0/, 'безопасная сортировка без NaN');
   assert.match(adminSrc, /readOnly=\{Boolean\(editingArticle\.id\)\}/, 'slug фиксируется после создания публикации');
 });
+
+
+test('Орбита: все разделы доступны из общего меню, переходы учитывают несохранённое', async () => {
+  const groups = slice(adminSource, 'const adminNavGroups:', 'const activeGroup =');
+  const keys = Array.from(groups.matchAll(/\{ key: '([^']+)', label: /g), m => m[1]);
+  const expected = [
+    'dashboard', 'planner', 'launchpad', 'leads', 'clients', 'projects', 'finance', 'goals', 'unit_econ',
+    'articles', 'cases', 'media', 'content', 'attribution', 'seo', 'indexing', 'report',
+    'meta', 'events', 'performance', 'alerts', 'audit', 'access', 'migrations', 'health',
+  ];
+  assert.deepEqual(keys.sort(), expected.sort(), 'старые пункты не потеряны и не повторены');
+  for (const attr of ['data-primary=', 'data-secondary=', 'data-destination=', 'data-page=']) {
+    const start = adminSource.indexOf(attr);
+    assert.ok(start > 0, attr);
+    const control = adminSource.slice(adminSource.lastIndexOf('<button', start), adminSource.indexOf('</button>', start));
+    assert.match(control, /navigateToAdminSection\(/);
+    assert.doesNotMatch(control, /setAdminView\(/);
+  }
+  const workspace = slice(adminSource, 'const navigateWorkspace =', 'const navigateToAdminSection');
+  assert.match(workspace, /await confirmLeaveSection\(\)[\s\S]*leaveArticleView\(\)[\s\S]*setAdminView/);
+  const leave = slice(adminSource, 'const leaveArticleView =', 'const navigateWorkspace =');
+  assert.match(leave, /saveEditorBackup\(draft\)[\s\S]*setEditingArticle\(null\)/);
+  assert.match(leave, /articleRequestRef\.current \+= 1/);
+  assert.match(adminSource, /articleRequestRef\.current === requestId\) openArticleEditor\(loaded\)/);
+  for (const pref of ['ww-admin-sidebar-hidden', 'ww-admin-editor-hidden']) {
+    assert.ok(adminSource.includes("readAdminSetting('" + pref + "'"));
+    assert.ok(adminSource.includes("writeAdminSetting('" + pref + "'"));
+  }
+  const invoice = await source('src/app/components/admin/workspace/WorkspaceInvoice.tsx');
+  const field = slice(invoice, 'name="invoicePaymentDay"', '/>');
+  assert.match(field, /type="date"/);
+  assert.match(field, /value=\{day\}/);
+  assert.match(field, /max=\{data.today\}/);
+});

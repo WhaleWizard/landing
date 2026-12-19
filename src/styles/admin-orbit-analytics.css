@@ -1,0 +1,419 @@
+/* Воронка, CRM и финансовые отчёты. Контейнеры реагируют на ширину рабочей области. */
+.admin-root :is(.adm-attribution, .crm-analytics, .finance) {
+  --orbit-gap: clamp(12px, 1.2vw, 20px);
+  --flow-start: #0287ac;
+  --flow-mid: #4953dd;
+  --flow-end: #8c49dc;
+  --flow-tint: color-mix(in srgb, var(--flow-mid) 6%, transparent);
+  gap: var(--orbit-gap);
+  min-width: 0;
+  container: orbit-analytics / inline-size;
+}
+
+
+.admin-root[data-theme='dark'] :is(.adm-attribution, .crm-analytics, .finance) {
+  --flow-start: #4ee2fa;
+  --flow-mid: #719aff;
+  --flow-end: #b696ff;
+  --flow-tint: color-mix(in srgb, var(--flow-mid) 10%, transparent);
+}
+
+.admin-root :is(.adm-attribution, .crm-analytics, .finance) > .adm-tiles {
+  gap: var(--orbit-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.admin-root .adm-attribution .adm-tiles--funnel { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.admin-root .adm-attribution .adm-tiles--money { grid-template-columns: repeat(5, minmax(0,1fr)); }
+.admin-root .crm-analytics .adm-tiles--crm-analytics { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.admin-root .adm-attribution .adm-tiles > .adm-tile:nth-child(n) { grid-area: auto; }
+.admin-root :is(.adm-attribution, .crm-analytics, .finance) > .adm-tiles .adm-tile {
+  min-width: 0;
+  padding: 16px 18px;
+  gap: 6px;
+  background: linear-gradient(135deg, var(--flow-tint), transparent 67%), var(--adm-surface-elevated);
+  border: 1px solid var(--adm-border-subtle);
+}
+.admin-root :is(.adm-attribution, .crm-analytics, .finance) .adm-tile__title {
+  text-transform: none;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  line-height: 1.3;
+  font-size: 14px;
+}
+.admin-root :is(.adm-attribution, .crm-analytics, .finance) .adm-tile .adm-tile__value {
+  font-size: clamp(19px, 12cqi, 30px);
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.admin-root .adm-attribution .adm-tiles > .adm-tile.has-spark { padding-bottom: 48px; }
+.admin-root .adm-attribution .adm-tile.has-spark .adm-spark { opacity: .96; }
+.admin-root .adm-attribution .adm-tile.has-spark .adm-spark__line { stroke-width: 1.85; }
+.admin-root .adm-attribution .adm-attribution__tabs {
+  margin-bottom: 0;
+  gap: 6px;
+}
+.admin-root .adm-attribution .adm-attribution__controls > [role='group'] {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: 14px;
+  background: var(--adm-surface-raised);
+}
+.admin-root .adm-attribution .adm-attribution__controls .admin-crm-chip {
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: transparent;
+  min-height: 32px;
+}
+.admin-root .adm-attribution .adm-attribution__controls .admin-crm-chip:is(:hover,.is-active) {
+  background: var(--adm-primary-tint);
+  color: var(--adm-primary-strong);
+}
+.admin-root :is(.orbit-conversion, .orbit-crm-overview) {
+  display: grid;
+  grid-template-columns: minmax(0, 2.7fr) minmax(265px, 1fr);
+  gap: var(--orbit-gap);
+  font-variant-numeric: tabular-nums;
+}
+.admin-root .orbit-conversion .adm-card,
+.admin-root .orbit-crm-overview .adm-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(14px, 2cqi, 24px);
+  background:
+    radial-gradient(88% 110% at 58% 48%, var(--flow-tint), transparent 90%),
+    var(--adm-surface-elevated);
+  border: 1px solid var(--adm-border-subtle);
+}
+.admin-root .orbit-flow-card > header,
+.admin-root :is(.orbit-win-total, .orbit-crm-ledger) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.admin-root :is(.orbit-conversion,.orbit-crm-overview) .admin-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+}
+.admin-root :is(.orbit-conversion,.orbit-crm-overview) .admin-card-title svg {
+  width: 18px;
+  height: 18px;
+  color: var(--adm-primary);
+}
+.admin-root .orbit-flow-metrics, .admin-root .orbit-flow {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  text-align: center;
+  position: relative;
+}
+.admin-root .orbit-flow-metrics { margin-top: auto; gap: 3px; }
+.admin-root .orbit-flow-metrics > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  color: var(--adm-text-secondary);
+  font-size: clamp(12px, 1.4cqi, 15px);
+  overflow-wrap: anywhere;
+}
+.admin-root .orbit-flow-metrics strong {
+  color: var(--adm-text-primary);
+  font-size: clamp(18px, 2.3cqi, 30px);
+  letter-spacing: -.035em;
+  line-height: 1.1;
+}
+.admin-root .orbit-flow-metrics small { font-size: 13px; font-weight: 550; }
+.admin-root .orbit-flow-metrics > :first-child small { color: var(--flow-start); }
+.admin-root .orbit-flow-metrics > :last-child small { color: var(--flow-end); }
+.admin-root .orbit-flow {
+  height: clamp(112px, 12cqi, 160px);
+  align-items: center;
+  justify-items: center;
+  margin-block: 0 auto;
+  background: linear-gradient(var(--adm-border-strong),var(--adm-border-strong)) 50% 50% / 100% 1px no-repeat;
+}
+.admin-root .orbit-flow > svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  color: var(--adm-text-primary);
+  mask-image: linear-gradient(90deg, transparent, black 16%, black 84%, transparent);
+}
+.admin-root .orbit-flow i {
+  height: 100%;
+  width: 0;
+  border-left: 1px dashed var(--adm-border-strong);
+  position: relative;
+  color: var(--flow-mid);
+}
+.admin-root .orbit-flow i:first-of-type { color: var(--flow-start); }
+.admin-root .orbit-flow i:last-of-type { color: var(--flow-end); }
+.admin-root .orbit-flow i[data-known="true"]::after {
+  content: "";
+  display: block;
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 5px color-mix(in srgb,currentColor 24%,transparent), 0 0 14px currentColor;
+  border-radius: 50%;
+  left: -1px;
+  top: 50%;
+  transform: translate(-50%,-50%);
+}
+.admin-root .orbit-flow-card > p { text-align: center; margin: auto 0 0; }
+.admin-root .orbit-conversion .orbit-conversion-rate { gap: 10px; }
+.admin-root .orbit-ring {
+  position: relative;
+  width: min(170px, 95%);
+  aspect-ratio: 1;
+  margin: auto;
+  display: grid;
+  place-items: center;
+}
+.admin-root .orbit-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.admin-root .orbit-ring > div {
+  display: grid;
+  gap: 2px;
+  max-width: 70%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.admin-root .orbit-ring strong {
+  letter-spacing: -.04em;
+  line-height: 1.1;
+  font-size: 28px;
+  color: var(--adm-text-primary);
+}
+.admin-root :is(.orbit-ring span, .orbit-win-total, .orbit-crm-ledger) {
+  color: var(--adm-text-secondary);
+  font-size: 13px;
+}
+.admin-root :is(.orbit-win-total, .orbit-crm-ledger) strong {
+  color: var(--adm-text-primary);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.admin-root .adm-attribution .adm-channel-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr));
+  gap: 12px;
+}
+.admin-root .adm-attribution .adm-channel-card__head { flex-wrap: wrap; gap: 8px; }
+.admin-root .adm-attribution .adm-channel-card__head > div { min-width: 0; flex-wrap: wrap; }
+.admin-root .adm-attribution .adm-channel-card { min-width: 0; background: var(--flow-tint); }
+.admin-root .adm-attribution .adm-channel-metric { min-width: 0; overflow-wrap: anywhere; }
+.admin-root .adm-attribution .adm-channel-metric__val { color: var(--adm-text-primary); white-space: normal; }
+.admin-root .adm-attribution .adm-channel-track__fill {
+  background: linear-gradient(90deg,var(--flow-start), var(--flow-mid), var(--flow-end));
+}
+.admin-root .adm-attribution :is(.adm-dimension-tabs, .adm-trend-panel__switch) { flex-wrap: wrap; }
+.admin-root .adm-attribution .adm-cohort-table .text-emerald-400 { color: var(--adm-success); }
+.admin-root .adm-attribution .adm-cohort-table .text-amber-400 { color: var(--adm-text-primary); }
+
+.admin-root .orbit-crm-funnel {
+  display: grid;
+  margin: auto 0;
+  gap: 12px;
+}
+.admin-root .orbit-crm-funnel > div {
+  display: grid;
+  grid-template-columns: minmax(125px,1.25fr) minmax(90px,2fr) minmax(46px,auto) 60px minmax(112px,1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  text-align: right;
+}
+.admin-root .orbit-crm-funnel > div > :first-child { text-align: left; }
+.admin-root .orbit-crm-funnel small {
+  font-size: 12px;
+  color: var(--adm-text-secondary);
+}
+.admin-root .orbit-crm-bar {
+  height: 16px;
+  overflow: hidden;
+  background: var(--adm-border-subtle);
+  border-radius: 5px;
+}
+.admin-root .orbit-crm-bar i,
+.admin-root .crm-analytics .crm-ranked__fill {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: linear-gradient(90deg,var(--flow-end),var(--flow-mid) 54%, var(--flow-start));
+}
+.admin-root .crm-analytics .crm-months__bar {
+  background: linear-gradient(0deg, var(--flow-end), var(--flow-mid) 62%, var(--flow-start));
+  border-radius: 5px 5px 0 0;
+}
+.admin-root .crm-analytics .crm-months__plot { overflow-x: auto; }
+.admin-root .crm-analytics .crm-months__col { min-width: 44px; }
+.admin-root .crm-analytics :is(.crm-months,.crm-ranked, .crm-health, .crm-analytics__grid > *) { min-width: 0; }
+.admin-root .crm-analytics .crm-analytics__grid { gap: var(--orbit-gap); }
+.admin-root .crm-analytics .crm-months + button { margin-top: 12px; }
+.admin-root .orbit-finance-tiles .adm-tile__title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.admin-root .orbit-finance-tiles .adm-tile__title svg {
+  width: 18px;
+  height: 18px;
+  color: var(--adm-primary);
+  flex: none;
+}
+.admin-root .finance > .orbit-finance-tiles .adm-tile:nth-child(2) {
+  background:
+    radial-gradient(110% 135% at 105% 100%, color-mix(in srgb, var(--flow-start) 15%,transparent), transparent 84%),
+    linear-gradient(125deg, color-mix(in srgb,var(--flow-end) 18%,transparent), transparent),
+    var(--adm-surface-elevated);
+  border-color: color-mix(in srgb,var(--flow-mid) 34%,var(--adm-border-subtle));
+}
+.admin-root .finance > .orbit-finance-tiles .adm-tile:nth-child(2) .adm-tile__title svg { color: var(--flow-start); }
+.admin-root .finance .orbit-cash {
+  --cash-expense: var(--adm-warning);
+  --cash-income: var(--flow-mid);
+  min-width: 0;
+  background: linear-gradient(125deg, var(--flow-tint),transparent 75%),var(--adm-surface-elevated);
+}
+.admin-root .orbit-cash-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px 26px;
+  flex-wrap: wrap;
+  padding-block: 8px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-root .orbit-cash-summary span { color: var(--adm-text-secondary); }
+.admin-root .orbit-cash-summary b { color: var(--adm-text-primary); margin-left: 4px; }
+.admin-root .orbit-cash-summary span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: var(--cash-income);
+  border-radius: 3px;
+  margin-right: 7px;
+}
+.admin-root .orbit-cash-summary span:last-child::before { background: var(--cash-expense); }
+.admin-root .orbit-cash-plot {
+  display: flex;
+  overflow-x: auto;
+  gap: 4px;
+  padding-block: 4px;
+  justify-content: safe center;
+  background: repeating-linear-gradient(0deg, var(--adm-border-subtle) 0 1px, transparent 1px 40px) 0 4px / 100% 160px no-repeat;
+}
+.admin-root .orbit-cash-plot button {
+  display: grid;
+  flex: 1 0 64px;
+  max-width: 165px;
+  min-width: 64px;
+  justify-items: center;
+  padding: 0 2px;
+  gap: 8px;
+  color: var(--adm-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+}
+.admin-root .orbit-cash-plot button:is(:hover,:focus-visible,[aria-pressed='true']) {
+  color: var(--adm-text-primary);
+  background-color: var(--flow-tint);
+}
+.admin-root .orbit-cash-plot button:focus-visible { outline: 2px solid var(--adm-primary); outline-offset: -2px; }
+.admin-root .orbit-cash-plot button span {
+  height: 160px;
+  width: 100%;
+  max-width: 86px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 1px solid var(--adm-border-strong);
+}
+.admin-root .orbit-cash-plot i {
+  display: block;
+  width: 34%;
+  border-radius: 5px 5px 0 0;
+  background: linear-gradient(180deg, var(--flow-start), var(--cash-income) 36%, var(--flow-end));
+}
+.admin-root .orbit-cash-plot i:last-child {
+  background: linear-gradient(180deg, var(--cash-expense),color-mix(in srgb, var(--cash-expense) 50%, transparent));
+}
+.admin-root .orbit-cash-plot small { font-size: 12px; line-height: 1.6; white-space: nowrap; }
+
+@container orbit-analytics (max-width: 1000px) {
+  .admin-root .finance > .orbit-finance-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-root .orbit-crm-funnel > div { grid-template-columns: minmax(0,1fr) auto auto; gap: 6px 14px; }
+  .admin-root .orbit-crm-funnel .orbit-crm-bar { grid-row: 2; height: 8px; }
+  .admin-root .orbit-crm-funnel small { grid-column: span 2; }
+  .admin-root .adm-attribution .adm-tiles--money { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .admin-root .adm-attribution .adm-tiles--money > .adm-tile:first-child { grid-column: span 2; }
+}
+@container orbit-analytics (max-width: 800px) {
+  .admin-root .crm-analytics .crm-analytics__grid { grid-template-columns: minmax(0,1fr); }
+  .admin-root .crm-analytics .adm-tiles--crm-analytics > :last-child { grid-column: 1 / -1; }
+  .admin-root .crm-analytics .crm-health { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-root :is(.orbit-conversion,.orbit-crm-overview) { grid-template-columns: minmax(0, 1fr); }
+  .admin-root :is(.adm-attribution,.crm-analytics) > .adm-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-root .adm-attribution .adm-tiles--money > .adm-tile:first-child { grid-column: 1 / -1; }
+  .admin-root .adm-attribution .adm-tiles > .adm-tile:nth-child(n), .admin-root .crm-analytics .adm-tile { padding-inline: 12px; }
+  .admin-root .orbit-conversion .orbit-conversion-rate { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; }
+  .admin-root .orbit-conversion-rate .orbit-ring { grid-area: 1 / 1 / 5; width: 144px; }
+  .admin-root .adm-attribution .adm-attribution__controls .admin-crm-chip { min-height: 44px; }
+}
+@container orbit-analytics (max-width: 465px) {
+  .admin-root .finance > .orbit-finance-tiles, .admin-root .crm-analytics .crm-health { grid-template-columns: minmax(0,1fr); }
+  .admin-root .orbit-crm-funnel > div { font-size: 13px; }
+  .admin-root .orbit-crm-funnel .orbit-crm-bar { grid-column: 1 / -1; }
+  .admin-root .orbit-crm-funnel small { grid-column: 1 / -1; }
+  .admin-root .orbit-crm-funnel small { text-align: left; }
+  .admin-root .crm-analytics .crm-ranked li { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .admin-root .crm-analytics .crm-ranked__track { grid-area: 2 / 1 / 3 / -1; }
+  .admin-root .crm-analytics .crm-ranked__value { white-space: normal; overflow-wrap: anywhere; }
+  .admin-root .orbit-conversion .orbit-conversion-rate { display: flex; align-items: stretch; }
+  .admin-root .adm-attribution .adm-tile__head { gap: 5px; }
+  .admin-root .adm-attribution .adm-tile__icon { width: 20px; height: 20px; }
+  .admin-root .adm-attribution .adm-tile__title { font-size: 12px; }
+  .admin-root .adm-attribution .adm-attribution__controls { width: 100%; }
+  .admin-root .adm-attribution .adm-attribution__controls > [role='group'] { width: 100%; margin: 0; }
+  .admin-root .adm-attribution .adm-attribution__controls .admin-crm-chip { flex: 1; padding: 5px; white-space: nowrap; }
+  .admin-root .adm-attribution .adm-channel-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-root .crm-analytics .adm-tiles--crm-analytics { grid-template-columns: 1fr; }
+}
+@container orbit-analytics (max-width: 315px) {
+  .admin-root .adm-attribution .adm-tile__icon { display: none; }
+  .admin-root .adm-attribution .adm-tiles--money { grid-template-columns: minmax(0,1fr); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-root :is(.orbit-flow > svg,.orbit-ring__meter,.orbit-trend .adm-trend__area) {
+    animation: orbit-insight-in .52s cubic-bezier(.22, .72, .2, 1) both;
+  }
+  .admin-root .orbit-flow > svg, .admin-root .orbit-ring__meter { transform-box: fill-box; transform-origin: center; }
+  .admin-root .orbit-crm-bar i { transform-origin: left; animation: orbit-crm-in .42s ease-out both; }
+  .admin-root .orbit-cash-plot i { transform-origin: bottom; animation: orbit-insight-in .45s ease-out both; }
+}
+@keyframes orbit-crm-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes orbit-insight-in {
+  from { opacity: 0; transform: scaleY(.78); }
+  to { opacity: 1; transform: scaleY(1); }
+}

@@ -1062,6 +1062,27 @@ test('F-126: заявки за самый левый день графика «�
   assert.equal(payload.leadsDaily.length, 1, 'день до окна не попадает');
 });
 
+test('Сегодня: страны за 30 дней, последнее обращение и корзина, без контактов и с поддержкой старой базы', async (t) => {
+  t.after(installMemoryCache());
+  const sqlite = freshDatabase();
+  t.after(() => sqlite.close());
+  const today = await harness('functions/api/admin/today.ts', { sqlite });
+  const countries = async () => (await today.get({ timezone_offset: 0 })).payload.countries;
+  assert.deepEqual(await countries(), []);
+  insertLead(sqlite, { country: 'uz', created_at: sqlDateTime(daysAgo(29)) });
+  insertLead(sqlite, { country: 'UZ ', created_at: sqlDateTime(daysAgo(61)), last_submitted_at: sqlDateTime(daysAgo(1)) });
+  insertLead(sqlite, { country: 'KZ' });
+  insertLead(sqlite, { country: 'XX' });
+  insertLead(sqlite, { country: '' });
+  insertLead(sqlite, { country: 'DE', created_at: sqlDateTime(daysAgo(30)) });
+  insertLead(sqlite, { country: 'PL', utm_source: 'future', created_at: sqlDateTime(daysAgo(-1)) });
+  insertLead(sqlite, { country: 'DE', deleted_at: sqlDateTime(new Date()) });
+  assert.deepEqual(await countries(), [{ country: '', leads: 2 }, { country: 'UZ', leads: 2 }, { country: 'KZ', leads: 1 }]);
+  assert.ok(!(await today.get({ timezone_offset: 0 })).payload.sources.some(row => row.source === 'future'));
+  sqlite.exec('ALTER TABLE leads RENAME COLUMN country TO legacy_country');
+  assert.equal(await countries(), null);
+});
+
 // ─── F-127: в фокус попадают самые давние новые заявки ──────────────────────
 
 test('F-127: «Фокус дня» называет тех, кто ждёт ответа дольше всех, а не самых свежих', async (t) => {
@@ -1077,6 +1098,7 @@ test('F-127: «Фокус дня» называет тех, кто ждёт от
   assert.equal(status, 200);
   const fresh = payload.focus.filter((item) => item.kind === 'lead_new');
   assert.equal(fresh.length, 5);
+  assert.deepEqual(fresh.map(item => item.leadId), ids.slice(0, 5), 'переход открывает нужную заявку');
   assert.deepEqual(
     fresh.map((item) => item.title),
     ['Заявка 8 дн.', 'Заявка 7 дн.', 'Заявка 6 дн.', 'Заявка 5 дн.', 'Заявка 4 дн.'],

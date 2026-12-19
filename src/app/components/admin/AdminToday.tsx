@@ -3,17 +3,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, AlertTriangle, ArrowRight, ArrowUpRight, BarChart3, CalendarCheck,
   CheckCircle2, CircleDot, Clock3, FileText, Gauge, Images, Inbox,
-  ListChecks, PanelsTopLeft, RefreshCw, Send, Sparkles, Target, TrendingUp, Users,
+  ListChecks, PanelsTopLeft, Plus, RefreshCw, Send, Sparkles, Target, TrendingUp, Users,
 } from 'lucide-react';
 import { useArticles } from '../../context/ArticlesContext';
 import { AdminPanel } from './AdminUI';
 import TodayPlan, { type PlanTask } from './TodayPlan';
 import TodayNote, { type DayNote } from './TodayNote';
 import TodayGoal from './TodayGoal';
+import TodayGlobe, { type CountryCount } from './TodayGlobe';
+import TodayTrend, { type TodayPoint } from './TodayTrend';
+import { toIsoDate } from './plannerModel';
 import AdminAlerts from './AdminAlerts';
 import {
-  CountUpValue, DeltaBadge, StatTile, TrendGroup,
-  formatNumber, type SeriesPoint,
+  CountUpValue, DeltaBadge, StatTile,
+  formatNumber,
 } from './AttributionCharts';
 import { plural } from '../../utils/plural';
 
@@ -31,6 +34,7 @@ interface TodayItem {
 }
 
 interface FocusItem {
+  leadId?: number;
   id: string;
   kind: FocusKind;
   title: string;
@@ -50,6 +54,7 @@ interface TodayResponse {
     done: number; total: number; tasks: PlanTask[]; notes?: DayNote[];
     weekStart: string; dayIndex: number; streak?: number;
   } | null;
+  countries?: CountryCount[] | null;
   sources?: Array<{ source: string; leads: number; spend: number | null; currency: string; costPerLead: number | null }>;
   health?: { outboxPending: number; outboxRetry: number; outboxDead: number; telegramMissing: number };
   summary?: Record<string, number>;
@@ -106,7 +111,7 @@ const QUICK_ACTIONS: Array<{ destination: Destination; label: string; icon: type
   { destination: 'planner', label: 'Планер', icon: CalendarCheck },
   { destination: 'goals', label: 'Цели', icon: Target },
   { destination: 'attribution', label: 'Воронка', icon: BarChart3 },
-  { destination: 'articles', label: 'Написать статью', icon: FileText },
+  { destination: 'articles', label: 'Статьи', icon: FileText },
   { destination: 'content', label: 'Редактор сайта', icon: PanelsTopLeft },
   { destination: 'media', label: 'Медиатека', icon: Images },
   { destination: 'performance', label: 'Скорость', icon: Gauge },
@@ -118,14 +123,6 @@ const LEAD_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
   in_progress: { label: 'в работе', tone: 'is-warning' },
   closed: { label: 'закрыта', tone: 'is-success' },
 };
-
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 5) return 'Доброй ночи';
-  if (hour < 12) return 'Доброе утро';
-  if (hour < 18) return 'Добрый день';
-  return 'Добрый вечер';
-}
 
 function todayLabel(): string {
   const formatted = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -157,18 +154,23 @@ function buildSeries(
   views: Array<{ day: string; views: number }>,
   uniques: Array<{ day: string; uniques: number }>,
   leads: Array<{ day: string; leads: number }>,
-): SeriesPoint[] {
+): TodayPoint[] {
   const viewsByDay = new Map(views.map((point) => [point.day, Number(point.views || 0)]));
   const uniquesByDay = new Map(uniques.map((point) => [point.day, Number(point.uniques || 0)]));
   const leadsByDay = new Map(leads.map((point) => [point.day, Number(point.leads || 0)]));
-  const points: SeriesPoint[] = [];
+  const points: TodayPoint[] = [];
+  const now = new Date();
   for (let index = 13; index >= 0; index -= 1) {
-    const day = new Date(Date.now() - index * 86_400_000).toISOString().slice(0, 10);
+    // stats.ts хранит заявки по местным суткам, трафик по UTC.
+    const day = new Date(now.getTime() - index * 86_400_000).toISOString().slice(0, 10);
+    const local = new Date(now);
+    local.setDate(now.getDate() - index);
+    const leadDay = toIsoDate(local);
     points.push({
-      day,
+      day, leadDay,
       views: viewsByDay.get(day) || 0,
       visitors: uniquesByDay.get(day) || 0,
-      leads: leadsByDay.get(day) || 0,
+      leads: leadsByDay.get(leadDay) || 0,
       qualified: null,
     });
   }
@@ -237,26 +239,15 @@ export default function AdminToday({
     [stats],
   );
 
-  /**
-   * Что изменилось со вчера. Сравниваются два последних завершённых дня —
-   * вчера и позавчера: сегодняшний ещё идёт, и сравнивать его не с чем.
-   * Дни считаются по UTC, как их пишет база.
-   */
-  const yesterday = useMemo(() => {
-    if (!stats?.success) return null;
-    const dayKey = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
-    const pick = <T,>(list: T[] | undefined, day: string, field: keyof T): number => {
-      const row = (list || []).find((item) => (item as unknown as { day: string }).day === day);
-      return row ? Number(row[field]) || 0 : 0;
-    };
-    const a = dayKey(1);
-    const b = dayKey(2);
-    return [
-      { key: 'uniques', label: 'Уникальные посетители', now: pick(stats.uniquesDaily, a, 'uniques'), before: pick(stats.uniquesDaily, b, 'uniques') },
-      { key: 'views', label: 'Просмотры страниц', now: pick(stats.viewsDaily, a, 'views'), before: pick(stats.viewsDaily, b, 'views') },
-      { key: 'leads', label: 'Заявки', now: pick(stats.leadsDaily, a, 'leads'), before: pick(stats.leadsDaily, b, 'leads') },
-    ];
-  }, [stats]);
+  const schemaGaps = stats?.schemaGaps || [];
+  const gaps = new Set(schemaGaps.flatMap(gap => gap.tables));
+  const yesterday = [
+    { key: 'uniques', label: 'Уникальные посетители', table: 'visitor_hashes_daily', now: series[12].visitors ?? 0, before: series[11].visitors ?? 0 },
+    { key: 'views', label: 'Просмотры страниц', table: 'page_stats_daily', now: series[12].views ?? 0, before: series[11].views ?? 0 },
+    { key: 'leads', label: 'Заявки', table: 'leads', now: series[12].leads ?? 0, before: series[11].leads ?? 0 },
+  ].filter(row => !gaps.has(row.table));
+  const leadsPrevious = series.slice(0, 7).reduce((sum, point) => sum + (point.leads ?? 0), 0);
+  const maxSource = Math.max(1, ...(data?.sources || []).map(row => row.leads));
 
   const pageTitle = useCallback((path: string): string => {
     const match = path.match(/^\/(blog|cases)\/(.+)$/);
@@ -300,7 +291,6 @@ export default function AdminToday({
   // Очередь досылки — штатное состояние, у неё своя плитка; тревожит только
   // фактическая ошибка Meta или события, которые уже некуда повторять.
   const capiOk = Boolean(capi) && capi!.failed24h === 0 && Number(health?.outboxDead || 0) === 0;
-  const schemaGaps = stats?.schemaGaps || [];
 
   return (
     <div className="admin-stack admin-stack--lg today">
@@ -312,40 +302,32 @@ export default function AdminToday({
           Примените эти миграции к production D1, тогда сводка заполнится.
         </div>
       ) : null}
-      <section className="today-hero" aria-labelledby="admin-today-title">
-        <div className="today-hero__glow" aria-hidden="true" />
-        <div className="today-hero__main">
-          <p className="admin-eyebrow">{todayLabel()}</p>
-          <h2 id="admin-today-title" className="today-hero__title">{greeting()}</h2>
-          <p className="today-hero__headline">{headline}</p>
-          <div className="today-hero__actions">
-            <button type="button" className="admin-button" onClick={() => void load()} disabled={loading}>
-              <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-              {loading ? 'Обновляю' : 'Обновить'}
-            </button>
-            {data?.generatedAt && (
-              <span className="admin-meta">Обновлено {new Date(data.generatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>
-            )}
-          </div>
+      <header className="today-heading">
+        <div>
+          <h2 id="admin-today-title">Сегодня</h2>
+          <p>{todayLabel()}</p>
         </div>
-
-        {plannerProgress !== null && data?.planner && (
-          <button type="button" className="today-hero__planner" onClick={() => onNavigate('planner')}>
-            <span
-              className="today-ring"
-              style={{ ['--today-ring-value' as string]: `${plannerProgress}` }}
-              role="img"
-              aria-label={`План на сегодня: выполнено ${data.planner.done} из ${data.planner.total}`}
-            >
-              <span className="today-ring__value">{plannerProgress}%</span>
-            </span>
-            <span className="today-hero__planner-copy">
-              <strong>План на сегодня</strong>
-              <span>{data.planner.done} из {data.planner.total} задач</span>
-            </span>
+        <div className="today-heading__actions">
+          {plannerProgress !== null && data?.planner && (
+            <button type="button" className="today-heading__progress" onClick={() => onNavigate('planner')}
+              aria-label={`План на сегодня: выполнено ${data.planner.done} из ${data.planner.total}, открыть планер`}>
+              <span style={{ background: `conic-gradient(var(--adm-primary) ${plannerProgress}%, var(--adm-border-subtle) 0)` }} />
+              План {data.planner.done}/{data.planner.total}
+            </button>
+          )}
+          <button type="button" className="admin-button today-heading__refresh" onClick={() => void load()} disabled={loading}
+            aria-label={loading ? 'Обновляю' : 'Обновить сводку'}
+            title={data?.generatedAt ? 'Обновлено в ' + new Date(data.generatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : 'Обновить'}>
+            <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
           </button>
-        )}
-      </section>
+          <button type="button" className="admin-button admin-button--primary" onClick={() => {
+            const input = document.getElementById('admin-today-plan-input');
+            if (!input || input.matches(':disabled')) return onNavigate('planner');
+            input.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+            input.focus({ preventScroll: true });
+          }}><Plus aria-hidden="true" /> Задача</button>
+        </div>
+      </header>
 
       {todayError && data?.success && <div className="admin-notice admin-notice--warning" role="alert">{todayError} Показана последняя рабочая сводка.</div>}
       {statsError && <div className="admin-notice admin-notice--warning" role="alert">{statsError}{stats ? ' Показаны последние полученные цифры.' : ''}</div>}
@@ -360,65 +342,43 @@ export default function AdminToday({
         </div>
       )}
 
-      {totals && (
-        <div className="adm-tiles">
-          {/*
-            Отпечаток посетителя содержит дату — это плата за обезличивание, и
-            убрать её нельзя. Значит постоянный читатель за неделю считается
-            несколько раз, а заголовок «Уникальные за 7 дней» обещал число
-            людей. Раздел «Воронка» говорит об этом прямо, здесь — не говорил.
-          */}
-          <StatTile
-            icon={<Users aria-hidden="true" />}
-            title="Уникальные по дням, сумма за 7 дней"
-            value={<CountUpValue value={totals.uniques7} />}
-            detail="Обезличенный отпечаток дня, без cookies — только посетители, давшие согласие на cookie аналитики или маркетинга. Один и тот же человек за разные дни считается заново."
-            delta={<DeltaBadge current={totals.uniques7} previous={totals.uniques7Prev} label="Уникальные" />}
-            spark={series.map((point) => point.visitors)}
-            sparkSlot={5}
-          />
-          <StatTile
-            icon={<TrendingUp aria-hidden="true" />}
-            title="Просмотры за 7 дней"
-            value={<CountUpValue value={totals.views7} />}
-            detail="Все просмотры страниц сайта."
-            delta={<DeltaBadge current={totals.views7} previous={totals.views7Prev} label="Просмотры" />}
-            spark={series.map((point) => point.views)}
-            sparkSlot={2}
-          />
-          <StatTile
-            icon={<Inbox aria-hidden="true" />}
-            title="Заявки за 7 дней"
-            value={<CountUpValue value={totals.leads7} />}
-            detail={totals.leadsNew > 0 ? `${totals.leadsNew} ${plural(totals.leadsNew, ['ждёт', 'ждут', 'ждут'])} ответа.` : 'Все заявки обработаны.'}
-            spark={series.map((point) => point.leads)}
-            sparkSlot={1}
-          />
-          <StatTile
-            icon={<ListChecks aria-hidden="true" />}
-            title="Задачи в работе"
-            value={<CountUpValue value={data?.summary?.tasksOpen ?? null} />}
-            detail={data?.summary?.tasksOverdue === undefined ? 'Данные о задачах недоступны.' : data.summary.tasksOverdue > 0
-              ? `${formatNumber(data?.summary?.tasksOverdue)} просрочено.`
-              : 'Просроченных задач нет.'}
-          />
-        </div>
-      )}
+      {(data?.success || totals) && <div className="today-overview">
+        {data?.success && <TodayGlobe countries={data.countries} onNavigate={() => onNavigate('leads')} />}
+        {totals && <div className="today-overview__stats">
+          <div className="today-metrics">
+            {!gaps.has('leads') && <StatTile
+              icon={<Inbox aria-hidden="true" />} title="Заявки"
+              value={<CountUpValue value={totals.leads7} />}
+              detail={totals.leadsNew > 0 ? `7 дней · ${totals.leadsNew} ${plural(totals.leadsNew, ['ждёт', 'ждут', 'ждут'])} ответа` : '7 дней · все в работе'}
+              delta={<DeltaBadge current={totals.leads7} previous={leadsPrevious} label="Заявки" />}
+              spark={series.slice(-7).map(point => point.leads)} sparkSlot={1}
+            />}
+            {!gaps.has('page_stats_daily') && <StatTile
+              icon={<TrendingUp aria-hidden="true" />} title="Просмотры"
+              value={<CountUpValue value={totals.views7} />}
+              detail="7 дней · все страницы"
+              delta={<DeltaBadge current={totals.views7} previous={totals.views7Prev} label="Просмотры" />}
+              spark={series.slice(-7).map(point => point.views)} sparkSlot={2}
+            />}
+            {!gaps.has('visitor_hashes_daily') && <StatTile
+              icon={<Users aria-hidden="true" />} title="Уникальные"
+              value={<CountUpValue value={totals.uniques7} />}
+              detail="Сумма по дням за неделю"
+              delta={<DeltaBadge current={totals.uniques7} previous={totals.uniques7Prev} label="Уникальные" />}
+              spark={series.slice(-7).map(point => point.visitors)} sparkSlot={5}
+            />}
+          </div>
+          <TodayTrend points={series} gaps={gaps} />
+        </div>}
+      </div>}
 
-      <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} />
-      <AdminAlerts password={password} onNavigate={(destination) => onNavigate(destination as Destination)} />
-
-      {/* Широкий монитор: слева работа с делами и графиком, справа —
-          рельс со статусами и переходами. Раньше всё шло одной колонкой
-          во всю ширину, и экран приходилось долго прокручивать. */}
-      <div className="today-grid">
-        <div className="today-grid__main">
+      <div className="today-work">
         {data?.success && (
           <section className="admin-panel adm-card today-focus">
             <header className="adm-card__head adm-card__head--row">
               <div>
                 <h3 className="admin-card-title"><Sparkles aria-hidden="true" /> Фокус дня</h3>
-                <p className="admin-hint">Конкретные дела с именами и сроками — сверху то, что уже горит.</p>
+                <p className="admin-hint today-hero__headline">{headline}</p>
               </div>
               {focus.length > 6 && (
                 <button type="button" className="admin-button admin-button--quiet" onClick={() => setShowAllFocus((value) => !value)}>
@@ -432,7 +392,7 @@ export default function AdminToday({
                 <CheckCircle2 aria-hidden="true" />
                 <div>
                   <strong>В заявках срочных дел нет</strong>
-                  <p>Просроченных шагов CRM нет, новые заявки обработаны. Задачи проектов и оплаты показаны выше.</p>
+                  <p>Новые заявки обработаны.</p>
                 </div>
               </div>
             ) : (
@@ -443,7 +403,10 @@ export default function AdminToday({
                   const when = timeLabel(item.kind, item.when);
                   return (
                     <li key={item.id}>
-                      <button type="button" className={`today-focus__item is-${ui.tone}`} onClick={() => onNavigate(item.destination)}>
+                      <button type="button" className={`today-focus__item is-${ui.tone}`} onClick={() => {
+                        if (item.leadId && onWorkspaceNavigate) onWorkspaceNavigate({ section: 'leads', leadId: item.leadId });
+                        else onNavigate(item.destination);
+                      }}>
                         <span className="today-focus__icon" aria-hidden="true"><Icon /></span>
                         <span className="today-focus__body">
                           <span className="today-focus__title">{item.title}</span>
@@ -476,6 +439,38 @@ export default function AdminToday({
           />
         )}
 
+
+        {(data?.sources || []).length > 0 && (
+          <section className="admin-panel adm-card today-sources" aria-label="Откуда приходят заявки">
+            <header className="adm-card__head">
+              <h3 className="admin-card-title"><Target aria-hidden="true" /> Источники</h3>
+              <p className="admin-hint">За 30 дней · расходы из воронки</p>
+            </header>
+            <ul className="today-sources__list">
+              {(data?.sources || []).map((row) => (
+                <li key={row.source}>
+                  <span className="today-sources__name">{row.source}</span>
+                  <span className="today-sources__track" aria-hidden="true"><span style={{ width: (row.leads / maxSource * 100) + '%' }} /></span>
+                  <span className="today-sources__leads" aria-label={`Заявок — ${row.leads}`}>{formatNumber(row.leads)}</span>
+                  <span className="today-sources__price">
+                    {row.costPerLead != null
+                      ? `${Math.round(row.costPerLead).toLocaleString('ru-RU')} ${row.currency} за заявку`
+                      : 'расход не введён'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+
+      </div>
+
+      <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} />
+      <AdminAlerts password={password} onNavigate={(destination) => onNavigate(destination as Destination)} />
+
+      <div className="today-grid">
+        <div className="today-grid__main">
         {data?.success && data.planner && (
           <TodayNote
             password={password}
@@ -487,11 +482,12 @@ export default function AdminToday({
           />
         )}
 
-        {yesterday && yesterday.some((row) => row.now > 0 || row.before > 0) && (
+
+        {yesterday.some((row) => row.now > 0 || row.before > 0) && (
           <section className="admin-panel adm-card today-delta" aria-label="Что изменилось со вчера">
             <header className="adm-card__head">
               <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Что изменилось со вчера</h3>
-              <p className="admin-hint">Вчера в сравнении с позавчера. Сегодняшний день ещё идёт — его тут нет. Сутки считаются по UTC: в Ташкенте они начинаются в 05:00.</p>
+              <p className="admin-hint">Вчера и позавчера. Для заявок — местное время, для трафика — UTC.</p>
             </header>
             <ul className="today-delta__list">
               {yesterday.map((row) => {
@@ -511,45 +507,6 @@ export default function AdminToday({
           </section>
         )}
 
-        {(data?.sources || []).length > 0 && (
-          <section className="admin-panel adm-card today-sources" aria-label="Откуда приходят заявки">
-            <header className="adm-card__head">
-              <h3 className="admin-card-title"><Target aria-hidden="true" /> Откуда заявки за 30 дней</h3>
-              <p className="admin-hint">Цена лида считается только там, где расход по источнику введён вручную в «Воронке».</p>
-            </header>
-            <ul className="today-sources__list">
-              {(data?.sources || []).map((row) => (
-                <li key={row.source}>
-                  <span className="today-sources__name">{row.source}</span>
-                  <span className="today-sources__leads">{formatNumber(row.leads)} {plural(row.leads, ['заявка', 'заявки', 'заявок'])}</span>
-                  <span className="today-sources__price">
-                    {row.costPerLead != null
-                      ? `${Math.round(row.costPerLead).toLocaleString('ru-RU')} ${row.currency} за заявку`
-                      : 'расход не введён'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {stats && (
-          <section className="admin-panel adm-card">
-            <header className="adm-card__head">
-              <h3 className="admin-card-title">Две недели одним взглядом</h3>
-              {/* Суточные агрегаты в базе пишутся по UTC (CL-22): подпись говорит об этом прямо. */}
-              <p className="admin-hint">Наведи курсор или пройди стрелками — покажет значение конкретного дня. Сутки — по UTC (в Ташкенте с 05:00).</p>
-            </header>
-            <TrendGroup
-              points={series}
-              series={[
-                { key: 'visitors', label: 'Уникальные посетители', slot: 5 },
-                { key: 'views', label: 'Просмотры', slot: 2 },
-                { key: 'leads', label: 'Заявки', slot: 1 },
-              ]}
-            />
-          </section>
-        )}
 
         {items.length > 0 && (
           <section className="admin-panel adm-card">
@@ -580,6 +537,14 @@ export default function AdminToday({
         </div>
 
         <aside className="today-grid__rail" aria-label="Статус и быстрые переходы">
+          <StatTile
+            icon={<ListChecks aria-hidden="true" />}
+            title="Задачи в работе"
+            value={<CountUpValue value={data?.summary?.tasksOpen ?? null} />}
+            detail={data?.summary?.tasksOverdue === undefined ? 'Данные о задачах недоступны.' : data.summary.tasksOverdue > 0
+              ? `${formatNumber(data?.summary?.tasksOverdue)} просрочено.`
+              : 'Просроченных задач нет.'}
+          />
           <TodayGoal password={password} onNavigate={() => onNavigate('goals')} />
 
         {(capi || health) && (
@@ -666,7 +631,7 @@ export default function AdminToday({
                     const status = LEAD_STATUS_LABELS[lead.status] || LEAD_STATUS_LABELS.new;
                     return (
                       <li key={lead.id}>
-                        <button type="button" onClick={() => onNavigate('leads')}>
+                        <button type="button" onClick={() => onWorkspaceNavigate ? onWorkspaceNavigate({ section: 'leads', leadId: lead.id }) : onNavigate('leads')}>
                           <span className="today-leads__name">{lead.name || 'Без имени'}</span>
                           <span className="today-leads__meta">
                             {[lead.service, lead.budget].filter(Boolean).join(' · ') || 'Без деталей'}
@@ -699,7 +664,7 @@ export default function AdminToday({
       </div>
 
       <p className="admin-meta">
-        Уникальные посетители считаются по обезличенному отпечатку дня (без cookies) и только среди тех, кто дал согласие на cookie аналитики или маркетинга; личные данные не сохраняются.
+        В уникальных учитываются посетители с согласием на аналитику или маркетинг. Один человек в разные дни считается заново.
       </p>
     </div>
   );

@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
 import { classifyChannel } from '../../../../shared/marketing-channel';
 import {
-  AlertCircle,
   ArrowRight,
   Check,
-  CheckCircle2,
   Coins,
   Copy,
   Flame,
@@ -12,12 +11,12 @@ import {
   Layers,
   Send,
   Sparkles,
-  Target,
+  Wallet,
   TrendingUp,
   Trophy,
   Users,
 } from 'lucide-react';
-import { formatMoney, formatNumber, formatPercent } from './AttributionCharts';
+import { DeltaBadge, WinRing, formatMoney, formatNumber, formatPercent } from './AttributionCharts';
 import { notify } from './AdminFeedback';
 
 export interface ChannelStat {
@@ -25,8 +24,8 @@ export interface ChannelStat {
   name: string;
   icon: 'meta' | 'google' | 'telegram' | 'organic' | 'other';
   leads: number;
-  qualified: number;
-  won: number;
+  qualified: number | null;
+  won: number | null;
   revenue: number;
   spend: number | null;
   cpl: number | null;
@@ -65,11 +64,13 @@ export function aggregateChannels(
     spend: number;
     hasSpend: boolean;
     revenueUnknown: boolean;
+    qualityUnknown?: boolean;
+    wonUnknown?: boolean;
     leadsWithoutSpend: number;
   }> = {
-    meta: { id: 'meta', name: 'Meta Ads (Inst / FB)', icon: 'meta', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
-    google: { id: 'google', name: 'Google Ads (Search/PMax)', icon: 'google', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
-    telegram: { id: 'telegram', name: 'Telegram Ads & Посевы', icon: 'telegram', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
+    meta: { id: 'meta', name: 'Meta Ads', icon: 'meta', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
+    google: { id: 'google', name: 'Google Ads', icon: 'google', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
+    telegram: { id: 'telegram', name: 'Telegram', icon: 'telegram', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
     organic: { id: 'organic', name: 'Органика по меткам', icon: 'organic', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
     direct: { id: 'direct', name: 'Прямой трафик по меткам', icon: 'other', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
     unknown: { id: 'unknown', name: 'Источник не определён', icon: 'other', leads: 0, qualified: 0, won: 0, revenue: 0, spend: 0, hasSpend: false, revenueUnknown: false, leadsWithoutSpend: 0 },
@@ -95,11 +96,13 @@ export function aggregateChannels(
 
     const b = buckets[target];
     b.leads += row.leads || 0;
+    if (row.leads > 0 && row.qualified == null) b.qualityUnknown = true;
+    if (row.leads > 0 && row.won == null) b.wonUnknown = true;
     b.qualified += row.qualified || 0;
     b.won += row.won || 0;
     // Выигранные сделки без суммы — неизвестная выручка, а не 0 (CL-23).
     if (row.revenue === null || !Number.isFinite(row.revenue)) {
-      if ((row.won || 0) > 0) b.revenueUnknown = true;
+      if ((row.won || 0) > 0 || (row.leads > 0 && row.won == null)) b.revenueUnknown = true;
     } else {
       b.revenue += row.revenue;
     }
@@ -119,11 +122,11 @@ export function aggregateChannels(
       // бы занижена (CL-23): не считаем, интерфейс говорит почему.
       const spendIncomplete = spend !== null && b.leadsWithoutSpend > 0;
       const cpl = spend !== null && !spendIncomplete && b.leads > 0 ? spend / b.leads : null;
-      const cpq = spend !== null && !spendIncomplete && b.qualified > 0 ? spend / b.qualified : null;
+      const cpq = spend !== null && !spendIncomplete && !b.qualityUnknown && b.qualified > 0 ? spend / b.qualified : null;
       // ROMI −100 % при неизвестной выручке был выдумкой (CL-23, как DA-109).
-      const romi = spend !== null && spend > 0 && !b.revenueUnknown ? ((b.revenue - spend) / spend) * 100 : null;
-      const qualificationRate = b.leads > 0 ? (b.qualified / b.leads) * 100 : null;
-      const winRate = b.leads > 0 ? (b.won / b.leads) * 100 : null;
+      const romi = spend !== null && spend > 0 && !spendIncomplete && !b.revenueUnknown ? ((b.revenue - spend) / spend) * 100 : null;
+      const qualificationRate = !b.qualityUnknown && b.leads > 0 ? (b.qualified / b.leads) * 100 : null;
+      const winRate = !b.wonUnknown && b.leads > 0 ? (b.won / b.leads) * 100 : null;
       const leadShare = totalLeads > 0 ? (b.leads / totalLeads) * 100 : 0;
 
       return {
@@ -131,8 +134,8 @@ export function aggregateChannels(
         name: b.name,
         icon: b.icon,
         leads: b.leads,
-        qualified: b.qualified,
-        won: b.won,
+        qualified: b.qualityUnknown ? null : b.qualified,
+        won: b.wonUnknown ? null : b.won,
         revenue: b.revenue,
         spend,
         cpl,
@@ -150,166 +153,110 @@ export function aggregateChannels(
   return result;
 }
 
-/**
- * Интерактивный каскад воронки с индикаторами отсева (Conversion Drop-off Waterfall)
- */
+/** Качество и выигрыш — два независимых среза одних заявок.
+ * Посещения с согласием на cookie в эту выборку не входят. */
+function leadShare(count: number | null, leads: number | null) {
+  if (count == null || !leads || count < 0 || count > leads) return null;
+  return 100 * count / leads;
+}
+
+function LeadFlow({ quality, wins }: { quality: number | null; wins: number | null }) {
+  const id = useId().replace(/:/g, '');
+  // Центр ленты — все заявки. Толщина у каждого бокового узла прямо
+  // пропорциональна его доле. Неизвестное значение оставляет пропуск.
+  function band(percent: number, scale: number) {
+    const edge = 72 * scale * percent / 100;
+    const base = 72 * scale;
+    return `M0 ${80-edge} H100 C205 ${80-edge} 205 ${80-base} 300 ${80-base}
+      V${80+base} C205 ${80+base} 205 ${80+edge} 100 ${80+edge} H0 Z`;
+  }
+  return (
+    <div className="orbit-flow" aria-hidden="true">
+      <svg viewBox="0 0 600 160" preserveAspectRatio="none" focusable="false">
+        <defs>
+          {['--flow-start', '--flow-end'].map((color, index) => (
+            <linearGradient key={color} id={`stream-${id}-${index}`}>
+              <stop stopColor={`var(${color})`} />
+              <stop offset=".4" stopColor={`var(${color})`} />
+              <stop offset="1" stopColor="var(--flow-mid)" />
+            </linearGradient>
+          ))}
+          <pattern id={`stars-${id}`} width="6" height="6" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r=".8" fill="currentColor" opacity=".48" />
+          </pattern>
+        </defs>
+        {[quality, wins].map((value, index) => value === null ? null : (
+          <g key={index} transform={index ? 'translate(600 0) scale(-1 1)' : undefined}>
+            <g fill={`url(#stream-${id}-${index})`} stroke={`url(#stream-${id}-${index})`}>
+              {[1, .88, .74, .6, .46, .32, .18].map((scale) => (
+                <path key={scale} d={band(value, scale)} fillOpacity={scale === 1 ? .36 : .075}
+                  strokeOpacity={scale === 1 ? .96 : .36} strokeWidth={scale === 1 ? 1.7 : .8}
+                  vectorEffect="non-scaling-stroke" />
+              ))}
+            </g>
+            <path d={band(value, 1)} fill={`url(#stars-${id})`} />
+          </g>
+        ))}
+      </svg>
+      {[quality, 100, wins].map((value, i) => <i key={i} data-known={value !== null} />)}
+    </div>
+  );
+}
+
 export function ConversionCascade({
-  visitors,
-  leads,
-  qualified,
-  won,
-  revenue,
-  currency,
+  leads, qualified, won, revenue, currency, previousWon, onNavigate,
 }: {
-  visitors: number | null;
   leads: number | null;
   qualified: number | null;
   won: number | null;
   revenue: number | null;
   currency: string | null;
+  previousWon?: number | null;
+  onNavigate?: (target: WorkspaceTarget) => void;
 }) {
-  const hasVisitors = visitors !== null && visitors > 0 && leads !== null;
-  const cr1 = hasVisitors ? (leads / visitors) * 100 : null;
-  const drop1 = hasVisitors ? visitors - leads : null;
-  const drop1Pct = hasVisitors ? ((visitors - leads) / visitors) * 100 : null;
-
-  const hasLeadsForQual = leads !== null && leads > 0 && qualified !== null;
-  const cr2 = hasLeadsForQual ? (qualified / leads) * 100 : null;
-  const drop2 = hasLeadsForQual ? leads - qualified : null;
-  const drop2Pct = hasLeadsForQual ? ((leads - qualified) / leads) * 100 : null;
-
-  const hasQualForWon = qualified !== null && qualified > 0 && won !== null;
-  const cr3 = hasQualForWon ? (won / qualified) * 100 : null;
-  const drop3 = hasQualForWon ? qualified - won : null;
-  const drop3Pct = hasQualForWon ? ((qualified - won) / qualified) * 100 : null;
-
-  const overallWinRate = leads !== null && leads > 0 && won !== null ? (won / leads) * 100 : null;
-
-  // Поиск узкого места
-  const drops = [
-    { stage: 'Посещение → Заявка', pct: drop1Pct, reason: 'Посетители уходят с сайта без отправки формы' },
-    { stage: 'Заявка → Целевой лид', pct: drop2Pct, reason: 'Большая доля нецелевых обращений или спама' },
-    { stage: 'Целевой → Продажа', pct: drop3Pct, reason: 'Отсев на этапе переговоров и согласования КП' },
-  ].filter((d) => d.pct !== null && Number.isFinite(d.pct));
-
-  const bottleneck = drops.length ? drops.reduce((max, cur) => (cur.pct! > max.pct! ? cur : max)) : null;
-
+  const quality = leadShare(qualified, leads);
+  const wins = leadShare(won, leads);
+  const metrics = [
+    { title: 'Целевые', count: qualified, rate: quality },
+    { title: 'Все заявки', count: leads, rate: leadShare(leads, leads) },
+    { title: 'Выиграно', count: won, rate: wins },
+  ];
   return (
-    <section className="admin-panel adm-card" aria-label="Каскад воронки конверсий">
-      <header className="adm-card__head">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="admin-card-title flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[var(--adm-primary)]" aria-hidden="true" />
-              Конверсионный каскад и отсев
-            </h3>
-            <p className="admin-hint">Пошаговая проходимость воронки и выявление точек потери бюджета</p>
-          </div>
-          {overallWinRate !== null && (
-            <div className="adm-cascade-winrate" title="Итоговый процент дошедших до оплаты от всех заявок">
-              <span className="text-xs text-[var(--adm-text-muted)] uppercase tracking-wider">Win Rate:</span>
-              <strong className="text-sm font-bold text-[var(--adm-success)]">{formatPercent(overallWinRate)}</strong>
-            </div>
-          )}
+    <div className="orbit-conversion">
+      <section className="admin-panel adm-card orbit-flow-card" aria-label="Воронка заявок">
+        <header>
+          <h3 className="admin-card-title"><Layers aria-hidden="true" /> Воронка заявок</h3>
+          {onNavigate && <button type="button" className="admin-button admin-button--compact"
+            onClick={() => onNavigate({ section: 'leads', tab: 'analytics' })}>
+            Аналитика CRM <ArrowRight aria-hidden="true" />
+          </button>}
+        </header>
+        <div className="orbit-flow-metrics">
+          {metrics.map(({ title, count, rate }) => (
+            <div key={title}><span>{title}</span><strong>{formatNumber(count)}</strong>
+              <small>{formatPercent(rate)}</small></div>
+          ))}
         </div>
-      </header>
-
-      <div className="adm-cascade-grid">
-        {/* Шаг 1: Посетители */}
-        <div className="adm-cascade-step">
-          <div className="adm-cascade-step__head">
-            <span className="adm-cascade-step__num">1</span>
-            <Users className="w-4 h-4 text-blue-400" aria-hidden="true" />
-            <span className="adm-cascade-step__title">Посетители</span>
-          </div>
-          <div className="adm-cascade-step__val">{formatNumber(visitors)}</div>
-          <p className="adm-cascade-step__desc">Уникальные визиты за период</p>
+        {quality !== null || wins !== null
+          ? <LeadFlow quality={quality} wins={wins} />
+          : <p className="admin-hint">{leads === 0 ? 'За период нет заявок.' : 'Для графика нужны оценки качества или этапы сделок.'}</p>}
+        <p className="admin-hint">Обе доли считаются от всех заявок периода. У выигранной сделки может не быть оценки качества.</p>
+      </section>
+      <section className="admin-panel adm-card orbit-conversion-rate">
+        <h3 className="admin-card-title"><Trophy aria-hidden="true" /> Конверсия в сделку</h3>
+        <WinRing rate={wins} label={wins === null ? 'нет данных' : `${formatNumber(won)} из ${formatNumber(leads)}`} />
+        <div className="orbit-win-total">
+          <span>Победы по заявкам</span><strong>{formatNumber(won)} <DeltaBadge current={won} previous={previousWon} label="Выиграно" /></strong>
         </div>
-
-        {/* Переход 1 -> 2 */}
-        <div className="adm-cascade-connector">
-          <div className="adm-cascade-badge is-cr" title="Конверсия из визита в заявку">
-            CR {formatPercent(cr1)}
-          </div>
-          <ArrowRight className="w-4 h-4 text-[var(--adm-text-muted)]" aria-hidden="true" />
-          {drop1Pct !== null && (
-            <div className="adm-cascade-dropoff" title={`Отсев: ${formatNumber(drop1)} посетителей`}>
-              -{Math.round(drop1Pct)}% отсев
-            </div>
-          )}
+        <div className="orbit-win-total">
+          <span>Сумма побед</span><strong>{formatMoney(revenue, currency)}</strong>
         </div>
-
-        {/* Шаг 2: Заявки */}
-        <div className="adm-cascade-step">
-          <div className="adm-cascade-step__head">
-            <span className="adm-cascade-step__num">2</span>
-            <Send className="w-4 h-4 text-indigo-400" aria-hidden="true" />
-            <span className="adm-cascade-step__title">Заявки</span>
-          </div>
-          <div className="adm-cascade-step__val">{formatNumber(leads)}</div>
-          <p className="adm-cascade-step__desc">Входящие контакты в CRM</p>
-        </div>
-
-        {/* Переход 2 -> 3 */}
-        <div className="adm-cascade-connector">
-          <div className="adm-cascade-badge is-cr" title="Доля целевых заявок">
-            CR {formatPercent(cr2)}
-          </div>
-          <ArrowRight className="w-4 h-4 text-[var(--adm-text-muted)]" aria-hidden="true" />
-          {drop2Pct !== null && (
-            <div className="adm-cascade-dropoff" title={`Отсев нецелевых: ${formatNumber(drop2)} заявок`}>
-              -{Math.round(drop2Pct)}% отсев
-            </div>
-          )}
-        </div>
-
-        {/* Шаг 3: Целевые */}
-        <div className="adm-cascade-step">
-          <div className="adm-cascade-step__head">
-            <span className="adm-cascade-step__num">3</span>
-            <Target className="w-4 h-4 text-amber-400" aria-hidden="true" />
-            <span className="adm-cascade-step__title">Целевые лиды</span>
-          </div>
-          <div className="adm-cascade-step__val">{formatNumber(qualified)}</div>
-          <p className="adm-cascade-step__desc">Квалифицированы в CRM</p>
-        </div>
-
-        {/* Переход 3 -> 4 */}
-        <div className="adm-cascade-connector">
-          <div className="adm-cascade-badge is-cr" title="Конверсия целевых в выигранные сделки">
-            CR {formatPercent(cr3)}
-          </div>
-          <ArrowRight className="w-4 h-4 text-[var(--adm-text-muted)]" aria-hidden="true" />
-          {drop3Pct !== null && (
-            <div className="adm-cascade-dropoff" title={`Не дошли до сделки: ${formatNumber(drop3)} целевых`}>
-              -{Math.round(drop3Pct)}% отсев
-            </div>
-          )}
-        </div>
-
-        {/* Шаг 4: Выиграно */}
-        <div className="adm-cascade-step is-highlight">
-          <div className="adm-cascade-step__head">
-            <span className="adm-cascade-step__num">4</span>
-            <Trophy className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-            <span className="adm-cascade-step__title">Сделки</span>
-          </div>
-          <div className="adm-cascade-step__val text-[var(--adm-success)]">{formatNumber(won)}</div>
-          <p className="adm-cascade-step__desc">
-            {revenue ? `Выручка: ${formatMoney(revenue, currency)}` : 'Выигранные контракты'}
-          </p>
-        </div>
-      </div>
-
-      {bottleneck && (
-        <div className="adm-cascade-bottleneck" role="status">
-          <AlertCircle className="w-4 h-4 text-amber-400 flex-none" aria-hidden="true" />
-          <div className="text-xs">
-            <strong>Узкое горлышко воронки: {bottleneck.stage}</strong> ({Math.round(bottleneck.pct!)}% потерь). {bottleneck.reason}.
-          </div>
-        </div>
-      )}
-    </section>
+        {onNavigate && <button type="button" className="admin-button admin-button--compact"
+          onClick={() => onNavigate({ section: 'finance' })}>
+          <Wallet aria-hidden="true" /> Фактические оплаты <ArrowRight aria-hidden="true" />
+        </button>}
+      </section>
+    </div>
   );
 }
 
@@ -343,9 +290,9 @@ export function ChannelBattleCards({
       <header className="adm-card__head">
         <h3 className="admin-card-title flex items-center gap-2">
           <Coins className="w-4 h-4 text-[var(--adm-primary)]" aria-hidden="true" />
-          Эффективность каналов привлечения
+          Каналы привлечения
         </h3>
-        <p className="admin-hint">Сравнение окупаемости, стоимости лида и конверсии между рекламными источниками</p>
+        <p className="admin-hint">Доля заявок и стоимость привлечения. Окупаемость по суммам выигранных сделок.</p>
       </header>
 
       <div className="adm-channel-grid">
@@ -392,7 +339,7 @@ export function ChannelBattleCards({
 
               {/* Прогресс-бар доли */}
               <div className="adm-channel-track" role="progressbar" aria-label={`Доля лидов канала ${channel.name}`} aria-valuenow={Math.round(channel.leadShare)} aria-valuemin={0} aria-valuemax={100}>
-                <div className="adm-channel-track__fill" style={{ width: `${Math.max(channel.leadShare, 4)}%` }} />
+                <div className="adm-channel-track__fill" style={{ width: `${channel.leadShare}%` }} />
               </div>
 
               <div className="adm-channel-metrics">
@@ -430,7 +377,7 @@ export function ChannelBattleCards({
                 <div className="adm-channel-metric">
                   <span className="adm-channel-metric__label">Окупаемость</span>
                   <strong className={`adm-channel-metric__val ${channel.romi !== null && channel.romi >= 0 ? 'text-[var(--adm-success)]' : 'text-zinc-400'}`}>
-                    {channel.romi !== null ? formatPercent(channel.romi) : channel.revenueIncomplete ? 'выручка не указана' : '—'}
+                    {channel.romi !== null ? formatPercent(channel.romi) : channel.revenueIncomplete ? 'сумма неизвестна' : '—'}
                   </strong>
                 </div>
               </div>
@@ -466,10 +413,10 @@ export function CohortHeatmapMatrix({
       <header className="adm-card__head">
         <h3 className="admin-card-title flex items-center gap-2">
           <TrendingUp className="w-4 h-4 text-[var(--adm-primary)]" aria-hidden="true" />
-          Когортная матрица созревания сделок
+          Заявки по неделям
         </h3>
         <p className="admin-hint">
-          Анализ доходимости лидов по неделям прихода. Когорты старше 21 дня считаются зрелыми (сделки успели закрыться).
+          Доля целевых и выигранных по неделе поступления. У новых заявок ещё может измениться статус.
         </p>
       </header>
 
@@ -478,12 +425,12 @@ export function CohortHeatmapMatrix({
           <thead>
             <tr>
               <th scope="col">Неделя</th>
-              <th scope="col">Статус</th>
+              <th scope="col">С начала недели</th>
               <th scope="col" className="text-right">Лиды</th>
               <th scope="col" className="text-right">Целевые</th>
               <th scope="col" className="text-right">Квалификация</th>
               <th scope="col" className="text-right">Сделки</th>
-              <th scope="col" className="text-right">Win Rate</th>
+              <th scope="col" className="text-right">Доля побед</th>
             </tr>
           </thead>
           <tbody>
@@ -499,15 +446,9 @@ export function CohortHeatmapMatrix({
                     {weekDate.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', timeZone: 'UTC' })}
                   </td>
                   <td>
-                    {isMature ? (
-                      <span className="adm-cohort-badge is-mature" title="Когорта зрелая: цикл сделки завершён">
-                        <CheckCircle2 className="w-3 h-3" /> Созрела
-                      </span>
-                    ) : (
-                      <span className="adm-cohort-badge is-progress" title="Свежая когорта: сделки ещё в работе">
-                        В работе ({ageDays}д)
-                      </span>
-                    )}
+                    <span className={`adm-cohort-badge ${isMature ? 'is-mature' : 'is-progress'}`}>
+                      {ageDays} дн.
+                    </span>
                   </td>
                   <td className="text-right font-medium">
                     <div className="flex items-center justify-end gap-2">

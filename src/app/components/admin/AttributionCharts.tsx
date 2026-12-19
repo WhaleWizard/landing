@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { ArrowDownRight, ArrowUpRight, Minus, TriangleAlert } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 
 export function formatNumber(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value)
@@ -106,109 +106,32 @@ export function DeltaBadge({
   );
 }
 
-export interface FunnelStep {
-  key: string;
-  label: string;
-  value: number | null;
-  hint: string;
-  /** Подпись перехода с предыдущей ступени, если её нельзя вычислить процентом. */
-  transitionNote?: string;
-  transitionComparable?: boolean;
-}
-
-/**
- * Воронка: ступени сужаются пропорционально значению, между ними подписан
- * процент перехода. Самый слабый переход помечается — это и есть место,
- * где теряются деньги. Все числа продублированы таблицей.
- */
-export function FunnelChart({ steps }: { steps: FunnelStep[] }) {
-  const usable = steps.filter((step) => step.value !== null);
-  const top = usable.length ? Math.max(...usable.map((step) => step.value || 0)) : 0;
-
-  const transitions = steps.map((step, index) => {
-    if (index === 0 || step.transitionComparable === false) return null;
-    const previous = steps[index - 1];
-    if (previous.value === null || step.value === null || previous.value <= 0) return null;
-    return Math.round((step.value / previous.value) * 1000) / 10;
-  });
-  const measurable = transitions.filter((value): value is number => value !== null);
-  const worst = measurable.length > 1 ? Math.min(...measurable) : null;
-
-  if (!usable.length || top <= 0) {
-    return <p className="adm-funnel__empty">За выбранный период данных для воронки нет.</p>;
-  }
-
+export function WinRing({ rate, label }: { rate: number | null; label: string }) {
+  const id = useId().replace(/:/g, '');
   return (
-    <figure className="adm-funnel">
-      <ol className="adm-funnel__steps">
-        {steps.map((step, index) => {
-          const share = step.value === null ? 0 : Math.max(step.value / top, 0);
-          // Между посетителями и сделками разница в сотни раз: при прямой
-          // пропорции три нижние ступени слиплись бы в одинаковые огрызки.
-          // Корень доли сохраняет порядок и разницу; точные числа — рядом.
-          const width = step.value === null ? 0 : Math.max(Math.sqrt(share) * 100, share > 0 ? 5 : 0);
-          const transition = transitions[index];
-          const isWorst = worst !== null && transition !== null && transition === worst;
-
-          return (
-            <li key={step.key} className="adm-funnel__step">
-              {index > 0 && (
-                <div className={`adm-funnel__link${isWorst ? ' is-bottleneck' : ''}`}>
-                  <span className="adm-funnel__link-line" aria-hidden="true" />
-                  <span className="adm-funnel__link-label">
-                    {isWorst && <TriangleAlert aria-hidden="true" />}
-                    {transition === null
-                      ? step.transitionNote || 'переход не считается'
-                      : `${formatPercent(transition)} переходят дальше`}
-                  </span>
-                </div>
-              )}
-              <div className="adm-funnel__row">
-                <div className="adm-funnel__meta">
-                  <span className="adm-funnel__label">{step.label}</span>
-                  <span className={`adm-funnel__value${step.value === null ? ' is-empty' : ''}`}>
-                    <CountUpValue value={step.value} />
-                  </span>
-                </div>
-                <div className="adm-funnel__track">
-                  {/* Ширина — обычный стиль, а рост — CSS-анимация поверх него:
-                      полоса остаётся правильной, даже если анимации отключены. */}
-                  <div
-                    className="adm-funnel__bar"
-                    style={{ width: `${width}%`, ['--adm-funnel-depth' as string]: String(index) }}
-                  />
-                </div>
-                <p className="adm-funnel__hint">{step.hint}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-
-      <p className="adm-funnel__scale-note">
-        Длина полосы — корень доли от первой ступени, иначе нижние ступени были бы неразличимы. Сравнивать нужно по числам и процентам перехода.
-      </p>
-
-      <details className="adm-figure__table">
-        <summary>Показать таблицей</summary>
-        <div className="adm-table-scroll">
-          <table className="adm-mini-table">
-            <thead>
-              <tr><th scope="col">Ступень</th><th scope="col">Значение</th><th scope="col">Переход</th></tr>
-            </thead>
-            <tbody>
-              {steps.map((step, index) => (
-                <tr key={step.key}>
-                  <th scope="row">{step.label}</th>
-                  <td>{formatNumber(step.value)}</td>
-                  <td>{transitions[index] === null ? '—' : formatPercent(transitions[index])}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </figure>
+    <div className="orbit-ring">
+      <svg viewBox="0 0 160 160" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id={`arc-${id}`} x1="0" y1="1" x2="1" y2="0">
+            <stop stopColor="var(--flow-end)" />
+            <stop offset=".5" stopColor="var(--flow-mid)" />
+            <stop offset="1" stopColor="var(--flow-start)" />
+          </linearGradient>
+          <mask id={`ticks-${id}`}>
+            <circle cx="80" cy="80" r="68" stroke="white" strokeWidth="18" fill="none"
+              pathLength="100" strokeDasharray=".68 .32" />
+          </mask>
+        </defs>
+        <g mask={`url(#ticks-${id})`} transform="rotate(-90 80 80)" fill="none" strokeWidth="15">
+          <circle cx="80" cy="80" r="68" stroke="var(--adm-text-secondary)" opacity=".2" />
+          {rate !== null && rate > 0 && (
+            <circle cx="80" cy="80" r="68" pathLength="100" stroke={`url(#arc-${id})`}
+              strokeDasharray={`${rate} 100`} className="orbit-ring__meter" />
+          )}
+        </g>
+      </svg>
+      <div><strong>{formatPercent(rate)}</strong><span>{label}</span></div>
+    </div>
   );
 }
 
@@ -227,6 +150,16 @@ interface TrendSeries {
   slot: 1 | 2 | 3 | 4 | 5 | 6;
 }
 
+/** Кривые проходят через замеры и остаются между соседними значениями. */
+function seriesLine(points: ReadonlyArray<readonly [number, number]>) {
+  return points.map(([x, y], index) => {
+    if (!index) return `M${x.toFixed(2)} ${y.toFixed(2)}`;
+    const [previousX, previousY] = points[index - 1];
+    const handle = (x - previousX) * .35;
+    return `C${(previousX + handle).toFixed(2)} ${previousY.toFixed(2)},${(x - handle).toFixed(2)} ${y.toFixed(2)},${x.toFixed(2)} ${y.toFixed(2)}`;
+  }).join(' ');
+}
+
 function buildPath(values: number[], max: number, width: number, height: number, padding: number): { line: string; area: string } {
   if (values.length === 0) return { line: '', area: '' };
   const innerWidth = width - padding * 2;
@@ -238,7 +171,7 @@ function buildPath(values: number[], max: number, width: number, height: number,
     return [x, y] as const;
   };
   const points = values.map(pointAt);
-  const line = points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ');
+  const line = seriesLine(points);
   const first = points[0];
   const last = points[points.length - 1];
   const area = `${line} L${last[0].toFixed(2)} ${(height - padding).toFixed(2)} L${first[0].toFixed(2)} ${(height - padding).toFixed(2)} Z`;
@@ -383,7 +316,7 @@ function TrendChart({
   };
 
   const active = activeIndex !== null && activeIndex >= 0 && activeIndex < values.length ? activeIndex : null;
-  const gradientId = `adm-trend-${String(metric)}`;
+  const gradientId = `adm-trend-${useId().replace(/:/g, '')}`;
   // Подписи только по краям и в середине: четырнадцать дат подряд — это шум.
   const axisLabels = points.length > 2 ? [0, Math.floor((points.length - 1) / 2), points.length - 1] : points.map((_, index) => index);
 
@@ -408,6 +341,7 @@ function TrendChart({
         role="img"
         tabIndex={0}
         aria-label={`${label} по дням. Всего за период ${formatNumber(total)}. Стрелками влево и вправо можно пройти по дням.`}
+        onPointerDown={handlePointer}
         onPointerMove={handlePointer}
         onPointerLeave={() => setActiveIndex(null)}
         onKeyDown={handleKey}
@@ -417,6 +351,11 @@ function TrendChart({
           {/* Три точки, а не две: заливка гаснет быстрее вверху и дольше
               тянется внизу, поэтому под линией читается объём, а не ровный
               треугольник цвета. */}
+          <linearGradient id={`${gradientId}-line`}>
+            <stop stopColor="var(--flow-end, var(--adm-trend-color))" />
+            <stop offset=".5" stopColor="var(--adm-trend-color)" />
+            <stop offset="1" stopColor="var(--flow-start, var(--adm-trend-color))" />
+          </linearGradient>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--adm-trend-color)" stopOpacity="0.42" />
             <stop offset="55%" stopColor="var(--adm-trend-color)" stopOpacity="0.12" />
@@ -435,7 +374,7 @@ function TrendChart({
         ))}
         <line className="adm-trend__baseline" x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} />
         {hasData && <path d={area} className="adm-trend__area" fill={`url(#${gradientId})`} />}
-        {hasData && <path d={line} className="adm-trend__line" pathLength={1} />}
+        {hasData && <path d={line} className="adm-trend__line" style={{ stroke: `url(#${gradientId}-line)` }} pathLength={1} />}
         {!hasData && (
           <line className="adm-trend__flat" x1={padding} x2={width - padding} y1={height - padding} y2={height - padding} />
         )}
@@ -486,7 +425,9 @@ export function AdminSparkline({
   height?: number;
 }) {
   const id = useId().replace(/:/g, '');
-  const clean = values.map((value) => Number(value || 0));
+  // Пробел в ряду не означает нулевой день.
+  if (!values.every((value): value is number => value !== null && Number.isFinite(value))) return null;
+  const clean = values;
 
   // Один столбик или пустой ряд рисовать нечем: линия из одной точки — это
   // точка, и она врёт про динамику сильнее, чем её отсутствие.
@@ -506,7 +447,7 @@ export function AdminSparkline({
     span === 0 ? (top + bottom) / 2 : bottom - ((value - min) / span) * (bottom - top),
   ] as const);
 
-  const line = points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ');
+  const line = seriesLine(points);
   const area = `${line} L${width} ${height} L0 ${height} Z`;
 
   return (

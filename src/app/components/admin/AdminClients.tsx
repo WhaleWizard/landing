@@ -1054,12 +1054,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
     <div className="admin-stack admin-stack--lg clients">
       <div className="admin-section-header">
         <div>
-          <p className="admin-eyebrow">Отношения с клиентами</p>
           <h2 className="admin-title">Клиенты</h2>
-          <p className="admin-subtitle">
-            Договор, отчёты, доступы и продления. Раздел сам показывает, за кого пора взяться,
-            пока клиент не ушёл молча.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="admin-button admin-button--secondary" disabled={loading} onClick={() => void load()}>
@@ -1136,12 +1131,12 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       ) : (
         <ul className="clients__list">
           {visible.map((client) => (
-            <li key={client.id}>
-              <button type="button" onClick={() => void openClient(client.id)}>
+            <li key={client.id} className="orbit-client">
+              <button type="button" className="orbit-client__open" onClick={() => void openClient(client.id)}>
                 <span className={`clients__dot is-${client.health || 'ok'}`} title={HEALTH_LABEL[client.health || 'ok']} aria-hidden="true" />
                 <span className="clients__name">
                   <strong>{client.name}</strong>
-                  {client.company && <em>{client.company}</em>}
+                  {client.company && client.company !== client.name && <em>{client.company}</em>}
                 </span>
                 <span className="clients__services">
                   {client.workspaceSummary ? client.workspaceSummary.titles.join(' · ') : client.services.length ? client.services.map((service) => service.name).join(', ') : client.relationship_type==='one_off' ? 'Разовые услуги и консультации' : 'услуги не заданы'}
@@ -1155,6 +1150,16 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                     : client.workspaceSummary ? 'отчёты в проектах' : client.relationship_type==='one_off' ? 'разовые обращения' : client.lastReportMonth ? `отчёт за ${client.lastReportMonth}` : 'отчётов не было'}
                 </span>
               </button>
+              {connectedWorkspace && onNavigate && (
+                <div className="orbit-client__links">
+                  <button type="button" aria-label={`Проекты · ${client.name}`} onClick={() => onNavigate({ section: 'projects', clientId: client.id, returnTo: { section: 'clients' } })}>
+                    <Briefcase aria-hidden />Проекты
+                  </button>
+                  <button type="button" aria-label={`Счета · ${client.name}`} onClick={() => onNavigate({ section: 'finance', clientId: client.id, tab: 'all', returnTo: { section: 'clients' } })}>
+                    <CircleDollarSign aria-hidden />Счета
+                  </button>
+                </div>
+              )}
               {client.healthReasons && client.healthReasons.length > 0 && (
                 <p className={`clients__reasons is-${client.health}`}>{client.healthReasons.join(' · ')}</p>
               )}
@@ -1164,7 +1169,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       )}
 
       <p className="admin-hint">
-        <FileText aria-hidden="true" /> Разные валюты не складываются: курсов в системе нет, а придумывать их нельзя.
+        <FileText aria-hidden="true" /> Суммы показаны отдельно по каждой валюте.
       </p>
     </div>
   );

@@ -154,6 +154,8 @@ export default function WorkspaceInvoice({
               <input
                 id="ws-inv-payment-day"
                 name="invoicePaymentDay"
+                type="date"
+                value={day}
                 className="admin-input"
                 max={data.today}
                 required
@@ -166,6 +168,7 @@ export default function WorkspaceInvoice({
               <input
                 id="ws-inv-payment-note"
                 name="invoicePaymentNote"
+                value={note}
                 className="admin-input"
                 maxLength={500}
                 disabled={busy}

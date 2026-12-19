@@ -1494,13 +1494,21 @@ test('G-30, G-31, G-32, G-37: честная плитка задач «Сего�
   assert.ok(!taskCard.classList.contains('has-spark'), 'на карточке задач нет фальшивого графика');
   await todayView.unmount();
 
-  // G-31: при visitors=100, leads=0 каскад честно показывает CR 0% и Отсев −100%
+  // G-31: выборки посетителей и заявок не совпадают. 0 побед из 0 заявок
+  // не даёт процента, а 0 побед при наличии заявок — это ровно 0%.
   const visualPro = await bundle(`export { ConversionCascade } from './src/app/components/admin/AttributionVisualPro';`);
-  const cascadeView = await mount(visualPro.ConversionCascade, { visitors: 100, leads: 0, qualified: 0, won: 0, revenue: 0, currency: 'USD' });
-  await settle(4);
-  assert.match(cascadeView.container.textContent, /CR\s*0%/, 'при 100 посетителях и 0 лидах CR 0%');
-  assert.match(cascadeView.container.textContent, /−100|-100/, 'отсев 100% показан явно');
-  await cascadeView.unmount();
+  for (const [leads, qualified, won, expected] of [
+    [0, 0, 0, '—'],
+    [10, 0, 0, '0%'],
+    [10, 1, 3, '30%'],
+    [10, null, 2, '20%'],
+    [10, 5, null, '—'],
+  ]) {
+    const view = await mount(visualPro.ConversionCascade, { visitors: 100, leads, qualified, won, revenue: null, currency: 'USD' });
+    assert.equal(view.container.querySelector('.orbit-ring strong').textContent, expected);
+    assert.doesNotMatch(view.container.textContent, /отсев|NaN|Infinity|300%|−100|-100/i);
+    await view.unmount();
+  }
 
   // G-32: в часовой ставке отменённая абонентская работа не возвращается через legacy retainer_amount
   mockFetch([['/api/admin/finance', financePayload({

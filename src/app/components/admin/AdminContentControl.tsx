@@ -2057,9 +2057,8 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
       {contentModeSwitch}
       <div className="admin-section-header">
         <div>
-          <p className="admin-eyebrow">Контент сайта</p>
           <h2 className="admin-title">Редактор сайта</h2>
-          <p className="admin-subtitle">Рабочая студия страниц: меняйте текст, типографику и&nbsp;эффекты, сразу проверяйте реальную вёрстку на&nbsp;разных экранах и&nbsp;публикуйте только готовый&nbsp;результат.</p>
+          <p className="admin-subtitle">Проверьте черновик на разных экранах перед публикацией.</p>
         </div>
         <a className="admin-button admin-button--secondary" href={pageMeta.path} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" /> Открыть страницу</a>
       </div>

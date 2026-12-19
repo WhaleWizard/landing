@@ -164,7 +164,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
           <div className="admin-gsc-title-row">
             <h2 className="admin-gsc-title">
               <Globe className="admin-gsc-title-icon" aria-hidden="true" />
-              <span>Google&nbsp;Search&nbsp;Console &amp;&nbsp;SEO</span>
+              <span>SEO и поиск Google</span>
             </h2>
             {data && (data.configured ? (
               <span className="admin-gsc-status-pill admin-gsc-status-pill--active">
@@ -179,7 +179,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
             ))}
           </div>
           <p className="admin-gsc-subtitle">
-            Клики, показы и средние позиции в поиске Google. Данные поступают из Search Console.
+            Клики, показы и средние позиции из Search Console.
           </p>
         </div>
 

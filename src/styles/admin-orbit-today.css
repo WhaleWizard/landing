@@ -1,0 +1,375 @@
+/* «Сегодня». Ширина рабочего места зависит от состояния бокового меню. */
+.admin-root .today {
+  --today-gap: clamp(12px, 1.1vw, 20px);
+  --today-pad: clamp(16px, 1.35vw, 24px);
+  --today-purple: #b897ff;
+  --today-cyan: #48ebf7;
+  container: today / inline-size;
+  gap: var(--today-gap);
+  min-width: 0;
+  color: var(--adm-text-primary);
+}
+.admin-root[data-theme='light'] .today { --today-purple: #7651df; --today-cyan: #0087a7; }
+.admin-root .today :is(.today-heading, .today-heading__actions, .today-earth header, .today-trend header,
+  .today-trend h3, .today-earth h3, .today-heading__progress, .today-earth__more) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-root .today :is(.today-heading, .today-earth header, .today-trend header) { justify-content: space-between; }
+.admin-root .today-heading h2 {
+  font-size: clamp(28px, 2.55vw, 40px);
+  font-weight: 720;
+  line-height: 1.17;
+  letter-spacing: -.035em;
+  margin: 0;
+}
+.admin-root .today-heading p { margin: 3px 0 0; font-size: 15px; line-height: 1.4; color: var(--adm-text-secondary); }
+.admin-root .today-heading .admin-button { min-height: 44px; }
+.admin-root .today-heading .today-heading__refresh { width: 44px; padding: 0; }
+.admin-root .today-heading__progress, .admin-root .today-earth__more {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--adm-text-secondary);
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 10px;
+}
+.admin-root .today-heading__progress span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  mask: radial-gradient(circle, transparent 45%, black 50%);
+}
+.admin-root .today :is(.today-heading__progress, .today-earth__more):hover {
+  background-color: var(--adm-primary-tint);
+  color: var(--adm-primary-strong);
+}
+.admin-root .today :is(.today-overview, .today-overview__stats, .today-metrics, .today-work) {
+  display: grid;
+  min-width: 0;
+  gap: var(--today-gap);
+}
+.admin-root .today-overview {
+  grid-template-columns: minmax(320px, .84fr) minmax(0, 1.6fr);
+  align-items: start;
+}
+.admin-root .today-overview > :only-child { grid-column: 1 / -1; }
+.admin-root .today-overview__stats { grid-template-rows: auto 1fr; align-self: stretch; }
+.admin-root .today-overview:has(.today-earth__more[aria-expanded=true]) .today-overview__stats { align-self: start; }
+.admin-root .today-metrics { grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+.admin-root .today-metrics .adm-tile.has-spark {
+  border: 1px solid var(--adm-border-subtle);
+  padding: 14px var(--today-pad) 43px;
+  min-width: 0;
+  background: linear-gradient(135deg, var(--adm-face-sheen), transparent 80%), var(--adm-surface-raised);
+}
+.admin-root .today-metrics .adm-tile__head { justify-content: flex-start; gap: 8px; }
+.admin-root .today-metrics .adm-tile__icon { background: none; color: var(--adm-primary); width: 18px; height: 18px; }
+.admin-root .today-metrics .adm-tile__title { font-size: 14px; text-transform: none; color: var(--adm-text-primary); letter-spacing: 0; }
+.admin-root .today-metrics .adm-tile__figure { justify-content: space-between; align-items: center; gap: 2px 6px; }
+.admin-root .today-metrics .adm-tile__value { font-size: clamp(26px, 2.25vw, 38px); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.admin-root .today-metrics .adm-tile__detail { margin: 2px 0 0; font-size: 13px; color: var(--adm-text-tertiary); }
+.admin-root .today-metrics .adm-spark { opacity: .89; height: 37px; }
+
+/* Страны. Координаты в канвасе обозначают страну, а не адрес человека. */
+.admin-root .today-earth {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  padding: 12px var(--today-pad) 15px;
+  border-radius: var(--adm-radius-card);
+  border: 1px solid #777ef76e;
+  box-shadow: inset 0 1px 1px #91abff18, var(--adm-shadow-sm);
+  background:
+    radial-gradient(ellipse at 94% -5%, #6c55ec4d, transparent 54%),
+    radial-gradient(ellipse at 0% 30%, #2255ac33, transparent 65%),
+    linear-gradient(145deg, #152544, #0b1329 60%, #121d3e);
+}
+.admin-root[data-theme='light'] .today-earth {
+  border-color: #cbd0ec;
+  background: radial-gradient(ellipse at 100% 0%, #e1dfff, transparent 54%),
+    radial-gradient(ellipse at 0% 45%, #e1eeff, transparent 60%), #fafbff;
+}
+.admin-root .today :is(.today-earth, .today-trend) h3 {
+  margin: 0;
+  font-size: clamp(16px, 1.23vw, 20px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+  color: var(--adm-text-primary);
+}
+.admin-root .today :is(.today-earth, .today-trend) h3 svg { width: 20px; height: 20px; color: var(--adm-primary-strong); }
+.admin-root .today-earth__go {
+  display: grid;
+  place-content: center;
+  color: var(--adm-text-secondary);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  margin-right: -7px;
+}
+.admin-root .today-earth__go:hover { background-color: var(--adm-primary-tint); color: var(--adm-text-primary); }
+.admin-root .today-earth__go svg { width: 21px; height: 21px; }
+.admin-root .today-earth__number { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.admin-root .today-earth__number strong {
+  font-weight: 680;
+  font-size: clamp(36px, 3.25vw, 54px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+}
+.admin-root .today-earth__number span { font-size: 15px; color: var(--adm-text-secondary); }
+.admin-root .today-earth__canvas {
+  display: block;
+  width: 100%;
+  height: clamp(212px, 19vw, 310px);
+  margin: auto 0;
+  filter: drop-shadow(0 0 22px #5d76ec61);
+}
+.admin-root[data-theme='light'] .today-earth__canvas { filter: drop-shadow(0 5px 22px #7c82d42e); }
+.admin-root .today-earth__countries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-root .today-earth__countries li { min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.admin-root .today-earth__countries li > :is(button, div) {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 9px;
+  border-radius: 11px;
+  color: var(--adm-text-secondary);
+  background-color: color-mix(in srgb, var(--adm-surface-elevated) 70%, transparent);
+  border: 1px solid var(--adm-border-subtle);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  transition: border-color .2s, background-color .2s;
+}
+.admin-root .today-earth__countries li > button:is(:hover, [aria-pressed=true]) {
+  color: var(--adm-text-primary);
+  border-color: color-mix(in srgb, var(--adm-primary) 65%, transparent);
+  background: var(--adm-primary-tint);
+}
+.admin-root .today-earth__countries b { color: var(--adm-text-primary); }
+.admin-root .today-earth__countries .country-flag { width: 18px; height: 13px; flex-shrink: 0; border-radius: 3px; }
+.admin-root .today-earth__more { margin: 2px auto 0; }
+.admin-root .today-earth__more svg { width: 16px; height: 16px; }
+.admin-root .today-earth__more[aria-expanded=true] svg { transform: rotate(180deg); }
+.admin-root .today-earth__note, .admin-root .today-earth p {
+  display: block;
+  margin: 6px auto 0;
+  color: var(--adm-text-tertiary);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+
+/* Периоды в 7 и 14 дней. Значения под курсором дублируются ползунком для клавиатуры. */
+.admin-root .today .today-trend {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px var(--today-pad) 16px;
+  background: linear-gradient(140deg, var(--adm-face-sheen), transparent 80%), var(--adm-surface-raised);
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: var(--adm-radius-card);
+}
+.admin-root .today-trend__select { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.admin-root .today-trend__select button {
+  min-height: 44px;
+  padding: 7px 13px;
+  border-radius: 11px;
+  font-size: 14px;
+  color: var(--adm-text-secondary);
+  font-weight: 550;
+  transition: background .18s, color .18s;
+}
+.admin-root .today-trend__select button:hover { background: var(--adm-surface-hover); }
+.admin-root .today-trend__select button[aria-pressed=true] { background: var(--adm-primary-tint); color: var(--adm-primary-strong); }
+.admin-root .today-trend__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 15px;
+  margin: 16px 25px 33px 0;
+  min-height: 147px;
+  font-size: 13px;
+  color: var(--adm-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.admin-root .today-trend__axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; margin: -9px 0; line-height: 18px; }
+.admin-root .today-trend__plot { position: relative; }
+.admin-root .today-trend__plot > svg, .admin-root .today-trend__plot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.admin-root .today-trend__plot input { opacity: 0; cursor: crosshair; margin: 0; }
+.admin-root .today-trend__plot:focus-within { outline: 2px solid var(--adm-primary); outline-offset: 7px; border-radius: 6px; }
+.admin-root .today-trend__dates { position: absolute; top: calc(100% + 9px); width: 100%; height: 18px; }
+.admin-root .today-trend__dates span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.admin-root .today-trend__pointer { position: absolute; height: 100%; width: 1px; top: 0; pointer-events: none; }
+.admin-root .today-trend__pointer[data-shown=true] { border-left: 1px dashed var(--adm-primary); }
+.admin-root .today-trend__pointer span {
+  position: absolute;
+  left: 0;
+  transform: translate(-50%, 50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--today-cyan);
+  border: 2px solid var(--adm-text-primary);
+  box-shadow: 0 0 11px var(--today-cyan);
+}
+.admin-root .today-trend__plot output {
+  position: absolute;
+  top: -9px;
+  width: min(132px, 100%);
+  padding: 7px;
+  background: var(--adm-surface-elevated);
+  border-radius: 10px;
+  border: 1px solid var(--adm-border-strong);
+  box-shadow: var(--adm-shadow-md);
+  color: var(--adm-text-primary);
+  pointer-events: none;
+  text-align: center;
+  line-height: 1.4;
+}
+.admin-root .today-trend__plot output small { display: block; color: var(--adm-text-secondary); font-size: 12px; }
+.admin-root .today-trend footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 19px;
+  align-items: center;
+  color: var(--adm-text-secondary);
+  font-size: 14px;
+  margin-top: 6px;
+}
+.admin-root .today-trend footer span::before {
+  content: '';
+  display: inline-block;
+  width: 26px;
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--today-purple), var(--today-cyan));
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.admin-root .today-trend footer span + span::before { background: none; height: 0; border-top: 2px dashed var(--adm-text-secondary); }
+.admin-root .today-trend footer small { margin-left: auto; font-size: 13px; color: var(--adm-text-tertiary); }
+.admin-root .today-trend footer b { color: var(--adm-text-primary); font-weight: 650; }
+
+/* Задачи и источники. */
+.admin-root .today-work { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); align-items: start; }
+.admin-root .today-work:empty { display: none; }
+.admin-root .today .today-work .adm-card { min-width: 0; padding: var(--today-pad); }
+.admin-root .today .today-work .adm-card__head { flex-wrap: wrap; gap: 7px; }
+.admin-root .today .today-work .admin-hint { margin: 4px 0 0; font-size: 13px; color: var(--adm-text-tertiary); line-height: 1.4; }
+.admin-root .today .today-work .today-focus__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 10px;
+}
+.admin-root .today-work .today-focus__icon { grid-row: 1 / 3; }
+.admin-root .today-work .today-focus__meta {
+  grid-column: 2;
+  grid-row: 2;
+  align-items: flex-start;
+  justify-content: flex-start;
+  flex-flow: row wrap;
+  gap: 4px 8px;
+}
+.admin-root .today-work .today-focus__meta span { font-size: 13px; white-space: normal; }
+.admin-root .today-work .today-focus__go { grid-column: 3; grid-row: 1 / 3; }
+.admin-root .today-work .today-plan__head-actions { margin-inline-start: auto; }
+.admin-root .today-work .today-sources__list li {
+  display: grid;
+  grid-template-columns: minmax(72px, .75fr) minmax(42px, 1fr) auto;
+  gap: 3px 12px;
+  padding-block: 12px;
+  align-items: center;
+}
+.admin-root .today-work .today-sources__name { font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.admin-root .today-sources__track {
+  display: block;
+  background: var(--adm-border-subtle);
+  border-radius: 99px;
+  height: 9px;
+  overflow: hidden;
+}
+.admin-root .today-sources__track span { display: block; height: 100%; border-radius: inherit; background: var(--adm-chart-1); }
+.admin-root .today-sources li:nth-child(3n+1) .today-sources__track span { background: var(--adm-chart-4); }
+.admin-root .today-sources li:nth-child(3n) .today-sources__track span { background: var(--adm-chart-2); }
+.admin-root .today-work .today-sources__price { grid-column: 1 / -1; text-align: left; color: var(--adm-text-tertiary); font-size: 13px; }
+.admin-root .today-work .today-sources__leads { color: var(--adm-text-primary); font-size: 17px; font-weight: 650; }
+.admin-root .today .today-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.admin-root .today .today-grid__rail .today-health { grid-template-columns: repeat(auto-fit, minmax(min(178px, 100%), 1fr)); }
+@media (prefers-reduced-motion: no-preference) {
+  .admin-root .today-trend__line { stroke-dasharray: 1; animation: today-line-in .65s ease-out both; }
+  .admin-root .today-sources__track span { transform-origin: left; animation: today-bars-in .55s ease-out both; }
+  @keyframes today-line-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes today-bars-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-root .today :is(.today-earth button, .today-trend button, .today-heading .animate-spin) { transition: none; animation: none; }
+}
+@container today (max-width: 1030px) {
+  .admin-root .today .today-overview { grid-template-columns: minmax(277px, .8fr) minmax(0, 1.6fr); }
+  .admin-root .today-metrics .adm-tile.has-spark { padding-inline: 12px; }
+  .admin-root .today-metrics .adm-tile__detail { font-size: 12px; }
+  .admin-root .today-work .today-sources { grid-column: 1 / -1; }
+}
+@container today (max-width: 829px) {
+  .admin-root .today .today-overview, .admin-root .today .today-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-root .today-earth__canvas { height: 242px; }
+  .admin-root .today-earth__countries { justify-content: center; }
+  .admin-root .today-earth__countries li { flex-grow: 0; }
+}
+@container today (max-width: 559px) {
+  .admin-root .today-heading p { font-size: 13px; }
+  .admin-root .today-heading__progress { padding-left: 0; }
+  .admin-root .today-metrics { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .admin-root .today-metrics .adm-tile.has-spark {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 11px 13px;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .admin-root .today-metrics .adm-tile__figure { grid-column: 2; grid-row: 1 / 3; margin: 0; flex-direction: column; align-items: end; }
+  .admin-root .today-metrics .adm-tile__value { font-size: 23px; }
+  .admin-root .today-metrics .adm-spark { position: relative; grid-column: 1 / -1; width: 100%; height: 28px; }
+  .admin-root .today .today-trend { padding: 12px; }
+  .admin-root .today-trend__select { gap: 0; }
+  .admin-root .today-trend__select button { padding-inline: 8px; font-size: 13px; }
+  .admin-root .today-trend__body { margin-right: 21px; font-size: 12px; gap: 9px; }
+  .admin-root .today-trend footer { gap: 6px 13px; font-size: 13px; }
+  .admin-root .today-trend footer small { margin-left: 0; }
+  .admin-root .today-trend footer span::before { width: 15px; margin-right: 5px; }
+  .admin-root .today-earth__canvas { height: clamp(178px, 65cqw, 265px); }
+}
+@container today (max-width: 350px) {
+  .admin-root .today-trend__dates span:nth-child(2), .admin-root .today-trend__dates span:nth-child(3) { display: none; }
+  .admin-root .today-trend__select button { padding-inline: 6px; }
+  .admin-root .today .today-work .adm-card { padding: 12px; }
+  .admin-root .today :is(.today-plan__add, .today-note__add) { flex-wrap: wrap; }
+  .admin-root .today :is(.today-plan__add, .today-note__add) > input { flex-basis: 100%; }
+  .admin-root .today .today-plan__add > svg { top: 14px; }
+  .admin-root .today .today-earth h3 { font-size: 15px; }
+}

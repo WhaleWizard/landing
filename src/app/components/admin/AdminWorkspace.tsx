@@ -189,6 +189,7 @@ export default function AdminWorkspace({
     ) : (
       <EmptyState store={store} />
     );
+  const scopedClient = data.clients.find((c) => c.id === target?.clientId);
   const work = data.work.find((w) => w.id === selected),
     client = data.clients.find((c) => c.id === work?.client_id),
     invoices = work
@@ -212,6 +213,7 @@ export default function AdminWorkspace({
     else onNavigate?.(t);
   };
   const invoice = data.invoices.find((i) => i.id === invoiceId);
+  const canIssue = work && (work.status === 'active' || work.status === 'completed') && work.amount > 0;
   return (
     <div
       className="ws-root admin-stack admin-stack--lg"
@@ -229,7 +231,7 @@ export default function AdminWorkspace({
                 })}
               >
                 <ArrowLeft />
-                Все проекты
+                {target?.clientId ? "Проекты клиента" : "Все проекты"}
               </button>
               <button
                 onClick={() =>
@@ -240,12 +242,15 @@ export default function AdminWorkspace({
               </button>
             </div>
           )}
-          <h2>{work?.title ? typographText(work.title) : "Проекты"}</h2>
-          <p className="admin-meta">
-            {work
-              ? `${work.kind === "service" ? "Разовая услуга" : "Проект"} · ${WORK_STATUS[work.status]}`
-              : "Вся работа с клиентом: задачи, результаты, материалы и деньги"}
-          </p>
+          <h2>{work?.title ? typographText(work.title) : scopedClient ? `Проекты · ${scopedClient.name}` : "Проекты"}</h2>
+          {work && <p className="admin-meta">
+            {work.kind === "service" ? "Разовая услуга" : "Проект"} · {WORK_STATUS[work.status]}
+          </p>}
+          {!work && target?.clientId && (
+            <button type="button" className="ws-text-button" onClick={() => navigateExternal?.({ section: "projects" })}>
+              Все проекты
+            </button>
+          )}
         </div>
         <div className="ws-toolbar">
           {work ? (
@@ -707,7 +712,7 @@ export default function AdminWorkspace({
                 )}
                 <AdminButton
                   tone="primary"
-                  disabled={store.busy}
+                  disabled={store.busy || !canIssue}
                   onClick={async () => {
                     const revision = viewRevision.current;
                     const result = await store.mutate(
@@ -725,6 +730,14 @@ export default function AdminWorkspace({
                   Подготовить счёт
                   {work.billing === "monthly" ? ` за ${invoiceMonth}` : ""}
                 </AdminButton>
+                {!canIssue && (
+                  <p className="admin-hint">
+                    Для счёта укажите стоимость и статус «В работе» или «Завершено».{' '}
+                    <button type="button" className="ws-text-button" onClick={() => openForm({ kind: 'work', work })}>
+                      Настройки проекта
+                    </button>
+                  </p>
+                )}
                 <AdminButton
                   tone="quiet"
                   onClick={() =>
