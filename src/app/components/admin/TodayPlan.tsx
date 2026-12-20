@@ -152,10 +152,7 @@ export default function TodayPlan({
   return (
     <section className={`admin-panel adm-card today-plan${saving ? ' is-saving' : ''}`} aria-label="План на сегодня">
       <header className="adm-card__head adm-card__head--row">
-        <div>
-          <h3 className="admin-card-title"><ListChecks aria-hidden="true" /> План на сегодня</h3>
-          <p className="admin-hint">Что нужно сделать сегодня. Отметки сразу уходят в планер.</p>
-        </div>
+        <h3 className="admin-card-title"><ListChecks aria-hidden="true" /> План на сегодня</h3>
         <div className="today-plan__head-actions">
           {streak > 1 && (
             <span
@@ -166,7 +163,7 @@ export default function TodayPlan({
             </span>
           )}
           <button type="button" className="admin-button admin-button--quiet" onClick={onNavigate}>
-            Вся неделя <ArrowRight aria-hidden="true" />
+            Неделя <ArrowRight aria-hidden="true" />
           </button>
         </div>
       </header>

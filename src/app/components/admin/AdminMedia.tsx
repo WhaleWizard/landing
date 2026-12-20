@@ -690,6 +690,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
                 id="admin-media-search"
                 name="mediaSearch"
                 value={query}
+                onChange={(event) => setQuery(event.target.value)}
                 placeholder="Найти файл"
                 aria-label="Поиск в медиатеке"
               />

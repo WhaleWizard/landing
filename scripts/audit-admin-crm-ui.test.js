@@ -773,6 +773,13 @@ test('F-039: «Перенести» с воскресенья и сразу «�
   const view = await mount(plannerModule.AdminPlanner, { password: 'x' });
   await wait(30);
   assert.ok(view.container.textContent.includes('Цель этой недели'), 'текущая неделя загружена');
+  const tabs = view.container.querySelectorAll('.planner-section--days .planner-daystrip__tab');
+  assert.equal(tabs.length, 7);
+  await click(tabs[6]);
+  assert.ok(view.container.querySelectorAll('.planner-day')[6].hasAttribute('data-active'));
+  assert.ok(view.container.querySelectorAll('.planner-journal')[6].hasAttribute('data-selected'));
+  await click(view.container.querySelector('.planner-mode button:last-child'));
+  assert.equal(view.container.querySelector('.planner-days').dataset.week, 'true');
 
   const carry = [...view.container.querySelectorAll('.planner-day__carry')].find((node) => node.textContent.includes('Перенести на следующую неделю'));
   await click(carry);
@@ -1391,6 +1398,27 @@ test('DA-95: заголовок «Сегодня» называет все ср�
 });
 
 // ─── Пакет 4e: медиатека и окно кадрирования (DA-130, DA-133, DA-134) ───────
+
+test('Медиатека фильтрует файлы по введённой строке и возвращает их после очистки', async () => {
+  const files = ['План.pdf', 'Договор.pdf'].map((name) => ({
+    name, key: 'uploads/' + name, folder: '', contentType: 'application/pdf',
+    url: '/uploads/' + name, size: 1200, uploaded: '2026-12-19',
+  }));
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ success: true, files, folders: [] }) });
+  const view = await mount(mediaModule.AdminMedia, { password: 'x', articles: [] });
+  try {
+    await settle(6);
+    const cards = () => [...view.container.querySelectorAll('.media-card')];
+    assert.equal(cards().length, 2);
+    await type(view.container.querySelector('#admin-media-search'), 'плаН');
+    assert.equal(cards().length, 1);
+    assert.match(cards()[0].textContent, /План.pdf/);
+    await click(view.container.querySelector('[aria-label="Очистить поиск"]'));
+    assert.equal(cards().length, 2);
+  } finally {
+    await view.unmount();
+  }
+});
 
 test('DA-130, DA-134: загрузку открывает настоящая кнопка, а итог пачки называет незагруженный файл и даёт повторить', async () => {
   let failSecond = true;

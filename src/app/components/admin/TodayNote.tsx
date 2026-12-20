@@ -106,7 +106,7 @@ export default function TodayNote({
     <section className={`admin-panel adm-card today-note${saving ? ' is-saving' : ''}`} aria-label="Заметка дня">
       <header className="adm-card__head">
         <h3 className="admin-card-title"><NotebookPen aria-hidden="true" /> Заметка дня</h3>
-        <p className="admin-hint">Мысль или договорённость, которую жалко потерять. Попадает в заметки этого дня в планере.</p>
+        <p className="admin-hint">Сохранится в планере.</p>
       </header>
 
       {error ? <div className="admin-notice admin-notice--danger" role="alert">{error}</div> : null}

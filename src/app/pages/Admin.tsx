@@ -15,6 +15,8 @@ import '../../styles/admin-theme.css';
 import '../../styles/admin-workspace.css';
 import '../../styles/admin-orbit.css';
 import '../../styles/admin-orbit-today.css';
+import '../../styles/admin-orbit-planner.css';
+import '../../styles/admin-orbit-crm.css';
 import '../../styles/admin-orbit-analytics.css';
 import '../../styles/admin-orbit-editor.css';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -2205,10 +2207,28 @@ export default function Admin() {
     { key: 'finance', label: 'Финансы' },
     { key: 'articles', label: 'Статьи' },
     { key: 'attribution', label: 'Аналитика' },
+    { key: 'meta', label: 'Мониторинг' },
+    { key: 'alerts', label: 'Система' },
   ];
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const primaryKey = currentNavKey === 'planner' || currentNavKey === 'launchpad' ? 'planner' : activeGroup.items[0].key;
   const topbarRef = useTopbarHeight();
+  const primaryRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const bar = primaryRef.current;
+    const current = bar?.querySelector<HTMLElement>('[aria-current]');
+    if (!bar || !current) return;
+    const revealActive = () => {
+      if (bar.scrollWidth <= bar.clientWidth) return;
+      const offset = current.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+      bar.scrollLeft += offset - (bar.clientWidth - current.offsetWidth) / 2;
+    };
+    revealActive();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(revealActive);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [primaryKey, isAuthenticated]);
 
   const adminNavigation = adminNavGroups.flatMap((group) => group.items);
 
@@ -2665,7 +2685,7 @@ export default function Admin() {
               </span>
             </div>
 
-            <nav className="orbit-primary" aria-label="Основные разделы">
+            <nav ref={primaryRef} className="orbit-primary" aria-label="Основные разделы">
               {primaryNav.map(({ key, label }) => (
                 <button key={key} type="button" data-primary={key} aria-current={key === primaryKey ? 'true' : undefined}
                   onPointerEnter={() => { void preloadAdminSection(key); }}
@@ -2676,7 +2696,7 @@ export default function Admin() {
             <Dialog.Root open={directoryOpen} onOpenChange={setDirectoryOpen}>
               <Dialog.Trigger asChild>
                 <button type="button" className="orbit-all" aria-label="Все разделы" title="Все разделы">
-                  <Grid3X3 aria-hidden /><span>{adminNavigation.find((item) => item.key === currentNavKey)?.label}</span>
+                  <Grid3X3 aria-hidden /><span>Все разделы</span>
                 </button>
               </Dialog.Trigger>
               <Dialog.Portal>
@@ -2899,8 +2919,34 @@ export default function Admin() {
             <div className="admin-editor-list p-4 h-fit rounded-2xl bg-[var(--adm-card)] border border-[var(--adm-border)]">
               <div className="admin-publications-header">
                 <h2 className="admin-title">
-                  {adminSectionFilter === 'cases' ? 'Кейсы' : adminSectionFilter === 'all' ? 'Все публикации' : 'Статьи'}
+                  <AdminSelect
+                    className="publication-kind"
+                    ariaLabel="Тип публикации"
+                    value={adminSectionFilter}
+                    onValueChange={(value) => {
+                      setAdminSectionFilter(value as typeof adminSectionFilter);
+                      setArticleSubFilter('');
+                    }}
+                    options={[
+                      { value: 'all', label: 'Все публикации' },
+                      { value: 'blog', label: 'Статьи' },
+                      { value: 'cases', label: 'Кейсы' },
+                    ]}
+                  />
                 </h2>
+                <div className="publication-search">
+                  <Search aria-hidden="true" />
+                  <input
+                    id="admin-articles-search"
+                    name="articlesSearch"
+                    aria-label="Поиск публикаций"
+                    type="search"
+                    placeholder="Поиск по названию или адресу"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="admin-input"
+                  />
+                </div>
                 <button type="button" onClick={() => {
                   // Раздел новой статьи подстраивается под активный фильтр:
                   // включён фильтр «Кейсы» — сразу создаём кейс
@@ -2936,36 +2982,28 @@ export default function Admin() {
                   ))}
                 </div>
               )}
-              <div className="publication-filters" role="group" aria-label="Отбор по статусу в текущем разделе">
-                {publicationFilters.map(([value, label, icon]) => (
-                  <button key={value} type="button" aria-pressed={publicationFilter === value}
-                    onClick={() => setPublicationFilter(value)}>
-                    {icon}
-                    <span>{label}</span>
-                    <strong>{publicationGroups[value].length}</strong>
-                  </button>
-                ))}
-              </div>
               <div className="publication-controls">
-                <div className="publication-controls__type" role="group" aria-label="Тип публикации">
-                  {([['all', 'Все'], ['blog', 'Блог'], ['cases', 'Кейсы']] as const).map(([type, label]) => (
-                    <button key={type} type="button" aria-pressed={adminSectionFilter === type}
-                      onClick={() => { setAdminSectionFilter(type); setArticleSubFilter(''); }}>
-                      {label}
+                <div className="publication-filters" role="group" aria-label="Отбор по статусу в текущем разделе">
+                  {publicationFilters.map(([value, label, icon]) => (
+                    <button key={value} type="button" data-status={value} aria-pressed={publicationFilter === value}
+                      onClick={() => setPublicationFilter(value)}>
+                      {icon}
+                      <span>{label}</span>
+                      <strong>{publicationGroups[value].length}</strong>
                     </button>
                   ))}
                 </div>
-                {(adminSectionFilter === 'blog' || (adminSectionFilter === 'cases' && knownNiches.length > 0)) && (
-                  <AdminSelect
-                    ariaLabel={adminSectionFilter === 'blog' ? 'Темы статей' : 'Ниши кейсов'}
-                    value={articleSubFilter ? 'item:' + articleSubFilter : 'all'}
-                    onValueChange={(value) => setArticleSubFilter(value === 'all' ? '' : value.slice(5))}
-                    options={adminSectionFilter === 'blog'
-                      ? [{ value: 'all', label: 'Все темы' }, ...BLOG_SECTIONS.map((topic) => ({ value: 'item:' + topic.id, label: topic.short }))]
-                      : [{ value: 'all', label: 'Все ниши' }, ...knownNiches.map((niche) => ({ value: 'item:' + niche, label: niche }))]}
-                  />
-                )}
                 <div className="publication-controls__sort">
+                  {(adminSectionFilter === 'blog' || (adminSectionFilter === 'cases' && knownNiches.length > 0)) && (
+                    <AdminSelect
+                      ariaLabel={adminSectionFilter === 'blog' ? 'Темы статей' : 'Ниши кейсов'}
+                      value={articleSubFilter ? 'item:' + articleSubFilter : 'all'}
+                      onValueChange={(value) => setArticleSubFilter(value === 'all' ? '' : value.slice(5))}
+                      options={adminSectionFilter === 'blog'
+                        ? [{ value: 'all', label: 'Все темы' }, ...BLOG_SECTIONS.map((topic) => ({ value: 'item:' + topic.id, label: topic.short }))]
+                        : [{ value: 'all', label: 'Все ниши' }, ...knownNiches.map((niche) => ({ value: 'item:' + niche, label: niche }))]}
+                    />
+                  )}
                   <AdminSelect
                     ariaLabel="Сортировка публикаций"
                     value={articleSort}
@@ -2979,12 +3017,11 @@ export default function Admin() {
                     ]}
                   />
 
-                  <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-card)]">
+                  <div className="publication-views" role="group" aria-label="Вид списка">
                     <button
                       type="button"
                       onClick={() => changeArticleViewMode('list')}
                       aria-pressed={articleViewMode === 'list'}
-                      className={`p-1.5 rounded-md transition-colors ${articleViewMode === 'list' ? 'bg-[var(--adm-primary)]/20 text-[var(--adm-primary)]' : 'text-[var(--adm-fg)]/50 hover:text-[var(--adm-fg)]'}`}
                       title="Вид: Список"
                       aria-label="Вид: Список"
                     >
@@ -2994,28 +3031,13 @@ export default function Admin() {
                       type="button"
                       onClick={() => changeArticleViewMode('grid')}
                       aria-pressed={articleViewMode === 'grid'}
-                      className={`p-1.5 rounded-md transition-colors ${articleViewMode === 'grid' ? 'bg-[var(--adm-primary)]/20 text-[var(--adm-primary)]' : 'text-[var(--adm-fg)]/50 hover:text-[var(--adm-fg)]'}`}
-                      title="Вид: Витрина / Карточки"
+                      title="Карточки"
                       aria-label="Вид: Карточки"
                     >
                       <LayoutGrid className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-              </div>
-
-              <div className="relative mb-3">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--adm-fg)]/40" />
-                <input
-                  id="admin-articles-search"
-                  name="articlesSearch"
-                  aria-label="Поиск публикаций"
-                  type="text"
-                  placeholder="Поиск публикаций"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-input-bg)] text-[var(--adm-fg)] placeholder:text-[var(--adm-fg)]/40 focus:outline-none focus:ring-2 focus:ring-[var(--adm-primary)]/50 transition-all"
-                />
               </div>
 
               {loading ? (

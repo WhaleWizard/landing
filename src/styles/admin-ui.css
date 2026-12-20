@@ -10866,19 +10866,17 @@ body[data-admin-theme] .planner-weekpick :is(button):focus-visible {
   box-shadow: var(--adm-shadow-md) !important;
 }
 
-@media (max-width: 767px) {
-  .admin-root [data-sonner-toast] [data-close-button] {
-    width: 28px;
-    height: 28px;
-    min-width: 28px;
-    min-height: 28px;
-  }
+.admin-root [data-sonner-toast] [data-close-button] {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
 
-  .admin-root [data-sonner-toast] [data-close-button]::after {
-    content: '';
-    position: absolute;
-    inset: -8px;
-  }
+.admin-root [data-sonner-toast] [data-close-button]::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 /* ==========================================================================
@@ -16257,7 +16255,7 @@ body[data-admin-theme] .planner-weekpick {
 .admin-root .admin-pipeline-stepper.is-closed .admin-pipeline-stepper__bar { background: #64748b; opacity: 0.4; }
 
 /* --- Индикация зависшей сделки --- */
-.admin-root .is-stale,
+.admin-root span.is-stale,
 .admin-root .crm-card__stale {
   display: inline-flex;
   align-items: center;
@@ -16269,10 +16267,6 @@ body[data-admin-theme] .planner-weekpick {
   color: #fb923c !important;
   background: color-mix(in srgb, #f97316 12%, transparent) !important;
   border: 1px solid color-mix(in srgb, #f97316 28%, transparent) !important;
-}
-
-.admin-root .crm-card.is-stale {
-  border-left: 3px solid #fb923c;
 }
 
 /* --- Slide-over Drawer для сделок --- */

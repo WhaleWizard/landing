@@ -1095,7 +1095,7 @@ body[data-admin-theme='dark'] :is(.admin-cmdk, .admin-select-content, .planner-w
 :is(.admin-root[data-theme='light'], body[data-admin-theme='light']) :is(.adm-cohort-badge.is-progress, .adm-cohort-rate.is-high, .adm-channel-tag.is-volume, .admin-gsc-status-pill--demo) { color: #92400e; }
 :is(.admin-root[data-theme='light'], body[data-admin-theme='light']) .adm-cascade-dropoff { color: #b91c1c; }
 :is(.admin-root[data-theme='light'], body[data-admin-theme='light']) .adm-cascade-badge.is-cr { color: #1d4ed8; }
-:is(.admin-root[data-theme='light'], body[data-admin-theme='light']) :is(.is-stale, .crm-card__stale) { color: #c2410c !important; }
+:is(.admin-root[data-theme='light'], body[data-admin-theme='light']) :is(span.is-stale, .crm-card__stale) { color: #c2410c !important; }
 :is(.admin-root[data-theme='light'], body[data-admin-theme='light']) .admin-launchpad-template-card.active .admin-launchpad-tmpl-target { color: #1d4ed8; }
 :is(.admin-root[data-theme='light'], body[data-admin-theme='light']) .admin-unit-econ-preset-chip.active .admin-unit-econ-preset-badge { color: #047857; }
 :is(.admin-root[data-theme='light'], body[data-admin-theme='light']) .ws-badge.is-overdue { color: #be123c; }
