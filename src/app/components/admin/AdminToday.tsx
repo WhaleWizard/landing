@@ -382,287 +382,285 @@ export default function AdminToday({
         </div>}
       </div>}
 
-      <div className="today-work">
-        <div className="today-stack today-inbox">
-          {data?.success && (
-            <section className="admin-panel adm-card today-focus">
-              <header className="adm-card__head adm-card__head--row">
-                <div>
-                  <h3 className="admin-card-title"><Sparkles aria-hidden="true" /> Фокус дня</h3>
-                  <p className="admin-hint today-hero__headline">{headline}</p>
-                </div>
-                {focus.length > 6 && (
-                  <button type="button" className="admin-button admin-button--quiet" onClick={() => setShowAllFocus((value) => !value)}>
-                    {showAllFocus ? 'Свернуть' : `Показать все ${focus.length}`}
-                  </button>
-                )}
-              </header>
-
-              {focus.length === 0 ? (
-                <div className="admin-empty admin-empty--success">
-                  <CheckCircle2 aria-hidden="true" />
+      <div className="today-flow">
+        <div className="today-work">
+          <div className="today-stack today-inbox">
+            {data?.success && (
+              <section className="admin-panel adm-card today-focus">
+                <header className="adm-card__head adm-card__head--row">
                   <div>
-                    <strong>В заявках срочных дел нет</strong>
-                    <p>Новые заявки обработаны.</p>
+                    <h3 className="admin-card-title"><Sparkles aria-hidden="true" /> Фокус дня</h3>
+                    <p className="admin-hint today-hero__headline">{headline}</p>
                   </div>
-                </div>
-              ) : (
-                <ul className="today-focus__list">
-                  {shownFocus.map((item) => {
-                    const ui = focusUi(item.kind);
+                  {focus.length > 6 && (
+                    <button type="button" className="admin-button admin-button--quiet" onClick={() => setShowAllFocus((value) => !value)}>
+                      {showAllFocus ? 'Свернуть' : `Показать все ${focus.length}`}
+                    </button>
+                  )}
+                </header>
+
+                {focus.length === 0 ? (
+                  <div className="admin-empty admin-empty--success">
+                    <CheckCircle2 aria-hidden="true" />
+                    <div>
+                      <strong>В заявках срочных дел нет</strong>
+                      <p>Новые заявки обработаны.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className="today-focus__list">
+                    {shownFocus.map((item) => {
+                      const ui = focusUi(item.kind);
+                      const Icon = ui.icon;
+                      const when = timeLabel(item.kind, item.when);
+                      return (
+                        <li key={item.id}>
+                          <button type="button" className={`today-focus__item is-${ui.tone}`} onClick={() => {
+                            if (item.leadId && onWorkspaceNavigate) onWorkspaceNavigate({ section: 'leads', leadId: item.leadId });
+                            else onNavigate(item.destination);
+                          }}>
+                            <span className="today-focus__icon" aria-hidden="true"><Icon /></span>
+                            <span className="today-focus__body">
+                              <span className="today-focus__title">{item.title}</span>
+                              <span className="today-focus__subtitle">{item.subtitle}</span>
+                            </span>
+                            <span className="today-focus__meta">
+                              {!item.subtitle?.startsWith(ui.label) && <span className="today-focus__kind">{ui.label}</span>}
+                              {when ? <span className="today-focus__when">{when}</span> : null}
+                            </span>
+                            <ArrowRight className="today-focus__go" aria-hidden="true" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            )}
+            <nav className="admin-panel adm-card today-shortcuts" aria-label="Быстрый переход">
+              <h3 className="admin-card-title">Быстрый переход</h3>
+              <div className="today-quick">
+                {QUICK_ACTIONS.map((action) => (
+                  <button key={action.destination} type="button" onClick={() => onNavigate(action.destination)}>
+                    <action.icon aria-hidden="true" />
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            </nav>
+            <StatTile
+              icon={<ListChecks aria-hidden="true" />}
+              title="Задачи в работе"
+              value={<CountUpValue value={data?.summary?.tasksOpen ?? null} />}
+              detail={data?.summary?.tasksOverdue === undefined ? 'Данные о задачах недоступны.' : data.summary.tasksOverdue > 0
+                ? `${formatNumber(data?.summary?.tasksOverdue)} просрочено.`
+                : 'Просроченных задач нет.'}
+            />
+          </div>
+          <div className="today-stack today-agenda">
+            {data?.success && data.planner && (
+              <TodayPlan
+                password={password}
+                tasks={data.planner.tasks || []}
+                weekStart={data.planner.weekStart}
+                dayIndex={data.planner.dayIndex}
+                streak={data.planner.streak || 0}
+                queue={plannerQueue}
+                onNavigate={() => onNavigate('planner')}
+                onSaved={() => void load()}
+              />
+            )}
+            {data?.success && data.planner && (
+              <TodayNote
+                password={password}
+                notes={data.planner.notes || []}
+                weekStart={data.planner.weekStart}
+                dayIndex={data.planner.dayIndex}
+                queue={plannerQueue}
+                onSaved={() => void load()}
+              />
+            )}
+          </div>
+          <div className="today-stack today-activity">
+            {(data?.sources || []).length > 0 && (
+              <section className="admin-panel adm-card today-sources" aria-label="Откуда приходят заявки">
+                <header className="adm-card__head adm-card__head--row">
+                  <h3 className="admin-card-title"><Target aria-hidden="true" /> Источники</h3>
+                  <span className="today-sources__period">30 дней</span>
+                </header>
+                <ul className="today-sources__list">
+                  {(data?.sources || []).map((row) => (
+                    <li key={row.source}>
+                      <span className="today-sources__name">{sourceName(row.source)}</span>
+                      <span className="today-sources__track" aria-hidden="true"><span style={{ width: (row.leads / maxSource * 100) + '%' }} /></span>
+                      <span className="today-sources__leads" aria-label={`Заявок — ${row.leads}`}>{formatNumber(row.leads)}</span>
+                      <span className="today-sources__price">
+                        {row.costPerLead != null
+                          ? `${Math.round(row.costPerLead).toLocaleString('ru-RU')} ${row.currency} за заявку`
+                          : 'расход не введён'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {stats && (
+              <AdminPanel className="adm-card today-pages">
+                <header className="adm-card__head">
+                  <h3 className="admin-card-title"><BarChart3 aria-hidden /> Топ страниц за 7 дней</h3>
+                </header>
+                {(stats.topPages || []).length === 0 ? (
+                  <p className="admin-muted">Пока нет данных — статистика начнёт собираться после деплоя.</p>
+                ) : (
+                  <ul className="today-rank">
+                    {(stats.topPages || []).map((page, index) => (
+                      <li key={page.page_path}>
+                        <span className="today-rank__index">{index + 1}</span>
+                        <span className="today-rank__label" title={page.page_path}>{pageTitle(page.page_path)}</span>
+                        <span className="today-rank__value">{formatNumber(page.views)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </AdminPanel>
+            )}
+          </div>
+        </div>
+
+        <div className="today-pair">
+          <div className="today-stack today-deals">
+            <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} />
+            {stats && (
+              <AdminPanel className="adm-card today-recent">
+                <header className="adm-card__head adm-card__head--row">
+                  <h3 className="admin-card-title"><Inbox aria-hidden /> Последние заявки</h3>
+                  <button type="button" className="admin-button admin-button--quiet" onClick={() => onNavigate('leads')}>
+                    Все сделки <ArrowRight aria-hidden="true" />
+                  </button>
+                </header>
+                {(stats.recentLeads || []).length === 0 ? (
+                  <p className="admin-muted">Заявок пока нет.</p>
+                ) : (
+                  <ul className="today-leads">
+                    {(stats.recentLeads || []).map((lead) => {
+                      const status = LEAD_STATUS_LABELS[lead.status] || LEAD_STATUS_LABELS.new;
+                      return (
+                        <li key={lead.id}>
+                          <button type="button" onClick={() => onWorkspaceNavigate ? onWorkspaceNavigate({ section: 'leads', leadId: lead.id }) : onNavigate('leads')}>
+                            <span className="today-leads__name">{lead.name || 'Без имени'}</span>
+                            <span className="today-leads__meta">
+                              {[lead.service, lead.budget].filter(Boolean).join(' · ') || 'Без деталей'}
+                            </span>
+                            <span className={`today-leads__status ${status.tone}`}>{status.label}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </AdminPanel>
+            )}
+            {items.length > 0 && (
+              <section className="admin-panel adm-card">
+                <header className="adm-card__head">
+                  <h3 className="admin-card-title"><AlertTriangle aria-hidden /> Требует решения</h3>
+
+                </header>
+                <div className="today-cards">
+                  {items.map((item) => {
+                    const ui = LEVEL_UI[item.level];
                     const Icon = ui.icon;
-                    const when = timeLabel(item.kind, item.when);
                     return (
-                      <li key={item.id}>
-                        <button type="button" className={`today-focus__item is-${ui.tone}`} onClick={() => {
-                          if (item.leadId && onWorkspaceNavigate) onWorkspaceNavigate({ section: 'leads', leadId: item.leadId });
-                          else onNavigate(item.destination);
-                        }}>
-                          <span className="today-focus__icon" aria-hidden="true"><Icon /></span>
-                          <span className="today-focus__body">
-                            <span className="today-focus__title">{item.title}</span>
-                            <span className="today-focus__subtitle">{item.subtitle}</span>
-                          </span>
-                          <span className="today-focus__meta">
-                            {!item.subtitle?.startsWith(ui.label) && <span className="today-focus__kind">{ui.label}</span>}
-                            {when ? <span className="today-focus__when">{when}</span> : null}
-                          </span>
-                          <ArrowRight className="today-focus__go" aria-hidden="true" />
-                        </button>
+                      <button key={item.id} type="button" className={`today-card is-${item.level}`} onClick={() => onNavigate(item.destination)}>
+                        <span className="today-card__top">
+                          <span className="today-card__level"><Icon aria-hidden="true" />{ui.label}</span>
+                          <span className="today-card__count">{item.count}</span>
+                        </span>
+                        <strong>{item.title}</strong>
+                        <span className="today-card__detail">{item.detail}</span>
+                        <span className="today-card__link">Открыть <ArrowUpRight aria-hidden="true" /></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+          <div className="today-stack today-results">
+            <AdminAlerts password={password} onNavigate={(destination) => onNavigate(destination as Destination)} />
+            {yesterday.some((row) => row.now > 0 || row.before > 0) && (
+              <section className="admin-panel adm-card today-delta" aria-label="Что изменилось со вчера">
+                <header className="adm-card__head">
+                  <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Что изменилось со вчера</h3>
+                  <p className="admin-hint">Вчера к позавчера. Заявки по местному времени, трафик по UTC.</p>
+                </header>
+                <ul className="today-delta__list">
+                  {yesterday.map((row) => {
+                    const diff = row.now - row.before;
+                    const tone = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
+                    return (
+                      <li key={row.key} data-tone={tone}>
+                        <span className="today-delta__label">{row.label}</span>
+                        <strong className="today-delta__value">{formatNumber(row.now)}</strong>
+                        <span className="today-delta__diff">
+                          {diff === 0 ? 'как позавчера' : `${diff > 0 ? '+' : '−'}${formatNumber(Math.abs(diff))} против позавчера`}
+                        </span>
                       </li>
                     );
                   })}
                 </ul>
-              )}
-            </section>
-          )}
-          <nav className="admin-panel adm-card today-shortcuts" aria-label="Быстрый переход">
-            <h3 className="admin-card-title">Быстрый переход</h3>
-            <div className="today-quick">
-              {QUICK_ACTIONS.map((action) => (
-                <button key={action.destination} type="button" onClick={() => onNavigate(action.destination)}>
-                  <action.icon aria-hidden="true" />
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          </nav>
-        </div>
-        <div className="today-stack today-agenda">
-          {data?.success && data.planner && (
-            <TodayPlan
-              password={password}
-              tasks={data.planner.tasks || []}
-              weekStart={data.planner.weekStart}
-              dayIndex={data.planner.dayIndex}
-              streak={data.planner.streak || 0}
-              queue={plannerQueue}
-              onNavigate={() => onNavigate('planner')}
-              onSaved={() => void load()}
-            />
-          )}
-          {data?.success && data.planner && (
-            <TodayNote
-              password={password}
-              notes={data.planner.notes || []}
-              weekStart={data.planner.weekStart}
-              dayIndex={data.planner.dayIndex}
-              queue={plannerQueue}
-              onSaved={() => void load()}
-            />
-          )}
-          <StatTile
-            icon={<ListChecks aria-hidden="true" />}
-            title="Задачи в работе"
-            value={<CountUpValue value={data?.summary?.tasksOpen ?? null} />}
-            detail={data?.summary?.tasksOverdue === undefined ? 'Данные о задачах недоступны.' : data.summary.tasksOverdue > 0
-              ? `${formatNumber(data?.summary?.tasksOverdue)} просрочено.`
-              : 'Просроченных задач нет.'}
-          />
-        </div>
-        <div className="today-stack today-activity">
-          {(data?.sources || []).length > 0 && (
-            <section className="admin-panel adm-card today-sources" aria-label="Откуда приходят заявки">
-              <header className="adm-card__head adm-card__head--row">
-                <h3 className="admin-card-title"><Target aria-hidden="true" /> Источники</h3>
-                <span className="today-sources__period">30 дней</span>
-              </header>
-              <ul className="today-sources__list">
-                {(data?.sources || []).map((row) => (
-                  <li key={row.source}>
-                    <span className="today-sources__name">{sourceName(row.source)}</span>
-                    <span className="today-sources__track" aria-hidden="true"><span style={{ width: (row.leads / maxSource * 100) + '%' }} /></span>
-                    <span className="today-sources__leads" aria-label={`Заявок — ${row.leads}`}>{formatNumber(row.leads)}</span>
-                    <span className="today-sources__price">
-                      {row.costPerLead != null
-                        ? `${Math.round(row.costPerLead).toLocaleString('ru-RU')} ${row.currency} за заявку`
-                        : 'расход не введён'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {stats && (
-            <AdminPanel className="adm-card today-pages">
-              <header className="adm-card__head">
-                <h3 className="admin-card-title"><BarChart3 aria-hidden /> Топ страниц за 7 дней</h3>
-              </header>
-              {(stats.topPages || []).length === 0 ? (
-                <p className="admin-muted">Пока нет данных — статистика начнёт собираться после деплоя.</p>
-              ) : (
-                <ul className="today-rank">
-                  {(stats.topPages || []).map((page, index) => (
-                    <li key={page.page_path}>
-                      <span className="today-rank__index">{index + 1}</span>
-                      <span className="today-rank__label" title={page.page_path}>{pageTitle(page.page_path)}</span>
-                      <span className="today-rank__value">{formatNumber(page.views)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </AdminPanel>
-          )}
-        </div>
-      </div>
-
-      <div className="today-pair today-pair--attention">
-        <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} />
-        <AdminAlerts password={password} onNavigate={(destination) => onNavigate(destination as Destination)} />
-      </div>
-
-      <div className="today-pair today-pair--traffic">
-        {stats && (
-          <AdminPanel className="adm-card today-recent">
-            <header className="adm-card__head adm-card__head--row">
-              <h3 className="admin-card-title"><Inbox aria-hidden /> Последние заявки</h3>
-              <button type="button" className="admin-button admin-button--quiet" onClick={() => onNavigate('leads')}>
-                Все сделки <ArrowRight aria-hidden="true" />
-              </button>
-            </header>
-            {(stats.recentLeads || []).length === 0 ? (
-              <p className="admin-muted">Заявок пока нет.</p>
-            ) : (
-              <ul className="today-leads">
-                {(stats.recentLeads || []).map((lead) => {
-                  const status = LEAD_STATUS_LABELS[lead.status] || LEAD_STATUS_LABELS.new;
-                  return (
-                    <li key={lead.id}>
-                      <button type="button" onClick={() => onWorkspaceNavigate ? onWorkspaceNavigate({ section: 'leads', leadId: lead.id }) : onNavigate('leads')}>
-                        <span className="today-leads__name">{lead.name || 'Без имени'}</span>
-                        <span className="today-leads__meta">
-                          {[lead.service, lead.budget].filter(Boolean).join(' · ') || 'Без деталей'}
-                        </span>
-                        <span className={`today-leads__status ${status.tone}`}>{status.label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              </section>
             )}
-          </AdminPanel>
-        )}
-        <div className="today-stack today-results">
-          {yesterday.some((row) => row.now > 0 || row.before > 0) && (
-            <section className="admin-panel adm-card today-delta" aria-label="Что изменилось со вчера">
-              <header className="adm-card__head">
-                <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Что изменилось со вчера</h3>
-                <p className="admin-hint">Вчера к позавчера. Заявки по местному времени, трафик по UTC.</p>
-              </header>
-              <ul className="today-delta__list">
-                {yesterday.map((row) => {
-                  const diff = row.now - row.before;
-                  const tone = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
-                  return (
-                    <li key={row.key} data-tone={tone}>
-                      <span className="today-delta__label">{row.label}</span>
-                      <strong className="today-delta__value">{formatNumber(row.now)}</strong>
-                      <span className="today-delta__diff">
-                        {diff === 0 ? 'как позавчера' : `${diff > 0 ? '+' : '−'}${formatNumber(Math.abs(diff))} против позавчера`}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-          <TodayGoal password={password} onNavigate={() => onNavigate('goals')} />
+            <TodayGoal password={password} onNavigate={() => onNavigate('goals')} />
+            {(capi || health) && (
+              <section className="admin-panel adm-card">
+                <header className="adm-card__head">
+                  <h3 className="admin-card-title"><Activity aria-hidden="true" /> Здоровье системы</h3>
+                  <p className="admin-hint">Доставка событий и уведомлений.</p>
+                </header>
+                <div className="today-health">
+                  <div className={capiOk ? 'is-ok' : 'is-warn'}>
+                    <Activity aria-hidden="true" />
+                    <span>Meta CAPI за сутки</span>
+                    <strong>{capiOk ? 'в порядке' : 'нужна проверка'}</strong>
+                    <em>{formatNumber(capi?.sent24h ?? null)} отправлено · {formatNumber(capi?.failed24h ?? null)} {plural(Number(capi?.failed24h || 0), ['ошибка', 'ошибки', 'ошибок'])}</em>
+                  </div>
+                  {/*
+                    Жёлтым — только когда событие уже не ушло с первого раза
+                    (status='retry'). Просто ожидающая очередь — штатная работа
+                    досылки, и это ровно то правило, по которому сервер ставит
+                    уровень своей карточке. Раньше плитка желтела от любого
+                    непустого списка, то есть почти всегда, и владелец привыкал
+                    не замечать предупреждений.
+                  */}
+                  <div className={Number(health?.outboxRetry || 0) > 0 ? 'is-warn' : 'is-ok'}>
+                    <Clock3 aria-hidden="true" />
+                    <span>Очередь досылки</span>
+                    <strong>{formatNumber((health?.outboxPending || 0) + (health?.outboxRetry || 0))}</strong>
+                    <em>
+                      {Number(health?.outboxRetry || 0) > 0
+                        ? `${formatNumber(health?.outboxRetry ?? 0)} с повторной попыткой`
+                        : 'ожидают отправки'}
+                    </em>
+                  </div>
+                  <div className={Number(health?.outboxDead || 0) > 0 ? 'is-alarm' : 'is-ok'}>
+                    <AlertTriangle aria-hidden="true" />
+                    <span>Остановленные события</span>
+                    <strong>{formatNumber(health?.outboxDead ?? 0)}</strong>
+                    {/* При нуле подпись про диагностику читалась как тревога. */}
+                    <em>{Number(health?.outboxDead || 0) > 0 ? 'исчерпаны попытки — нужна диагностика' : 'ни одно событие не потеряно'}</em>
+                  </div>
+                  <div className={Number(health?.telegramMissing || 0) > 0 ? 'is-warn' : 'is-ok'}>
+                    <Send aria-hidden="true" />
+                    <span>Telegram-уведомления</span>
+                    <strong>{formatNumber(health?.telegramMissing ?? 0)}</strong>
+                    <em>заявок без подтверждения за 7 дней</em>
+                  </div>
+                </div>
+              </section>
+            )}
+          </div>
         </div>
-      </div>
-
-      <div className="today-pair today-pair--decisions">
-        {items.length > 0 && (
-          <section className="admin-panel adm-card">
-            <header className="adm-card__head">
-              <h3 className="admin-card-title"><AlertTriangle aria-hidden /> Требует решения</h3>
-
-            </header>
-            <div className="today-cards">
-              {items.map((item) => {
-                const ui = LEVEL_UI[item.level];
-                const Icon = ui.icon;
-                return (
-                  <button key={item.id} type="button" className={`today-card is-${item.level}`} onClick={() => onNavigate(item.destination)}>
-                    <span className="today-card__top">
-                      <span className="today-card__level"><Icon aria-hidden="true" />{ui.label}</span>
-                      <span className="today-card__count">{item.count}</span>
-                    </span>
-                    <strong>{item.title}</strong>
-                    <span className="today-card__detail">{item.detail}</span>
-                    <span className="today-card__link">Открыть <ArrowUpRight aria-hidden="true" /></span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-        {(capi || health) && (
-          <section className="admin-panel adm-card">
-            <header className="adm-card__head">
-              <h3 className="admin-card-title"><Activity aria-hidden="true" /> Здоровье системы</h3>
-              <p className="admin-hint">Доставка событий и уведомлений.</p>
-            </header>
-            <div className="today-health">
-              <div className={capiOk ? 'is-ok' : 'is-warn'}>
-                <Activity aria-hidden="true" />
-                <span>Meta CAPI за сутки</span>
-                <strong>{capiOk ? 'в порядке' : 'нужна проверка'}</strong>
-                <em>{formatNumber(capi?.sent24h ?? null)} отправлено · {formatNumber(capi?.failed24h ?? null)} {plural(Number(capi?.failed24h || 0), ['ошибка', 'ошибки', 'ошибок'])}</em>
-              </div>
-              {/*
-                Жёлтым — только когда событие уже не ушло с первого раза
-                (status='retry'). Просто ожидающая очередь — штатная работа
-                досылки, и это ровно то правило, по которому сервер ставит
-                уровень своей карточке. Раньше плитка желтела от любого
-                непустого списка, то есть почти всегда, и владелец привыкал
-                не замечать предупреждений.
-              */}
-              <div className={Number(health?.outboxRetry || 0) > 0 ? 'is-warn' : 'is-ok'}>
-                <Clock3 aria-hidden="true" />
-                <span>Очередь досылки</span>
-                <strong>{formatNumber((health?.outboxPending || 0) + (health?.outboxRetry || 0))}</strong>
-                <em>
-                  {Number(health?.outboxRetry || 0) > 0
-                    ? `${formatNumber(health?.outboxRetry ?? 0)} с повторной попыткой`
-                    : 'ожидают отправки'}
-                </em>
-              </div>
-              <div className={Number(health?.outboxDead || 0) > 0 ? 'is-alarm' : 'is-ok'}>
-                <AlertTriangle aria-hidden="true" />
-                <span>Остановленные события</span>
-                <strong>{formatNumber(health?.outboxDead ?? 0)}</strong>
-                {/* При нуле подпись про диагностику читалась как тревога. */}
-                <em>{Number(health?.outboxDead || 0) > 0 ? 'исчерпаны попытки — нужна диагностика' : 'ни одно событие не потеряно'}</em>
-              </div>
-              <div className={Number(health?.telegramMissing || 0) > 0 ? 'is-warn' : 'is-ok'}>
-                <Send aria-hidden="true" />
-                <span>Telegram-уведомления</span>
-                <strong>{formatNumber(health?.telegramMissing ?? 0)}</strong>
-                <em>заявок без подтверждения за 7 дней</em>
-              </div>
-            </div>
-          </section>
-        )}
       </div>
 
       <p className="admin-meta">

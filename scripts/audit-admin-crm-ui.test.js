@@ -1555,6 +1555,10 @@ test('G-30, G-31, G-32, G-37: честная плитка задач «Сего�
   const tiles = [...todayView.container.querySelectorAll('.adm-tile')];
   const taskCard = tiles.find((el) => el.textContent.includes('Задачи в работе'));
   assert.ok(taskCard, 'карточка Задачи в работе на месте');
+  assert.equal(taskCard, todayView.container.querySelector('.today-inbox .today-shortcuts + .adm-tile'),
+    'счётчик задач находится под быстрым переходом, отдельно от плана и заметки');
+  assert.ok(todayView.container.querySelector('.today-deals > .today-recent'));
+  assert.ok(todayView.container.querySelector('.today-results .today-health'));
   assert.ok(!taskCard.classList.contains('has-spark'), 'на карточке задач нет фальшивого графика');
   await todayView.unmount();
 
