@@ -1,10 +1,7 @@
-import { type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { WEEKDAY_FULL, WEEKDAY_SHORT, formatDayShort, formatPercent, type PlannerDayStats } from './plannerModel';
 
-/**
- * Кольцевой индикатор (meter): дорожка — светлая ступень того же тона,
- * заливка — акцент, при 100% переключается на «успех».
- */
+/** У каждого кольца свой градиент, в том числе при переключении вида недели. */
 export function ProgressRing({
   value,
   label,
@@ -17,6 +14,7 @@ export function ProgressRing({
   children?: ReactNode;
 }) {
   const safe = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  const gradient = useId();
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   const complete = safe >= 1;
@@ -28,10 +26,17 @@ export function ProgressRing({
       aria-label={label}
     >
       <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="var(--adm-chart-3)" />
+            <stop offset="1" stopColor="var(--adm-chart-2)" />
+          </linearGradient>
+        </defs>
         <circle className="planner-ring__track" cx="50" cy="50" r={radius} />
         {safe > 0 && (
           <circle
             className="planner-ring__fill"
+            style={{ stroke: `url(#${gradient})` }}
             cx="50"
             cy="50"
             r={radius}
@@ -64,20 +69,17 @@ function tickValues(max: number): number[] {
 
 /**
  * Прогресс недели: на каждый день столбец-«мера» — светлая дорожка «всего задач»
- * и акцентная заливка «выполнено». Одна шкала, один тон, подпись значения только
- * у самого результативного дня; все числа продублированы таблицей ниже.
+ * и акцентная заливка «выполнено». Одна шкала, один тон, подписи над выполненными задачами; все числа продублированы таблицей ниже.
  */
 export function WeekProgressChart({
   days,
   dates,
-  bestDayIndex,
   activeIndex,
   todayIndex,
   onSelectDay,
 }: {
   days: PlannerDayStats[];
   dates: Date[];
-  bestDayIndex: number;
   activeIndex: number;
   todayIndex: number;
   onSelectDay: (index: number) => void;
@@ -89,10 +91,6 @@ export function WeekProgressChart({
   return (
     <figure className="planner-chart">
       <figcaption className="planner-chart__head">
-        <div>
-          <h3 className="admin-card-title">Прогресс недели</h3>
-          <p className="admin-hint">Задачи по дням: сколько запланировано и сколько закрыто.</p>
-        </div>
         <ul className="planner-legend">
           <li><span className="planner-legend__swatch planner-legend__swatch--fill" />Выполнено</li>
           <li><span className="planner-legend__swatch planner-legend__swatch--track" />Всего задач</li>
@@ -125,8 +123,8 @@ export function WeekProgressChart({
                   <span className="planner-col__slot">
                     <span className="planner-col__track" style={{ height: `${(day.total / max) * 100}%` }} />
                     <span className="planner-col__fill" style={{ height: `${(day.done / max) * 100}%` }} />
-                    {index === bestDayIndex && day.done > 0 && (
-                      <span className="planner-col__value" style={{ bottom: `${(day.done / max) * 100}%` }}>
+                    {day.done > 0 && (
+                      <span className="planner-col__value" style={{ bottom: `calc(${(day.done / max) * 100}% + 5px)` }}>
                         {day.done}
                       </span>
                     )}
@@ -150,7 +148,7 @@ export function WeekProgressChart({
       )}
 
       <details className="planner-table-view">
-        <summary>Показать таблицей</summary>
+        <summary>Таблица</summary>
         <div className="planner-table-scroll">
           <table className="planner-table">
             <thead>

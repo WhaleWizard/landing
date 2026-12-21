@@ -1,0 +1,229 @@
+/* «Сумерки». Слой тёмной темы подключается только в админке.
+   Порталы Radix наследуют те же цвета, что и само приложение. */
+body[data-admin-theme='dark'],
+.admin-root[data-theme='dark'] {
+  --adm-surface-canvas: #070b23;
+  --adm-surface-deep: #090c21;
+  --adm-surface-elevated: #161e45;
+  --adm-surface-raised: #101736;
+  --adm-surface-subtle: #222d5b;
+  --adm-surface-hover: #374375;
+  --adm-text-primary: #f9f9ff;
+  --adm-text-secondary: #dedff7;
+  --adm-text-tertiary: #b3bbdf;
+  --adm-primary: #b9adff;
+  --adm-primary-strong: #e1d8ff;
+  --adm-primary-tint: #8662ff47;
+  --adm-primary-solid: #6745e3;
+  --adm-success: #59f2cf;
+  --adm-warning: #ffc567;
+  --adm-danger: #ff8097;
+  --adm-info: #80bcff;
+  --adm-chart-1: #b284ff;
+  --adm-chart-2: #2ddfff;
+  --adm-chart-3: #549aff;
+  --adm-chart-4: #4ae6c2;
+  --adm-chart-grid: #8595db42;
+  --adm-chart-axis: #c4ccec;
+  --adm-border-subtle: #5360a257;
+  --adm-border-strong: #586ca2bd;
+  --adm-glass-bg: var(--adm-surface-elevated);
+  --adm-glass-bg-strong: var(--adm-surface-raised);
+  --adm-glass-border: var(--adm-border-subtle);
+  --adm-inset-bg: var(--adm-surface-raised);
+  --adm-inset-border: var(--adm-border-subtle);
+  --adm-shadow-sm: 0 3px 10px #02051d18;
+  --adm-radius-card: 16px;
+
+  --g-frame: #45589946;
+  --g-rim: inset 0 1px 0 #925aff12, 0 4px 18px #02071d15;
+  --g-plate: linear-gradient(126deg, #2a2056, #191d46 32%, #121d43 83%);
+  --g-card: linear-gradient(132deg, #2b215b, #1c1c4b 33%, #131d46 78%, #121e43);
+  --g-panel: linear-gradient(143deg, #211e4ccc, #131e42da 82%);
+  --g-focus: linear-gradient(132deg, #2c225b, #191c49 55%, #141e47);
+  --g-line: linear-gradient(90deg, #d358ff, #8870ff, #27eaff);
+  --g-nav: linear-gradient(128deg, #b453fa, #7140ff 43%, #386bf6 82%, #40c9fe);
+  --g-action: linear-gradient(115deg, #9744fa 2%, #6b38f8 31%, #3770ff 68%, #1ddcff 108%);
+  --g-secondary: #18204a99;
+  --g-highlight: #aa9cff;
+  --g-done: #5df4d2;
+}
+
+/* Один фон для всех разделов. На длинных страницах он плавно уходит в цвет холста. */
+.admin-root[data-theme='dark'] .admin-app[data-section] {
+  --adm-sec-1: #8a5afa;
+  --adm-sec-2: #2cd6ff;
+  --orbit-active: var(--g-nav);
+  --orbit-cast: inset 0 1px 1px #ffffff3d;
+  background:
+    radial-gradient(73% 790px at 0 -85px, #58228496, transparent 70%),
+    radial-gradient(64% 760px at 104% -130px, #06487ec9, transparent 76%),
+    var(--adm-surface-canvas);
+}
+.admin-root[data-theme='dark'] .admin-app::before { content: none; }
+.admin-root[data-theme='dark'] .admin-topbar {
+  background: linear-gradient(110deg, #2c134b, #14143f 27%, #0a1031 61%, #0a2956);
+  border-bottom-color: var(--adm-border-subtle);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.admin-root[data-theme='dark'] .admin-topbar :is(.orbit-primary, .orbit-all) {
+  background: linear-gradient(158deg, #56579840, #25306750);
+  border-color: var(--adm-border-subtle);
+}
+@media (min-width: 1400px) {
+  .admin-root[data-theme='dark'] .orbit-primary button { font-size: 15px; }
+}
+.admin-root[data-theme='dark'] .orbit-secondary button[aria-current] {
+  color: var(--adm-text-primary);
+}
+.admin-root[data-theme='dark'] :is(.admin-sidebar, .admin-login__card, .admin-confirm__card),
+body[data-admin-theme='dark'] :is(.orbit-directory, .admin-cmdk, .admin-shortcuts-modal__content) {
+  background: var(--g-plate);
+  border-color: var(--adm-border-subtle);
+}
+.admin-root[data-theme='dark'] .admin-button--primary,
+.admin-root[data-theme='dark'] .admin-button--primary:hover:not(:disabled) {
+  background: var(--g-action);
+  border-color: #ac99ff55;
+  color: white;
+  box-shadow: inset 0 1px 0 #fff2;
+  font-weight: 600;
+  border-radius: 11px;
+}
+.admin-root[data-theme='dark'] .admin-button--primary:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px #fff4, 0 3px 10px #100c3555;
+}
+.admin-root[data-theme='dark'] .admin-button--primary:disabled { opacity: .6; }
+.admin-root[data-theme='dark'] .admin-button--secondary {
+  background: var(--g-secondary);
+  border-color: var(--adm-border-strong);
+  font-weight: 600;
+}
+.admin-root[data-theme='dark'] .admin-button--secondary:hover:not(:disabled) {
+  background: var(--adm-surface-hover);
+}
+.admin-root[data-theme='dark'] input[type='checkbox'] { accent-color: var(--g-done); }
+
+/* Фон основной панели, небольших карточек и вложенных блоков. У планера своя сетка. */
+.admin-root[data-theme='dark'] :where(.admin-app:not([data-section='planner'])) .admin-content :is(
+  .admin-panel, .admin-card, .adm-card, .adm-tile, .media-card, .admin-action-card,
+  .admin-launchpad-header, .admin-launchpad-template-card, .admin-launchpad-status-card,
+  .admin-audit-header, .admin-audit-empty, .plock-summary, .admin-idx-kpi, .admin-gsc-kpi-card,
+  .admin-editor-list, .publication-bar, .admin-editor-pane, .publication-inspector
+) {
+  background: var(--g-plate);
+  box-shadow: var(--g-rim);
+  border-color: var(--g-frame);
+  border-radius: var(--adm-radius-card);
+}
+.admin-root[data-theme='dark'] :where(.admin-app:not([data-section='planner'])) .admin-content :is(
+  .adm-tile, .media-card, .admin-action-card, .admin-launchpad-template-card,
+  .admin-card--hero, .today-trend, .today-work .adm-card
+) { background: var(--g-card); }
+.admin-root[data-theme='dark'] :where(.admin-app:not([data-section='planner'])) .admin-content :is(
+  .admin-panel .admin-panel, .admin-card .admin-card, .adm-card .adm-card,
+  .admin-disclosure
+) {
+  background: var(--g-panel);
+  border-color: var(--adm-border-subtle);
+  box-shadow: none;
+}
+.admin-root[data-theme='dark'] .admin-content :is(
+  .admin-action-card, .admin-launchpad-template-card, .admin-panel--interactive, .media-card
+):is(:hover, :focus-within) {
+  border-color: var(--adm-border-strong);
+}
+.admin-root[data-theme='dark'] .admin-content :is(.admin-launchpad-template-card.active, .media-card.is-selected) {
+  border-color: var(--g-highlight);
+  box-shadow: inset 0 0 0 1px var(--g-highlight);
+}
+.admin-root[data-theme='dark'] .admin-subtitle { color: var(--adm-text-tertiary); }
+.admin-root[data-theme='dark'] :is(.admin-title, .admin-gsc-title) { letter-spacing: -.032em; }
+.admin-root[data-theme='dark'] :is(.adm-card__title, .adm-tile__title) { color: var(--adm-text-primary); }
+.admin-root[data-theme='dark'] .admin-segmented button[aria-pressed='true'] {
+  background: var(--adm-primary-tint);
+}
+
+/* «Сегодня». Цветной край только у плана дня. */
+.admin-root[data-theme='dark'] .today {
+  --today-gap: clamp(12px, 1.1vw, 18px);
+}
+.admin-root[data-theme='dark'] .today-heading h2 { font-size: clamp(28px, 2.55vw, 34px); }
+.admin-root[data-theme='dark'] .today :is(.today-earth, .today-trend) h3 {
+  font-size: clamp(16px, 1.23vw, 18px);
+}
+.admin-root[data-theme='dark'] .today-earth {
+  background: radial-gradient(ellipse at 80% 15%, #784bf631, transparent 56%), var(--g-card);
+  border-color: var(--g-frame);
+  box-shadow: var(--g-rim);
+}
+.admin-root[data-theme='dark'] .today-earth__canvas { filter: drop-shadow(0 0 28px #4676ef7a); }
+.admin-root[data-theme='dark'] .today-earth__countries li > :is(button, div):not(:hover, [aria-pressed='true']) {
+  background: var(--g-secondary);
+}
+.admin-root[data-theme='dark'] .admin-content .today-work .adm-card.today-plan {
+  border: 0;
+  border-top: 3px solid transparent;
+  background: var(--g-focus) padding-box, var(--g-line) border-box;
+}
+.admin-root[data-theme='dark'] .today-plan .today-plan__check {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  border-radius: 5px;
+}
+.admin-root[data-theme='dark'] .today-plan .today-plan__check[aria-pressed='true'] {
+  background: var(--g-done);
+  border-color: transparent;
+  color: #0a192b;
+}
+.admin-root[data-theme='dark'] .today-sources__track { background: #4b558480; }
+@media (pointer: coarse), (hover: none) {
+  .admin-root[data-theme='dark'] .today .today-plan__remove {
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+  }
+}
+@container today (min-width: 1031px) {
+  .admin-root[data-theme='dark'] .today-earth__canvas { height: clamp(212px, 17cqw, 248px); }
+  .admin-root[data-theme='dark'] .today .today-work .adm-card { gap: 9px; }
+  .admin-root[data-theme='dark'] .today .today-trend { padding: 13px 20px; }
+  .admin-root[data-theme='dark'] .today .today-focus__item { padding: 10px 5px; }
+  .admin-root[data-theme='dark'] .today .today-work .today-sources { padding-block: 20px; }
+  .admin-root[data-theme='dark'] .today .today-sources__list li { padding-block: 21px; }
+  .admin-root[data-theme='dark'] .today .today-sources__price { margin: 0; }
+  @media (pointer: fine) {
+    .admin-root[data-theme='dark'] .today-earth__more { min-height: 30px; }
+    .admin-root[data-theme='dark'] .today-earth__countries li > :is(button, div) { min-height: 36px; }
+    .admin-root[data-theme='dark'] .today-trend__select button { min-height: 38px; }
+    .admin-root[data-theme='dark'] .today .today-plan__list li { min-height: 37px; padding-block: 0; }
+    .admin-root[data-theme='dark'] .today .today-plan__remove { min-height: 34px; height: 34px; }
+    .admin-root[data-theme='dark'] .today .today-plan__check::before { inset-block: -8px; }
+  }
+}
+
+/* Редакция. Предпросмотр статьи сохраняет собственную палитру сайта. */
+.admin-root[data-theme='dark'] .admin-editor-list .admin-article-row {
+  border-radius: 12px;
+  background: linear-gradient(90deg, #090e2b30, #08102540);
+}
+.admin-root[data-theme='dark'] .admin-editor-list .admin-article-row:is(:hover, :focus-within) {
+  border-color: var(--adm-border-strong);
+  background: var(--adm-surface-subtle);
+}
+@media (min-width: 1024px) {
+  .admin-root[data-theme='dark'] .admin-editor-list .admin-article-row { padding: 12px 15px; }
+}
+.admin-root[data-theme='dark'] .admin-content .publication-bar { border-radius: 12px; }
+.admin-root[data-theme='dark'] .publication-desk .admin-editor-toolbar {
+  border-radius: 11px;
+  background: var(--g-panel);
+}
+.admin-root[data-theme='dark'] .publication-desk .admin-editor-toolbar button[aria-pressed='true'] {
+  background: var(--g-nav);
+  color: white;
+}
+.admin-root[data-theme='dark'] .publication-desk #admin-article-title { margin-bottom: 12px; }

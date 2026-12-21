@@ -548,18 +548,7 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
 }
 @keyframes orbit-rank-in { from { transform: scaleX(0); } }
 
-/* Планер и инструменты. Рабочие показатели видны до списка проектов. */
-.admin-root .orbit-planner-summary { display: grid; gap: 14px; min-width: 0; }
-.admin-root .planner .planner-hero { display: grid; gap: 14px; }
-.admin-root .planner-hero :is(.planner-hero__top,.planner-template,.planner-weeknav) { margin: 0; }
-.admin-root .planner .planner-template { background: var(--adm-surface-raised); }
-.admin-root .planner-col .planner-col__fill { background: linear-gradient(to top, var(--adm-chart-1), var(--adm-chart-2)); }
-.admin-root .planner .ws-root .ws-rows { max-height: 340px; overflow-y: auto; }
-.admin-root .admin-app[data-section='planner'] .planner-stat__value { font-variant-numeric: tabular-nums; }
-@media (min-width: 1060px) {
-  .admin-root .planner .planner-hero { grid-template-columns: 1fr auto; align-items: center; }
-  .admin-root .planner-hero .planner-template, .admin-root .planner-hero .planner-notice { grid-column: 1 / -1; }
-}
+/* Инструменты. */
 .admin-root .admin-content :is(.admin-unit-econ-header,.admin-audit-header,.admin-launchpad-header,.admin-idx-hero) {
   border-radius: 16px;
   box-shadow: var(--adm-shadow-sm);

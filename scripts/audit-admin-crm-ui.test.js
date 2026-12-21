@@ -760,6 +760,42 @@ const weekWith = (overrides) => {
   return { ...week, ...overrides };
 };
 
+test('Планер: быстрый ввод возвращает к сегодняшнему дню, другая неделя защищена от случайной записи', async () => {
+  const week = plannerModule.currentWeekStart();
+  const next = plannerModule.shiftWeek(week, 1);
+  const server = plannerServer({ readDelay: { [next]: [90] } });
+  const view = await mount(plannerModule.AdminPlanner, { password: 'x' });
+  const root = view.container;
+  const quick = () => root.querySelector('.planner-today');
+  try {
+    await wait(40);
+    assert.equal(root.querySelectorAll('.planner-days > .planner-day').length, 7);
+    assert.ok(root.querySelector('.planner-days > .planner-goals'));
+    assert.equal(server.log.filter(({ method }) => method === 'POST').length, 0);
+    const today = root.querySelector('.planner-day[data-today]');
+    const index = [...root.querySelectorAll('.planner-day')].indexOf(today);
+    await click(root.querySelector('.planner-mode button:first-child'));
+    await click(root.querySelectorAll('.planner-section--days .planner-daystrip__tab')[(index + 1) % 7]);
+    assert.ok(!today.hasAttribute('data-active'));
+    await click(quick());
+    assert.ok(today.hasAttribute('data-active'));
+    const task = today.querySelector('textarea');
+    assert.ok(task && document.activeElement === task);
+    await type(task, 'Подготовить предложение');
+    await click(buttonByAria(root, 'Следующая неделя'));
+    assert.doesNotMatch(quick().textContent, /Добавить задачу/);
+    await wait(130);
+    assert.equal(server.store.get(week).days[index].tasks[0].text, 'Подготовить предложение');
+    assert.ok(!server.store.has(next));
+    await click(quick());
+    await wait(50);
+    assert.equal(root.querySelector('.planner-day[data-today] textarea').value, 'Подготовить предложение');
+    assert.match(quick().textContent, /Добавить задачу на сегодня/);
+  } finally {
+    await view.unmount();
+  }
+});
+
 test('F-039: «Перенести» с воскресенья и сразу «›» не записывает следующую неделю поверх текущей', async () => {
   const thisWeek = plannerModule.currentWeekStart();
   const nextWeek = plannerModule.shiftWeek(thisWeek, 1);

@@ -22,7 +22,8 @@ import {
   CornerDownRight,
   Frown,
   Laugh,
-  ListChecks,
+  BookOpen,
+  Layers,
   Loader2,
   Meh,
   Moon,
@@ -34,7 +35,7 @@ import {
   Star,
   Target,
   Trash2,
-  Trophy,
+  Users,
   Zap,
 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -231,7 +232,6 @@ function CheckRow({
   onRemove,
   onEnter,
   removeLabel,
-  ordered = false,
 }: {
   item: PlannerCheckItem;
   index: number;
@@ -243,12 +243,10 @@ function CheckRow({
   onRemove: () => void;
   onEnter: () => void;
   removeLabel: string;
-  ordered?: boolean;
 }) {
   const title = item.text.trim() || `${placeholder} ${index + 1}`;
   return (
     <li className="planner-row" data-done={item.done || undefined}>
-      {ordered && <span className="planner-row__index" aria-hidden="true">{index + 1}</span>}
       <CheckBox checked={item.done} onChange={onToggle} label={`Отметить: ${title}`} />
       <AutoTextarea
         value={item.text}
@@ -446,6 +444,7 @@ function DayCard({
   focusId,
   onChange,
   onFocusId,
+  addTask,
   onCarryOver,
   carryLabel,
   carryBusy,
@@ -458,6 +457,7 @@ function DayCard({
   focusId: string | null;
   onChange: (updater: (current: PlannerDay) => PlannerDay) => void;
   onFocusId: (id: string | null) => void;
+  addTask: (afterIndex?: number) => void;
   onCarryOver: () => void;
   carryLabel: string;
   carryBusy: boolean;
@@ -465,17 +465,6 @@ function DayCard({
   const filled = day.tasks.filter((task) => task.text.trim());
   const done = filled.filter((task) => task.done).length;
   const progress = filled.length ? done / filled.length : 0;
-
-  const addTask = (afterIndex?: number) => {
-    const task: PlannerCheckItem = { id: createId('task'), text: '', done: false };
-    onChange((current) => {
-      if (current.tasks.length >= PLANNER_LIMITS.tasksPerDay) return current;
-      const tasks = [...current.tasks];
-      tasks.splice(afterIndex === undefined ? tasks.length : afterIndex + 1, 0, task);
-      return { ...current, tasks };
-    });
-    onFocusId(task.id);
-  };
 
   const addNote = () => {
     const note = { id: createId('note'), text: '' };
@@ -497,109 +486,104 @@ function DayCard({
       <header className="planner-day__head">
         <div className="planner-day__title">
           <h3>{WEEKDAY_FULL[index]}</h3>
-          <span className="admin-hint">{formatDayShort(date)}{isToday ? ' · сегодня' : ''}</span>
+          <span className="admin-hint">{formatDayShort(date)}{isToday && <small>Сегодня</small>}</span>
         </div>
-        {filled.length > 0 && (
-          <ProgressRing
-            value={progress}
-            size="sm"
-            label={`Прогресс дня: выполнено ${done} из ${filled.length}`}
-          >
-            <span className="planner-ring__value">{formatPercent(progress)}</span>
-          </ProgressRing>
-        )}
-        {filled.length > 0 && (
-          <dl className="planner-day__counts">
-            <div><dt>Выполнено</dt><dd>{done}</dd></div>
-            <div><dt>Осталось</dt><dd>{Math.max(0, filled.length - done)}</dd></div>
-          </dl>
-        )}
         {filled.length > done && (
           <button
             type="button"
             className="planner-day__carry"
+            title={carryBusy ? 'Переношу…' : carryLabel}
             onClick={onCarryOver}
             disabled={carryBusy}
           >
             <CornerDownRight aria-hidden="true" />
-            {carryBusy ? 'Переношу…' : carryLabel}
+            <span className="sr-only">{carryBusy ? 'Переношу…' : carryLabel}</span>
           </button>
         )}
+        <ProgressRing
+          value={progress}
+          size="sm"
+          label={`Прогресс дня: выполнено ${done} из ${filled.length}`}
+        >
+          <span className="planner-ring__value">{formatPercent(progress)}</span>
+        </ProgressRing>
       </header>
 
-      {day.tasks.length > 0 && (
-        <ul className="planner-list">
-          {day.tasks.map((task, taskIndex) => (
-            <CheckRow
-              key={task.id}
-              item={task}
-              index={taskIndex}
-              placeholder="Задача"
-              maxLength={PLANNER_LIMITS.taskText}
-              focusId={focusId}
-              removeLabel="Удалить задачу"
-              onToggle={(value) => onChange((current) => ({
-                ...current,
-                tasks: current.tasks.map((item) => (item.id === task.id ? { ...item, done: value } : item)),
-              }))}
-              onText={(text) => onChange((current) => ({
-                ...current,
-                tasks: current.tasks.map((item) => (item.id === task.id ? { ...item, text } : item)),
-              }))}
-              onRemove={() => onChange((current) => ({
-                ...current,
-                tasks: current.tasks.filter((item) => item.id !== task.id),
-              }))}
-              onEnter={() => addTask(taskIndex)}
-            />
-          ))}
-        </ul>
-      )}
-      {day.notes.length > 0 && (
-        <section className="planner-day__notes" aria-label={`Заметки дня · ${WEEKDAY_FULL[index]}`}>
-          <h4>Заметки дня</h4>
-          <ul className="planner-notes">
-            {day.notes.map((note, noteIndex) => (
-              <li key={note.id} className="planner-note">
-                <span className="planner-row__index" aria-hidden="true">{noteIndex + 1}</span>
-                <AutoTextarea
-                  value={note.text}
-                  onChange={(text) => onChange((current) => ({
-                    ...current,
-                    notes: current.notes.map((item) => (item.id === note.id ? { ...item, text } : item)),
-                  }))}
-                  placeholder="Заметка"
-                  maxLength={PLANNER_LIMITS.noteText}
-                  ariaLabel={`Заметка ${noteIndex + 1}`}
-                  focusOnMount={focusId === note.id}
-                />
-                <button
-                  type="button"
-                  className="planner-row__remove"
-                  onClick={() => onChange((current) => ({
-                    ...current,
-                    notes: current.notes.filter((item) => item.id !== note.id),
-                  }))}
-                  aria-label={`Удалить заметку ${noteIndex + 1}`}
-                >
-                  <Trash2 aria-hidden="true" />
-                </button>
-              </li>
+      <div className="planner-day__entries">
+        {!day.tasks.length && !day.notes.length && <p className="admin-hint">Нет задач</p>}
+        {day.tasks.length > 0 && (
+          <ul className="planner-list">
+            {day.tasks.map((task, taskIndex) => (
+              <CheckRow
+                key={task.id}
+                item={task}
+                index={taskIndex}
+                placeholder="Задача"
+                maxLength={PLANNER_LIMITS.taskText}
+                focusId={focusId}
+                removeLabel="Удалить задачу"
+                onToggle={(value) => onChange((current) => ({
+                  ...current,
+                  tasks: current.tasks.map((item) => (item.id === task.id ? { ...item, done: value } : item)),
+                }))}
+                onText={(text) => onChange((current) => ({
+                  ...current,
+                  tasks: current.tasks.map((item) => (item.id === task.id ? { ...item, text } : item)),
+                }))}
+                onRemove={() => onChange((current) => ({
+                  ...current,
+                  tasks: current.tasks.filter((item) => item.id !== task.id),
+                }))}
+                onEnter={() => addTask(taskIndex)}
+              />
             ))}
           </ul>
-        </section>
-      )}
+        )}
+        {day.notes.length > 0 && (
+          <section className="planner-day__notes" aria-label={`Заметки дня · ${WEEKDAY_FULL[index]}`}>
+            <h4>Заметки дня</h4>
+            <ul className="planner-notes">
+              {day.notes.map((note, noteIndex) => (
+                <li key={note.id} className="planner-note">
+                  <span className="planner-row__index" aria-hidden="true">{noteIndex + 1}</span>
+                  <AutoTextarea
+                    value={note.text}
+                    onChange={(text) => onChange((current) => ({
+                      ...current,
+                      notes: current.notes.map((item) => (item.id === note.id ? { ...item, text } : item)),
+                    }))}
+                    placeholder="Заметка"
+                    maxLength={PLANNER_LIMITS.noteText}
+                    ariaLabel={`Заметка ${noteIndex + 1}`}
+                    focusOnMount={focusId === note.id}
+                  />
+                  <button
+                    type="button"
+                    className="planner-row__remove"
+                    onClick={() => onChange((current) => ({
+                      ...current,
+                      notes: current.notes.filter((item) => item.id !== note.id),
+                    }))}
+                    aria-label={`Удалить заметку ${noteIndex + 1}`}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
       <div className="planner-day__actions">
         <AddButton
           label="Добавить задачу"
           onClick={() => addTask()}
           disabled={day.tasks.length >= PLANNER_LIMITS.tasksPerDay}
         />
-        <AddButton
-          label="Добавить заметку"
-          onClick={addNote}
-          disabled={day.notes.length >= PLANNER_LIMITS.notesPerDay}
-        />
+        <button type="button" className="planner-add planner-add--note" aria-label="Добавить заметку"
+          onClick={addNote} disabled={day.notes.length >= PLANNER_LIMITS.notesPerDay}>
+          <NotebookPen aria-hidden="true" /> Заметки
+        </button>
       </div>
     </article>
   );
@@ -818,7 +802,8 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
   const [localMode, setLocalMode] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [allDays, setAllDays] = useState(false);
+  const [allDays, setAllDays] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches === true);
+  const [showTemplate, setShowTemplate] = useState(false);
   const [activeDay, setActiveDay] = useState(() => {
     const index = todayIndexIn(currentWeekStart());
     return index === -1 ? 0 : index;
@@ -862,7 +847,8 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
 
   const dates = useMemo(() => weekDates(weekStart), [weekStart]);
   const stats = useMemo(() => computeStats(data), [data]);
-  const todayIndex = useMemo(() => todayIndexIn(weekStart), [weekStart]);
+  const todayIso = toIsoDate(new Date());
+  const todayIndex = dates.findIndex((date) => toIsoDate(date) === todayIso);
 
   const flush = useCallback(async () => {
     if (timerRef.current) {
@@ -1363,6 +1349,41 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
     if (scheduleSave(weekStart, offeredDraft.data)) removePlannerDraft(offeredDraft.key, offeredDraft.savedAt);
   };
 
+  const addDayTask = (index: number, afterIndex?: number) => {
+    if (!weekReady || loadError || dataRef.current.days[index].tasks.length >= PLANNER_LIMITS.tasksPerDay) return;
+    const task: PlannerCheckItem = { id: createId('task'), text: '', done: false };
+    update((current) => ({
+      ...current,
+      days: current.days.map((day, i) => {
+        if (i !== index) return day;
+        const tasks = [...day.tasks];
+        tasks.splice(afterIndex === undefined ? tasks.length : afterIndex + 1, 0, task);
+        return { ...day, tasks };
+      }),
+    }));
+    setFocusId(task.id);
+  };
+
+  const addToday = () => {
+    const index = todayIndexIn(weekStart);
+    if (index < 0) {
+      goToWeek(currentWeekStart());
+      return;
+    }
+    setActiveDay(index);
+    setJournalDay(index);
+    addDayTask(index);
+  };
+
+  const jumpTo = (id: string) => {
+    const section = document.getElementById(id);
+    if (id === 'planner-workspace' && !section?.firstElementChild) {
+      onWorkspaceNavigate?.({ section: 'clients' });
+      return;
+    }
+    section?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
+
   const addGoal = () => {
     const goal: PlannerCheckItem = { id: createId('goal'), text: '', done: false };
     update((current) => (
@@ -1414,10 +1435,35 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
           }}>Загрузить версию из базы</button>
         ) : <button type="button" className="admin-button admin-button--compact" onClick={() => goToWeek(conflictWeeks[0])}>Открыть неделю с конфликтом</button>}
       </div>}
-      <section className="admin-card admin-card--hero planner-hero" aria-labelledby="planner-title">
-        <div className="planner-hero__top">
-          <div>
-            <h2 id="planner-title" className="admin-title">Планер недели</h2>
+      <section className="planner-hero" aria-labelledby="planner-title">
+        <div className="planner-toolbar">
+          <h2 id="planner-title" className="admin-title">Планер недели</h2>
+          <button type="button" className="planner-template-toggle" aria-controls="planner-template"
+            aria-expanded={showTemplate} onClick={() => setShowTemplate(!showTemplate)}>
+            <Repeat aria-hidden="true" /> Шаблон недели
+          </button>
+          <div className="planner-weeknav">
+            <button
+              type="button"
+              className="planner-icon-button"
+              onClick={() => goToWeek(shiftWeek(weekStart, -1))}
+              aria-label="Предыдущая неделя"
+            >
+              <ChevronLeft aria-hidden="true" />
+            </button>
+            <WeekPicker weekStart={weekStart} onSelect={goToWeek} />
+            <button
+              type="button"
+              className="planner-icon-button"
+              onClick={() => goToWeek(shiftWeek(weekStart, 1))}
+              aria-label="Следующая неделя"
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+          <div className="planner-mode" role="group" aria-label="Показывать задачи">
+            <button type="button" aria-pressed={!allDays} onClick={() => setAllDays(false)}>День</button>
+            <button type="button" aria-pressed={allDays} onClick={() => setAllDays(true)}>Вся неделя</button>
           </div>
           <div className="planner-hero__state">
             <span className={saveBadge.className} role="status" aria-atomic="true">
@@ -1430,34 +1476,19 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
               </button>
             )}
           </div>
-        </div>
-
-        <div className="planner-weeknav">
-          <button
-            type="button"
-            className="planner-icon-button"
-            onClick={() => goToWeek(shiftWeek(weekStart, -1))}
-            aria-label="Предыдущая неделя"
-          >
-            <ChevronLeft aria-hidden="true" />
-          </button>
-          <WeekPicker weekStart={weekStart} onSelect={goToWeek} />
-          <button
-            type="button"
-            className="planner-icon-button"
-            onClick={() => goToWeek(shiftWeek(weekStart, 1))}
-            aria-label="Следующая неделя"
-          >
-            <ChevronRight aria-hidden="true" />
-          </button>
-          {weekStart !== currentWeekStart() && (
-            <button type="button" className="admin-button admin-button--compact" onClick={() => goToWeek(currentWeekStart())}>
-              Сегодня
+          {todayIndex >= 0 ? (
+            <button type="button" className="admin-button admin-button--primary planner-today" onClick={addToday}
+              disabled={!weekReady || Boolean(loadError) || data.days[todayIndex].tasks.length >= PLANNER_LIMITS.tasksPerDay}>
+              <Plus aria-hidden="true" /> Добавить задачу на сегодня
+            </button>
+          ) : (
+            <button type="button" className="admin-button planner-today" onClick={() => goToWeek(currentWeekStart())}>
+              <CalendarDays aria-hidden="true" /> Сегодня
             </button>
           )}
         </div>
 
-        <div className="planner-template">
+        <div id="planner-template" className="planner-template" hidden={!showTemplate}>
           <div className="planner-template__info">
             <strong><Repeat aria-hidden="true" /> Шаблон недели</strong>
             <span className="admin-hint">
@@ -1505,8 +1536,6 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
         )}
       </section>
 
-
-
       {loading && (
         <div className="admin-empty" role="status">
           <Loader2 aria-hidden="true" className="animate-spin" />
@@ -1536,128 +1565,8 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
         </div>
       )}
       {!loading && !loadError && (
-        <div className="orbit-planner-summary">
-          <div className="planner-overview">
-            <section className="admin-card planner-total" aria-label="Итог недели">
-              <ProgressRing
-                value={stats.progress}
-                size="lg"
-                label={`Прогресс недели: выполнено ${stats.done} из ${withPlural(stats.total, ['задачи', 'задач', 'задач'])}`}
-              >
-                <span className="planner-ring__hero">{formatPercent(stats.progress)}</span>
-                <span className="planner-ring__caption">выполнено</span>
-              </ProgressRing>
-              <p className="planner-total__caption">
-                {stats.total > 0
-                  ? `${stats.done} из ${withPlural(stats.total, ['задачи', 'задач', 'задач'])} недели`
-                  : 'Задач пока нет — добавьте первую в любой день'}
-              </p>
-            </section>
-
-            <section className="admin-card planner-chart-card" aria-label="График прогресса недели">
-              <WeekProgressChart
-                days={stats.days}
-                dates={dates}
-                bestDayIndex={stats.bestDayIndex}
-                activeIndex={activeDay}
-                todayIndex={todayIndex}
-                onSelectDay={(index) => {
-                  setActiveDay(index);
-                  setJournalDay(index);
-                  setJournalExpanded(true);
-                  setAllDays(false);
-                  const days = document.getElementById('planner-days');
-                  days?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-                }}
-              />
-            </section>
-          </div>
-
-          <div className="planner-stats">
-            <div className="admin-card planner-stat" data-tone="tasks">
-              <span className="planner-stat__label"><span className="planner-stat__icon"><ListChecks aria-hidden="true" /></span> Задачи</span>
-              <strong className="planner-stat__value">{stats.total}</strong>
-            </div>
-            <div className="admin-card planner-stat" data-tone="done">
-              <span className="planner-stat__label"><span className="planner-stat__icon"><CheckCircle2 aria-hidden="true" /></span> Готово</span>
-              <strong className="planner-stat__value">{stats.done}</strong>
-            </div>
-            <div className="admin-card planner-stat" data-tone="best">
-              <span className="planner-stat__label"><span className="planner-stat__icon"><Trophy aria-hidden="true" /></span> Лучший день</span>
-              <strong className="planner-stat__value planner-stat__value--text">
-                {stats.bestDayIndex === -1 ? '—' : WEEKDAY_SHORT[stats.bestDayIndex]}
-              </strong>
-            </div>
-            <div className="admin-card planner-stat" data-tone="goals">
-              <span className="planner-stat__label"><span className="planner-stat__icon"><Target aria-hidden="true" /></span> Цели</span>
-              <strong className="planner-stat__value">{stats.goalsDone}<span className="planner-stat__of"> / {stats.goalsTotal}</span></strong>
-            </div>
-            <div className="admin-card planner-stat" data-tone="habits">
-              <span className="planner-stat__label"><span className="planner-stat__icon"><Repeat aria-hidden="true" /></span> Привычки</span>
-              <strong className="planner-stat__value">
-                {stats.habitSlots ? formatPercent(stats.habitChecks / stats.habitSlots) : '—'}
-              </strong>
-            </div>
-          </div>
-
-        </div>
-      )}
-      <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} all />
-      {!loading && !loadError && (
         <>
-          <section className="admin-card planner-section" aria-labelledby="planner-goals">
-            <div className="planner-section__head">
-              <div>
-                <h3 id="planner-goals" className="admin-card-title">Цели недели</h3>
-                <p className="admin-hint">Коротко и измеримо: «3&nbsp;тренировки», «10 сценариев&nbsp;рилсов».</p>
-              </div>
-              <span className="admin-state">{stats.goalsDone} из {stats.goalsTotal}</span>
-            </div>
-            {data.goals.length > 0 && <ul className="planner-list planner-list--goals">
-              {data.goals.map((goal, index) => (
-                <CheckRow
-                  key={goal.id}
-                  item={goal}
-                  index={index}
-                  ordered
-                  placeholder="Цель"
-                  maxLength={PLANNER_LIMITS.goalText}
-                  focusId={focusId}
-                  removeLabel="Удалить цель"
-                  onToggle={(value) => update((current) => ({
-                    ...current,
-                    goals: current.goals.map((item) => (item.id === goal.id ? { ...item, done: value } : item)),
-                  }))}
-                  onText={(text) => update((current) => ({
-                    ...current,
-                    goals: current.goals.map((item) => (item.id === goal.id ? { ...item, text } : item)),
-                  }))}
-                  onRemove={() => update((current) => ({
-                    ...current,
-                    goals: current.goals.filter((item) => item.id !== goal.id),
-                  }))}
-                  onEnter={addGoal}
-                />
-              ))}
-            </ul>}
-            <div className="planner-goals-actions">
-              {data.goals.length === 0 && <p className="admin-hint">Пока целей нет. Добавьте до&nbsp;{PLANNER_LIMITS.goals} штук.</p>}
-              <AddButton label="Добавить цель" onClick={addGoal} disabled={data.goals.length >= PLANNER_LIMITS.goals} />
-            </div>
-          </section>
-
-          <section className="planner-section planner-section--days" aria-labelledby="planner-days">
-            <div className="planner-section__head planner-section__head--bare">
-              <div>
-                <h3 id="planner-days" className="admin-card-title">Дни недели</h3>
-                <p className="admin-hint">Enter — новая задача, Shift+Enter — перенос строки.</p>
-              </div>
-              <div className="planner-mode" role="group" aria-label="Показывать задачи">
-                <button type="button" aria-pressed={!allDays} onClick={() => setAllDays(false)}>День</button>
-                <button type="button" aria-pressed={allDays} onClick={() => setAllDays(true)}>Вся неделя</button>
-              </div>
-            </div>
-
+          <section id="planner-days" className="planner-section planner-section--days" aria-label="Дни недели">
             {!allDays && (
               <WeekStrip dates={dates} stats={stats.days} todayIndex={todayIndex} activeDay={activeDay}
                 onSelect={(index) => { setActiveDay(index); setJournalDay(index); setJournalExpanded(true); }} />
@@ -1673,6 +1582,7 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
                   isToday={todayIndex === index}
                   focusId={focusId}
                   onFocusId={setFocusId}
+                  addTask={(afterIndex) => addDayTask(index, afterIndex)}
                   onChange={(updater) => update((current) => ({
                     ...current,
                     days: current.days.map((day, dayIndex) => (dayIndex === index ? updater(day) : day)),
@@ -1688,9 +1598,91 @@ export default function AdminPlanner({ password, onWorkspaceNavigate }: { passwo
                   }
                 />
               ))}
+              <section className="planner-goals" aria-labelledby="planner-goals">
+                <header className="planner-day__head">
+                  <Target aria-hidden="true" />
+                  <h3 id="planner-goals">{data.goals.length > 1 ? 'Цели недели' : 'Цель недели'}</h3>
+                  {stats.goalsTotal > 0 && <span className="admin-hint">{stats.goalsDone} из {stats.goalsTotal}</span>}
+                </header>
+                <div className="planner-day__entries">
+                  {!data.goals.length && <p className="admin-hint">Пока целей нет</p>}
+                  <ul className="planner-list planner-list--goals">
+                    {data.goals.map((goal, index) => (
+                      <CheckRow
+                        key={goal.id}
+                        item={goal}
+                        index={index}
+                        placeholder="Цель"
+                        maxLength={PLANNER_LIMITS.goalText}
+                        focusId={focusId}
+                        removeLabel="Удалить цель"
+                        onToggle={(value) => update((current) => ({
+                          ...current,
+                          goals: current.goals.map((item) => (item.id === goal.id ? { ...item, done: value } : item)),
+                        }))}
+                        onText={(text) => update((current) => ({
+                          ...current,
+                          goals: current.goals.map((item) => (item.id === goal.id ? { ...item, text } : item)),
+                        }))}
+                        onRemove={() => update((current) => ({
+                          ...current,
+                          goals: current.goals.filter((item) => item.id !== goal.id),
+                        }))}
+                        onEnter={addGoal}
+                      />
+                    ))}
+                  </ul>
+                </div>
+                <div className="planner-goals-actions">
+                  <AddButton label="Добавить цель" onClick={addGoal} disabled={data.goals.length >= PLANNER_LIMITS.goals} />
+                </div>
+              </section>
             </div>
           </section>
 
+          <section className="planner-summary" aria-labelledby="planner-progress">
+            <div className="planner-summary__total">
+              <ProgressRing
+                value={stats.progress}
+                size="lg"
+                label={`Прогресс недели: выполнено ${stats.done} из ${withPlural(stats.total, ['задачи', 'задач', 'задач'])}`}
+              >
+                <span className="planner-ring__hero">{formatPercent(stats.progress)}</span>
+                <span className="planner-ring__caption">выполнено</span>
+              </ProgressRing>
+              <div>
+                <h3 id="planner-progress">Прогресс недели</h3>
+                <p>{stats.total ? `${stats.done} из ${withPlural(stats.total, ['задачи', 'задач', 'задач'])}` : 'Пока нет задач'}</p>
+                {stats.bestDayIndex >= 0 && <span className="admin-hint">Лучший день · {WEEKDAY_FULL[stats.bestDayIndex]}</span>}
+                {stats.habitSlots > 0 && <span className="admin-hint">Привычки · {formatPercent(stats.habitChecks / stats.habitSlots)}</span>}
+              </div>
+            </div>
+            <WeekProgressChart
+              days={stats.days}
+              dates={dates}
+              activeIndex={activeDay}
+              todayIndex={todayIndex}
+              onSelectDay={(index) => {
+                setActiveDay(index);
+                setJournalDay(index);
+                setJournalExpanded(true);
+                setAllDays(false);
+                jumpTo('planner-days');
+              }}
+            />
+            <nav className="planner-summary__links" aria-label="Перейти из планера">
+              <button type="button" onClick={() => jumpTo('planner-workspace')}><Users aria-hidden="true" /> Клиенты и проекты</button>
+              <button type="button" onClick={() => jumpTo('planner-habits')}><Layers aria-hidden="true" /> Трекер привычек</button>
+              <button type="button" onClick={() => jumpTo('planner-journal')}><BookOpen aria-hidden="true" /> Дневник</button>
+            </nav>
+          </section>
+        </>
+      )}
+      <div id="planner-workspace">
+        <WorkspaceFocus password={password} onNavigate={onWorkspaceNavigate} all />
+      </div>
+      {!loading && !loadError && (
+        <>
           <section className="admin-card planner-section" aria-labelledby="planner-habits">
             <div className="planner-section__head">
               <div>
