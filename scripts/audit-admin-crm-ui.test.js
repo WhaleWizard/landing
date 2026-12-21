@@ -170,6 +170,27 @@ async function mount(Component, props) {
   };
 }
 
+test('подтверждение удаления не перемонтирует открытую карточку и возвращает введённую фразу', async (t) => {
+  t.mock.method(window, 'scrollTo', () => {}); // В jsdom нет прокрутки окна.
+  const { AdminPromptProvider, promptAsk } = await bundle(`
+    export { AdminPromptProvider, promptAsk } from './src/app/components/admin/AdminPrompt';
+  `);
+  const { container, unmount } = await mount(AdminPromptProvider, { children: createElement('input', { name: 'draft' }) });
+  try {
+    const draft = container.querySelector('[name=draft]');
+    draft.value = 'Черновик';
+    let answer;
+    await act(async () => { answer = promptAsk({ title: 'Удалить проект?' }); });
+    assert.equal(container.querySelector('[name=draft]'), draft);
+    await type(document.querySelector('#admin-prompt-input'), 'УДАЛИТЬ 7');
+    await click(document.querySelector('.admin-confirm button[type=submit]'));
+    assert.equal(await answer, 'УДАЛИТЬ 7');
+    assert.equal(container.querySelector('[name=draft]').value, 'Черновик');
+  } finally {
+    await unmount();
+  }
+});
+
 test('чек-лист открывается при повреждённых отметках и сохраняет корректные пользовательские пункты', async () => {
   const checkedKey = 'ww_launchpad_checked';
   const customKey = 'ww_launchpad_custom';

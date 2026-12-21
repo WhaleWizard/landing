@@ -88,14 +88,14 @@ export function AdminPromptProvider({ children }: { children: ReactNode }) {
     return () => window.cancelAnimationFrame(frame);
   }, [state]);
 
-  if (!state) return <>{children}</>;
-
-  const { options } = state;
+  // Сохраняем позицию children при открытии и закрытии окна, иначе React
+  // перемонтирует раздел и оборвёт действие, которое ждёт ответа.
+  const options = state?.options;
 
   return (
     <>
       {children}
-      <AdminOverlay>
+      {options && <AdminOverlay>
       <div
         className="admin-confirm"
         role="dialog"
@@ -149,7 +149,7 @@ export function AdminPromptProvider({ children }: { children: ReactNode }) {
           </div>
         </form>
       </div>
-      </AdminOverlay>
+      </AdminOverlay>}
     </>
   );
 }
