@@ -1,3 +1,4 @@
+import { LeadProject } from './workspace/QuickProject';
 import { joinAmounts } from './AttributionCharts';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import AdminOverlay from './AdminOverlay';
@@ -627,6 +628,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
   // Автооценка пересчитывается из самой заявки и ничего не перезаписывает:
   // ручной ползунок остаётся главным, кнопка «Применить» — предложением.
   const autoScore = useMemo(() => suggestLeadScore(lead), [lead]);
+  const [paymentOpen, setPaymentOpen] = useState(false);
   const [clientLink, setClientLink] = useState<{ id: number; name: string } | null>(null);
   const [clientBusy, setClientBusy] = useState(false);
   const clientPending = useRef(false);
@@ -777,7 +779,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
     try {
       const confirmed = await confirmAsk({
         title: `Завести клиента из сделки «${lead.name || 'без имени'}»?`,
-        description: 'Создам карточку в разделе «Клиенты», перенесу имя и контакт. Сделка перейдёт в «Выиграны». Чек и договор заполните в карточке.',
+        description: 'Создам карточку в разделе «Клиенты», перенесу имя и контакт. Сделка перейдёт в «Выиграны». В этой же заявке можно будет начать проект и записать оплату.',
         confirmLabel: 'Завести клиента',
       });
       if (!confirmed) return;
@@ -806,7 +808,8 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
       setClientLink({ id: payload.clientId, name: lead.name });
       await load(true);
       onChanged();
-      notify.success('Клиент заведён', 'Карточка ждёт в разделе «Клиенты» — заполните чек и договор.');
+      setPaymentOpen(true);
+      notify.success('Клиент заведён', 'Здесь же можно начать проект и записать предоплату.');
     } catch (convertError) {
       notify.error('Не удалось завести клиента', convertError instanceof Error ? convertError.message : undefined);
     } finally {
@@ -1051,7 +1054,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
           <strong>{clientLink ? 'Клиент заведён' : 'Стал клиентом?'}</strong>
           <span>
             {clientLink
-              ? 'Из карточки клиента можно открыть проекты и счета.'
+              ? 'Сумма сделки не считается поступлением. Запишите полученные деньги отдельно.'
               : 'Перенесём контакты в карточку клиента и отметим сделку как выигранную.'}
           </span>
         </div>
@@ -1065,6 +1068,12 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
           </button>
         )}
       </div>
+      {clientLink && <div className="admin-stack">
+        <button type="button" className="admin-button admin-button--primary" aria-expanded={paymentOpen} onClick={() => setPaymentOpen(v => !v)}>
+          {paymentOpen ? 'Скрыть проект и оплату' : 'Проект и оплата'}
+        </button>
+        {paymentOpen && <LeadProject key={clientLink.id} password={password} clientId={clientLink.id} />}
+      </div>}
 
       <div className="admin-crm-form-grid">
         <AdminSelect label="Этап сделки" value={draft.pipeline_stage} options={PIPELINE_STAGES} onValueChange={(value) => setDraft({ ...draft, pipeline_stage: value as PipelineStage })} />
@@ -2098,6 +2107,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
         ))}
       </div>
 
+      <TrashPanel password={password} onChanged={() => void load(true)} refreshToken={trashVersion} inspectLead={trashInspect} />
       {view === 'analytics' ? <CrmAnalytics password={password} onNavigate={onNavigate} refreshToken={trashVersion} /> : null}
 
       {view === 'calendar' ? (
@@ -2666,7 +2676,6 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
           </div></AdminOverlay>
         ) : null}
 
-      <TrashPanel password={password} onChanged={() => void load(true)} refreshToken={trashVersion} inspectLead={trashInspect} />
       {facets?.services?.length ? <p className="admin-meta">Источники в текущей базе: {facets.services.slice(0, 5).map((item) => `${item.value} · ${item.count}`).join(', ')}</p> : null}
       </>
       ) : null}

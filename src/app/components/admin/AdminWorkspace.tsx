@@ -1,3 +1,5 @@
+import QuickProject from './workspace/QuickProject';
+import RemoveCrmRecord from './workspace/RemoveCrmRecord';
 import { typographText } from "../../utils/typography";
 import {
   useWorkspaceGuard,
@@ -110,9 +112,10 @@ export default function AdminWorkspace({
   onNavigate: navigateExternal,
   onRegisterLeaveGuard,
 }: Props) {
+  const [paymentDirty, setPaymentDirty] = useState(false);
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const beforeNavigate=useWorkspaceNavigation(onRegisterLeaveGuard);
-  const openForm=(next:WorkspaceFormState)=>beforeNavigate(()=>setForm(next));
+  const openForm=(next:WorkspaceFormState)=>beforeNavigate(()=>{setPaymentDirty(false);setForm(next);});
   const store = useWorkspace(password),
     { data } = store;
   const [selected, setSelected] = useState<number | null>(
@@ -146,7 +149,7 @@ export default function AdminWorkspace({
     setInvoiceId(target?.invoiceId || null);
     setTab(projectTab(target?.tab));
   }, [target?.nonce, target?.workId, target?.invoiceId, target?.tab]);
-  useWorkspaceGuard(Boolean(form) || invoiceDirty, onRegisterLeaveGuard);
+  useWorkspaceGuard(Boolean(form) || invoiceDirty || paymentDirty, onRegisterLeaveGuard);
 
   const visible = useMemo(() => {
     if (!data) return [];
@@ -199,6 +202,7 @@ export default function AdminWorkspace({
   const onNavigate=(t:WorkspaceTarget)=>navigateExternal?.({...t,returnTo:{section:'projects',workId:work?.id,clientId:target?.clientId,tab,invoiceId:invoiceId||undefined}});
   const open = (id: number) => {
     setForm(null);
+    setPaymentDirty(false);
     setSelected(id);
     setTab("overview");
     setInvoiceId(null);
@@ -226,6 +230,7 @@ export default function AdminWorkspace({
               <button
                 onClick={() => beforeNavigate(() => {
                   setSelected(null);
+                  setPaymentDirty(false);
                   setInvoiceId(null);
                   setForm(null);
                 })}
@@ -254,6 +259,7 @@ export default function AdminWorkspace({
         </div>
         <div className="ws-toolbar">
           {work ? (
+            <>
             <AdminButton
               tone="quiet"
               onClick={() => openForm({ kind: "work", work })}
@@ -261,6 +267,11 @@ export default function AdminWorkspace({
               <Settings2 />
               Настройки
             </AdminButton>
+            <RemoveCrmRecord password={password} kind="work" id={work.id}
+              disabled={!!form || invoiceDirty || store.busy} onRemoved={() => {
+                setPaymentDirty(false); setSelected(null); setInvoiceId(null); setTab("overview");
+              }} />
+            </>
           ) : (
             <>
               <AdminButton onClick={() => openForm({ kind: "client" })}>
@@ -305,6 +316,7 @@ export default function AdminWorkspace({
               aria-pressed={tab === id}
               onClick={() => beforeNavigate(() => {
                 setForm(null);
+                setPaymentDirty(false);
                 setTab(id);
                 setInvoiceId(null);
               })}
@@ -562,6 +574,8 @@ export default function AdminWorkspace({
         </>
       ) : (
         <>
+          {client && !form && (tab === "overview" || tab === "money") &&
+            <QuickProject key={work.id} store={store} client={client} project={work} onDirty={setPaymentDirty} />}
           {tab === "overview" && (
             <>
               <WorkspaceStats invoices={invoices} today={data.today} />
@@ -967,6 +981,7 @@ export function WorkspaceClient({
   password,
   clientId,
   initialInvoiceId,
+  onRemoved,
   onNavigate: navigateExternal,
   onEdit,
   onCreateCase,
@@ -975,20 +990,22 @@ export function WorkspaceClient({
   password: string;
   clientId: number;
   initialInvoiceId?: number;
+  onRemoved?: () => void;
   onRegisterLeaveGuard?: RegisterLeaveGuard;
   onNavigate?: (t: WorkspaceTarget) => void;
   onEdit?: () => void;
   /** «Собрать кейс» прямо из обзора клиента (FX-02). */
   onCreateCase?: () => void;
 }) {
+  const [paymentDirty, setPaymentDirty] = useState(false);
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const beforeNavigate=useWorkspaceNavigation(onRegisterLeaveGuard);
-  const openForm=(next:WorkspaceFormState)=>beforeNavigate(()=>setForm(next));
+  const openForm=(next:WorkspaceFormState)=>beforeNavigate(()=>{setPaymentDirty(false);setForm(next);});
   const store = useWorkspace(password),
     { data } = store;
   const [form, setForm] = useState<WorkspaceFormState | null>(null),
     [invoiceId, setInvoiceId] = useState<number | null>(initialInvoiceId ?? null);
-  useWorkspaceGuard(Boolean(form) || invoiceDirty, onRegisterLeaveGuard);
+  useWorkspaceGuard(Boolean(form) || invoiceDirty || paymentDirty, onRegisterLeaveGuard);
   const onNavigate=(t:WorkspaceTarget)=>navigateExternal?.({...t,returnTo:{section:'clients',clientId,invoiceId:invoiceId ?? undefined}});
   if (!data)
     return store.loading ? (
@@ -1015,6 +1032,7 @@ export function WorkspaceClient({
           {/* Кнопка была только в полной карточке, на шаг глубже обзора (FX-02). */}
           {onCreateCase && <AdminButton tone="quiet" onClick={()=>beforeNavigate(()=>onCreateCase())}>Собрать кейс</AdminButton>}
           <AdminButton onClick={()=>beforeNavigate(()=>onEdit?.())}>Карточка и договор</AdminButton>
+          {onRemoved && <RemoveCrmRecord password={password} kind="client" id={clientId} disabled={!!form || invoiceDirty || store.busy} onRemoved={onRemoved} />}
         </div>
       </div>
       {form && (
@@ -1037,6 +1055,7 @@ export function WorkspaceClient({
         />
       ) : (
         <>
+          {!form && <QuickProject store={store} client={client} onDirty={setPaymentDirty} />}
           <WorkspaceStats invoices={invoices} today={data.today} client />
           <div className="ws-two-col">
             <div className="ws-stack">

@@ -46,6 +46,12 @@ export interface ClientWork {
   updated_at: string;
 }
 export interface WorkClient {
+  retainer_amount?: number;
+  retainer_currency?: string;
+  billing_day?: number | null;
+  lead_service?: string | null;
+  deal_value?: number | null;
+  deal_currency?: string | null;
   id: number;
   lead_id: number | null;
   name: string;

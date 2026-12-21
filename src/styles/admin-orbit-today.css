@@ -434,6 +434,21 @@
   .admin-root .today-inbox { grid-area: 1 / 1 / 3 / 2; }
   .admin-root .today-agenda { grid-area: 1 / 2 / 2 / 4; }
   .admin-root .today-activity { grid-area: 1 / 4 / 2 / 5; }
+  /* Длинный рейтинг не увеличивает строку с планом и заметкой. */
+  .admin-root .today-activity:has(.today-sources):has(.today-pages .today-rank) {
+    align-self: stretch;
+    contain: size;
+    min-height: 400px;
+    grid-template-rows: fit-content(50%) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .admin-root .today-activity:has(.today-sources):has(.today-pages .today-rank) > .adm-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .admin-root .today-activity .adm-card__head { flex: none; }
+  .admin-root .today-activity :is(.today-rank, .today-sources__list) { min-height: 0; }
   .admin-root .today-deals { grid-area: 3 / 1 / 4 / 3; }
   .admin-root .today-results { grid-area: 2 / 3 / 4 / 5; }
   .admin-root .today-pair > .today-stack { margin-top: var(--today-gap); }

@@ -194,12 +194,143 @@ function checkChanges(result: D1Result) {
     throw new WorkspaceError("Запись уже изменена. Обновите данные.", 409);
 }
 
+// Один шаг из заявки, клиента или проекта. Чек сам по себе не создаёт поступления.
+// Сумму платежа хранит только invoice_payments, состояние счёта меняют триггеры 0044.
+async function quickProject(db: D1Database, body: Record<string, unknown>, today: string) {
+  const clientId = positiveId(body.client_id)!;
+  const workId = positiveId(body.work_id, true);
+  const invoiceId = positiveId(body.invoice_id, true);
+  const key = 'quick:' + requestKey(body.request_key);
+  const intent = choice(body.intent, ['start', 'issue', 'pay']);
+  const amount = amountValue(body.amount)!;
+  const received = intent === 'pay' ? amountValue(body.received)! : 0;
+  const day = intent === 'pay' ? strictDate(body.paid_on, false)! : today;
+  const billing = choice(body.billing, ['monthly', 'one_off']);
+  const period = billing === 'monthly' || (invoiceId && body.period) ? monthValue(body.period) : '';
+  const title = required(body.title, 'Укажите услугу или название проекта');
+  const service = textValue(body.service, 60) || 'other';
+  const cents = Math.round(received * 100);
+  if (day > today) throw new WorkspaceError('Дата поступления не может быть в будущем');
+  if (intent === 'pay' && cents <= 0) throw new WorkspaceError('Укажите сумму поступления');
+  if (intent !== 'start' && !amount) throw new WorkspaceError('Укажите стоимость работы');
+  if (!workId && invoiceId) throw new WorkspaceError('Проверьте связь счёта с проектом');
+  await clientExists(db, clientId);
+  const work = await workExists(db, workId, clientId);
+  const currency = work?.currency || ACCOUNTING_CURRENCY;
+  if (body.currency !== currency) throw new WorkspaceError('Проверьте валюту проекта', 409);
+  const conflict = () => new WorkspaceError('Проект или счёт изменился. Обновите карточку и проверьте поступления.', 409);
+  // Ключ уникален в каждой из трёх таблиц. Потерянный ответ не должен создавать второй счёт.
+  const replay = async () => {
+    const row = await db.prepare(`
+      SELECT w.id,w.client_id,w.title,w.amount,w.billing,w.service,w.currency,w.request_key,
+        i.id AS invoice_id,i.period,i.amount AS total,p.amount_cents,p.paid_on,p.voided_at
+      FROM client_work w
+      LEFT JOIN invoices i ON i.work_id=w.id AND (i.request_key=? OR i.id IN
+        (SELECT invoice_id FROM invoice_payments WHERE request_key=?))
+      LEFT JOIN invoice_payments p ON p.invoice_id=i.id AND p.request_key=?
+      WHERE w.request_key=? OR i.request_key=? OR p.id IS NOT NULL`)
+      .bind(key,key,key,key,key).first<ClientWork & {request_key:string;invoice_id:number|null;period:string;total:number;amount_cents:number|null;paid_on:string;voided_at:string|null}>();
+    if (!row) return null;
+    if (row.client_id !== clientId || (workId ? row.id !== workId : row.request_key !== key) ||
+        row.title !== title || row.service !== service || row.currency !== currency || row.billing !== billing ||
+        (row.invoice_id ? row.total : row.amount) !== amount || (invoiceId && row.invoice_id !== invoiceId) ||
+        (!!row.invoice_id !== (intent !== 'start')) || (row.invoice_id && row.period !== period) ||
+        (row.amount_cents || 0) !== cents || (cents && (row.paid_on !== day || row.voided_at))) throw conflict();
+    return { success: true, workId: row.id, invoiceId: row.invoice_id };
+  };
+  const saved = await replay();
+  if (saved) return saved;
+  // Повтор после потери ответа при возобновлении работы не меняет запись повторно.
+  if (work && intent === 'start' && work.status === 'active' && work.revision === revisionValue(body.revision) + 1 &&
+      work.title === title && work.service === service && work.billing === billing && work.amount === amount)
+    return { success: true, workId };
+  if (work && (work.revision !== revisionValue(body.revision) || work.billing !== billing ||
+      work.title !== title || work.service !== service || work.status === 'cancelled' ||
+      (work.amount && work.amount !== amount && !invoiceId))) throw conflict();
+
+  const queries: D1PreparedStatement[] = [];
+  if (!work) {
+    queries.push(db.prepare(`INSERT INTO client_work
+      (client_id,kind,title,service,status,billing,amount,currency,billing_day,scope,request_key)
+      SELECT id,'project',?,?,'active',?,?,?,COALESCE(billing_day,1),scope_included,?
+      FROM clients WHERE id=? AND status='active' AND NOT EXISTS
+        (SELECT 1 FROM client_work WHERE client_id=? AND kind='project' AND status IN ('proposed','active','paused'))
+        AND (?=0 OR NOT EXISTS (SELECT 1 FROM invoices WHERE client_id=? AND work_id IS NULL
+          AND kind='retainer' AND period=? AND status!='cancelled'))`)
+      .bind(title,service,billing,amount,currency,key,clientId,clientId,
+        Number(intent !== 'start' && billing === 'monthly'),clientId,period));
+  } else if (intent === 'start') {
+    if (!['paused','proposed'].includes(work.status)) throw conflict();
+    const activated = await db.prepare(`UPDATE client_work SET status='active',amount=?,revision=revision+1,updated_at=datetime('now')
+      WHERE id=? AND client_id=? AND revision=? AND EXISTS(SELECT 1 FROM clients WHERE id=? AND status='active')`)
+      .bind(amount,work.id,clientId,work.revision,clientId).run();
+    checkChanges(activated);
+    return { success: true, workId };
+  } else if (!['active','completed'].includes(work.status)) {
+    throw new WorkspaceError('Сначала переведите проект в работу');
+  }
+  if (intent !== 'start' && !invoiceId && billing === 'monthly') {
+    const common = await db.prepare(`SELECT id FROM invoices WHERE client_id=? AND work_id IS NULL
+      AND kind='retainer' AND period=? AND status!='cancelled' LIMIT 1`).bind(clientId,period).first();
+    if (common) throw new WorkspaceError('За этот месяц уже есть общий счёт. Откройте его в финансах.',409);
+  }
+  const workSql = work
+    ? 'SELECT id FROM client_work WHERE id=? AND client_id=? AND revision=?'
+    : 'SELECT id FROM client_work WHERE request_key=? AND client_id=?';
+  const workArgs = work ? [work.id,clientId,work.revision] : [key,clientId];
+  if (intent !== 'start') {
+    const kind = billing === 'monthly' ? 'retainer' : ['consultation','audit','setup'].includes(service) ? service : 'other';
+    if (!invoiceId) {
+      queries.push(db.prepare(`INSERT INTO invoices(client_id,work_id,period,amount,currency,issued_at,status,note,kind,request_key)
+        SELECT client_id,id,?,?,currency,?,'issued',title,?,? FROM client_work w
+        WHERE id IN (${workSql}) AND NOT EXISTS (
+          SELECT 1 FROM invoices i WHERE i.client_id=w.client_id AND i.status!='cancelled'
+            AND (i.work_id=w.id OR (i.work_id IS NULL AND i.kind='retainer' AND w.billing='monthly'))
+            AND (w.billing='one_off' OR i.period=?))`)
+        .bind(period,amount,day,kind,key,...workArgs,period));
+    } else {
+      if (intent !== 'pay') throw conflict();
+      queries.push(db.prepare(`UPDATE invoices SET status='issued',issued_at=COALESCE(issued_at,?),updated_at=datetime('now')
+        WHERE id=? AND work_id IN (${workSql}) AND status='draft' AND amount=? AND currency=? AND period=?`)
+        .bind(day,invoiceId,...workArgs,amount,currency,period));
+    }
+    if (intent === 'pay') {
+      const previous = Number(body.received_cents);
+      if (!Number.isSafeInteger(previous) || previous < 0 || previous + cents > Math.round(amount * 100))
+        throw new WorkspaceError('Платёж превышает остаток по счёту');
+      // При устаревшем остатке подзапрос не вернёт id. Ограничение таблицы откатит весь batch.
+      queries.push(db.prepare(`INSERT INTO invoice_payments(invoice_id,amount_cents,paid_on,request_key)
+        VALUES ((SELECT i.id FROM invoices i WHERE i.work_id IN (${workSql}) AND i.client_id=?
+        AND i.status='issued' AND i.amount=? AND i.currency=? AND i.period=? AND ${invoiceId ? 'i.id=?' : 'i.request_key=?'}
+        AND COALESCE((SELECT sum(amount_cents) FROM invoice_payments WHERE invoice_id=i.id AND voided_at IS NULL),0)=?),?,?,?)`)
+        .bind(...workArgs,clientId,amount,currency,period,invoiceId || key,previous,cents,day,key));
+    }
+  }
+  if (work && !work.amount && !invoiceId && intent !== 'start') {
+    queries.push(db.prepare(`UPDATE client_work SET revision=revision+1,amount=?,updated_at=datetime('now')
+      WHERE id=? AND revision=? AND amount=0 AND EXISTS(SELECT 1 FROM invoices WHERE work_id=? AND request_key=?)`)
+      .bind(amount,work.id,work.revision,work.id,key));
+  }
+  try {
+    await db.batch(queries);
+  } catch (err) {
+    const repeated = await replay();
+    if (repeated) return repeated;
+    if (/PAYMENT_|NOT NULL|UNIQUE constraint/.test(String(err))) throw conflict();
+    throw err;
+  }
+  const result = await replay();
+  if (!result) throw conflict();
+  return result;
+}
+
 export async function workspaceMutation(
   db: D1Database,
   body: Record<string, unknown>,
   today: string,
 ): Promise<Record<string, unknown>> {
   const action = String(body.action || "");
+  if (action === "quick_project") return quickProject(db, body, today);
   if (action === "save_profile") {
     const id = positiveId(body.client_id);
     await clientExists(db, id);

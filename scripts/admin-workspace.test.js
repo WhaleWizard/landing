@@ -756,3 +756,103 @@ test('G-04: getClient returns workspaceMonths merging client_work_months over le
     sqlite.close();
   }
 });
+
+const quick = (client_id, attrs = {}) => ({
+  action: "quick_project", client_id, request_key: randomUUID(), intent: "pay",
+  title: "Ведение Google Ads", billing: "monthly", service: "google", amount: 1200,
+  currency: "USD", period: "2026-11", paid_on: today, received: 1000, received_cents: 0, ...attrs,
+});
+
+test("предоплата за следующий месяц, повтор запроса и доплата по одному счёту", async () => {
+  const { sqlite, db } = create();
+  const cid = client(sqlite);
+  const first = quick(cid);
+  const saved = await logic.workspaceMutation(db, first, today);
+  assert.deepEqual(await logic.workspaceMutation(db, first, today), saved);
+  const [bill] = await logic.readLedgerInvoices(db);
+  assert.equal(bill.work_id, saved.workId);
+  assert.equal(bill.client_id, cid);
+  assert.equal(bill.period, "2026-11");
+  assert.equal(bill.status, "issued");
+  assert.equal(shared.invoiceReceived(bill), 1000);
+  assert.equal(shared.invoiceOutstanding(bill), 200);
+  assert.equal(shared.invoiceReceipts(bill)[0].day, "2026-10-31");
+  const more = quick(cid, {work_id: saved.workId, revision: 1, invoice_id: bill.id, received_cents: 100000, received: 200});
+  await assert.rejects(logic.workspaceMutation(db, {...more, received: 201}, today));
+  await assert.rejects(logic.workspaceMutation(db, {...more, received_cents: 0}, today));
+  await assert.rejects(logic.workspaceMutation(db, {...more, client_id: client(sqlite, "Другой")}, today));
+  await logic.workspaceMutation(db, more, today);
+  await logic.workspaceMutation(db, more, today);
+  const all = await logic.readLedgerInvoices(db);
+  assert.equal(all.length, 1);
+  assert.equal(all[0].status, "paid");
+  assert.equal(shared.invoiceReceived(all[0]), 1200);
+  assert.equal(all[0].payments.length, 2);
+  sqlite.close();
+});
+
+test("старт без оплаты, выставление счёта и защита от дублей проекта", async () => {
+  const { sqlite, db } = create();
+  const cid = client(sqlite);
+  const start = quick(cid, {intent: "start"});
+  const { workId } = await logic.workspaceMutation(db, start, today);
+  await assert.rejects(logic.workspaceMutation(db, quick(cid), today));
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM client_work WHERE status='active'").get().n, 1);
+  assert.equal((await logic.readLedgerInvoices(db)).length, 0);
+  const issue = quick(cid, {work_id:workId, revision:1, intent:"issue"});
+  await logic.workspaceMutation(db,issue,today);
+  await logic.workspaceMutation(db,issue,today);
+  const bills = await logic.readLedgerInvoices(db);
+  assert.equal(bills.length,1);
+  assert.equal(shared.invoiceReceived(bills[0]),0);
+  await assert.rejects(logic.workspaceMutation(db,quick(cid,{work_id:workId,revision:1}),today));
+  assert.equal((await logic.readLedgerInvoices(db)).length,1);
+  sqlite.close();
+});
+
+test("ошибка оплаты откатывает новый проект и счёт, будущая дата отклоняется", async () => {
+  const { sqlite, db } = create();
+  const cid = client(sqlite);
+  await assert.rejects(logic.workspaceMutation(db,quick(cid,{paid_on:"2026-11-01"}),today));
+  sqlite.exec("CREATE TRIGGER broken BEFORE INSERT ON invoice_payments BEGIN SELECT RAISE(ABORT, 'test failure'); END;");
+  await assert.rejects(logic.workspaceMutation(db,quick(cid),today),/test failure/);
+  for(const tab of ["client_work","invoice_payments","invoices"]) assert.equal(sqlite.prepare("SELECT count(*) n FROM "+tab).get().n,0);
+  sqlite.close();
+});
+
+test("стоимость можно указать при первой оплате уже начатой работы", async () => {
+  const { sqlite, db } = create();
+  const cid = client(sqlite);
+  const {workId} = await logic.workspaceMutation(db, quick(cid,{intent:'start', amount:0}), today);
+  const pay = quick(cid, {work_id:workId,revision:1});
+  await logic.workspaceMutation(db,pay,today);
+  await logic.workspaceMutation(db,pay,today);
+  const work = sqlite.prepare('SELECT * FROM client_work WHERE id=?').get(workId);
+  assert.equal(work.amount,1200);
+  assert.equal(work.revision,2);
+  assert.equal((await logic.readLedgerInvoices(db))[0].payments.length,1);
+  sqlite.close();
+});
+
+test("доплата за разовую работу сохраняет месяц прежнего счёта, повтор активации безопасен", async () => {
+  const { sqlite, db } = create();
+  const cid = client(sqlite);
+  const start = quick(cid, { intent: 'start', billing: 'one_off', period: '' });
+  const { workId } = await logic.workspaceMutation(db, start, today);
+  sqlite.prepare("UPDATE client_work SET status='paused',revision=2 WHERE id=?").run(workId);
+  const again = quick(cid,{intent:'start',billing:'one_off',period:'',work_id:workId,revision:2});
+  await logic.workspaceMutation(db,again,today);
+  await logic.workspaceMutation(db,again,today);
+  const issue = quick(cid,{intent:'issue',billing:'one_off',period:'',work_id:workId,revision:3});
+  const {invoiceId} = await logic.workspaceMutation(db,issue,today);
+  sqlite.prepare("UPDATE invoices SET period='2026-10' WHERE id=?").run(invoiceId);
+  const pay = quick(cid,{billing:'one_off',period:'2026-10',work_id:workId,revision:3,invoice_id:invoiceId});
+  await assert.rejects(logic.workspaceMutation(db,{...pay,period:'2026-11'},today));
+  await logic.workspaceMutation(db,pay,today);
+  await logic.workspaceMutation(db,pay,today);
+  const [invoice] = await logic.readLedgerInvoices(db);
+  assert.equal(invoice.period,'2026-10');
+  assert.equal(shared.invoiceReceived(invoice),1000);
+  assert.equal(invoice.payments.length,1);
+  sqlite.close();
+});

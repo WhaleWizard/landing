@@ -1,3 +1,4 @@
+import RemoveCrmRecord from './workspace/RemoveCrmRecord';
 import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorkspaceGuard';
 import { WorkspaceClient } from './AdminWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import CaseBuilderDialog from './CaseBuilderDialog';
 import type { CaseDataDraft } from './caseFromClient';
 import ClientLaunchpad from './ClientLaunchpad';
 import { uploadIdFor } from '../../utils/prepareImageUpload';
+import '../../../styles/admin-client-details.css';
 
 /**
  * Клиенты — то, что начинается после выигранной сделки.
@@ -23,6 +25,7 @@ import { uploadIdFor } from '../../utils/prepareImageUpload';
  */
 
 type ClientStatus = 'active' | 'paused' | 'finished';
+type DetailSection = 'profile' | 'contract' | 'scope' | 'reports' | 'access' | 'notes';
 type AccessStatus = 'waiting' | 'granted' | 'revoked';
 type Health = 'ok' | 'attention' | 'critical';
 
@@ -257,6 +260,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   // догрузила помесячные цифры (FX-02).
   const [caseBuilderPending, setCaseBuilderPending] = useState(false);
   const [selectedId, setSelectedClient] = useState<number | null>(null);
+  const [detailSection, setDetailSection] = useState<DetailSection>('profile');
   const activeClient = useRef<number | null>(null);
   const clientRequest = useRef(0);
   const detailRefresh = useRef(0);
@@ -394,6 +398,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   const setSelectedId = useCallback((id: number | null) => {
     clientRequest.current++;
     activeClient.current = id;
+    setDetailSection('profile');
     setSelectedClient(id);
     setDetailLoading(false);
   }, []);
@@ -469,6 +474,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   const saveClient = async () => {
     if (!draft || savePending.current) return;
     if (!draft.name.trim()) {
+      setDetailSection('profile');
       notify.error('Нужно имя клиента', 'Без него карточку не найти в списке.');
       return;
     }
@@ -500,6 +506,17 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       savePending.current = false;
       setSaving(false);
     }
+  };
+
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener('ww-workspace-changed', refresh);
+    return () => window.removeEventListener('ww-workspace-changed', refresh);
+  }, [load]);
+
+  const afterRemoval = () => {
+    setSelectedId(null);
+    setDraft(null);
   };
 
   const removeClient = async () => {
@@ -649,16 +666,32 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
 
   // ---------- Карточка клиента ----------
   if (selectedId && draft && connectedWorkspace && workspaceOverview) {
-    return <div className="admin-stack admin-stack--lg"><div><button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => { setSelectedId(null); setDraft(null); })}><ArrowLeft />К списку клиентов</button></div><WorkspaceClient key={selectedId} password={password} clientId={selectedId} initialInvoiceId={targetClientId === selectedId ? target?.invoiceId : undefined} onNavigate={onNavigate} onEdit={() => setWorkspaceOverview(false)} onCreateCase={onCreateCase ? () => { setWorkspaceOverview(false); setCaseBuilderPending(true); void refreshDetails(selectedId); } : undefined} onRegisterLeaveGuard={onRegisterLeaveGuard} /></div>;
+    return <div className="admin-stack admin-stack--lg"><div><button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => { setSelectedId(null); setDraft(null); })}><ArrowLeft />К списку клиентов</button></div><WorkspaceClient onRemoved={afterRemoval} key={selectedId} password={password} clientId={selectedId} initialInvoiceId={targetClientId === selectedId ? target?.invoiceId : undefined} onNavigate={onNavigate} onEdit={() => setWorkspaceOverview(false)} onCreateCase={onCreateCase ? () => { setWorkspaceOverview(false); setCaseBuilderPending(true); void refreshDetails(selectedId); } : undefined} onRegisterLeaveGuard={onRegisterLeaveGuard} /></div>;
   }
   if (selectedId !== null && draft) {
     const localTime = clientLocalTime(draft.timezone_offset);
+    const sections: { key: DetailSection; title: string; icon: typeof Users; count?: number; pending?: boolean }[] = [
+      { key: 'profile', title: 'Основное', icon: Users },
+      { key: 'contract', title: 'Договор', icon: CircleDollarSign },
+      { key: 'scope', title: 'Услуги', icon: Briefcase },
+      { key: 'reports', title: 'Отчёты', icon: CalendarClock, count: months.length, pending: !!monthDraft },
+      { key: 'access', title: 'Доступы', icon: KeyRound, count: access.length, pending: !!accessDraft.trim() },
+      { key: 'notes', title: 'Памятки', icon: NotebookPen, count: notes.length, pending: !!noteDraft.trim() },
+    ];
     return (
-      <div className="admin-stack admin-stack--lg clients">
+      <div className="admin-stack admin-stack--lg clients client-details">
         <div className="clients__detail-head">
           <button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => { setSelectedId(null); setDraft(null); })}>
             <ArrowLeft aria-hidden="true" /> К списку
           </button>
+          <div className="client-details__summary">
+            <h2>{draft.name.trim() || (draft.id ? 'Карточка клиента' : 'Новый клиент')}</h2>
+            <p>
+              {draft.company && <span>{draft.company}</span>}
+              <span>{STATUS_OPTIONS.find(option => option.value === draft.status)?.label}</span>
+              {draft.retainer_amount > 0 && <span>Ставка {draft.retainer_amount.toLocaleString('ru-RU')} {draft.retainer_currency} / мес.</span>}
+            </p>
+          </div>
           <div className="clients__detail-actions">
             {connectedWorkspace && draft.id > 0 && <button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => void openClient(draft.id))}>Обзор клиента</button>}
             {draft.lead_id && onOpenLead && (
@@ -671,12 +704,13 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 <Briefcase aria-hidden="true" /> Собрать кейс
               </button>
             )}
-            {draft.id > 0 && (
+            {draft.id > 0 && connectedWorkspace && <RemoveCrmRecord password={password} kind="client" id={draft.id} onRemoved={afterRemoval} disabled={saving || uploading} />}
+            {draft.id > 0 && !connectedWorkspace && (
               <button type="button" className="admin-button admin-button--quiet" onClick={() => void removeClient()}>
                 <Trash2 aria-hidden="true" /> Удалить
               </button>
             )}
-            <button type="button" className="admin-button admin-button--primary" disabled={saving} onClick={() => void saveClient()}>
+            <button type="button" className="admin-button admin-button--primary" disabled={saving || uploading} onClick={() => void saveClient()}>
               <Save aria-hidden="true" /> {saving ? 'Сохраняю…' : 'Сохранить'}
             </button>
           </div>
@@ -704,13 +738,23 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
           </section>
         )}
 
-        <section className="admin-panel adm-card">
+        {/* Скрытая панель остаётся в DOM, чтобы сохранить незаконченный ввод. */}
+        <div className="client-details__switch" role="group" aria-label="Разделы карточки клиента">
+          {sections.slice(0, draft.id > 0 ? sections.length : 3).map(({ key, title, icon: Icon, count, pending }) => (
+            <button key={key} type="button" aria-pressed={detailSection === key} aria-controls={`client-detail-${key}`} onClick={() => setDetailSection(key)}>
+              <Icon aria-hidden="true" />{title}
+              {pending ? <span aria-label="Черновик" role="img" title="Черновик">●</span> : !!count && <span>{count}</span>}
+            </button>
+          ))}
+        </div>
+        {draftChanged && <p className="admin-hint" role="status">Есть несохранённые изменения в карточке клиента.</p>}
+        <section className="admin-panel adm-card" id="client-detail-profile" hidden={detailSection !== 'profile'}>
           <header className="adm-card__head">
             <h3 className="admin-card-title"><Users aria-hidden="true" /> Основное</h3>
             {localTime && <p className="admin-hint">Сейчас у клиента {localTime}</p>}
           </header>
           <div className="admin-crm-form-grid">
-            <label className="admin-field"><span className="admin-label">Имя</span>
+            <label className="admin-field"><span className="admin-label">Имя *</span>
               <input id="admin-client-name" name="clientName" className="admin-input" maxLength={160} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </label>
             <label className="admin-field"><span className="admin-label">Компания</span>
@@ -745,12 +789,13 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
           </div>
         </section>
 
-        <section className="admin-panel adm-card">
+        <section className="admin-panel adm-card" id="client-detail-contract" hidden={detailSection !== 'contract'}>
           <header className="adm-card__head">
             <h3 className="admin-card-title"><CircleDollarSign aria-hidden="true" /> Деньги и договор</h3>
+            <p className="admin-hint">Ставка — сумма по договору за месяц. В «Получено» попадают только платежи с датой поступления.</p>
           </header>
           <div className="admin-crm-form-grid">
-            <label className="admin-field"><span className="admin-label">Чек в месяц, $</span>
+            <label className="admin-field"><span className="admin-label">Ставка в месяц, {draft.retainer_currency}</span>
               <AdminDecimalInput className="admin-input" value={draft.retainer_amount} onValueChange={(amount) => setDraft({ ...draft, retainer_amount: amount ?? 0 })} />
             </label>
             <label className="admin-field"><span className="admin-label">День выставления счёта</span>
@@ -822,10 +867,9 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
           </div>
         </section>
 
-        <section className="admin-panel adm-card">
+        <section className="admin-panel adm-card" id="client-detail-scope" hidden={detailSection !== 'scope'}>
           <header className="adm-card__head">
-            <h3 className="admin-card-title">Что входит в чек</h3>
-            <p className="admin-hint">Границы, записанные один раз, экономят десяток разговоров «а можно ещё вот это по-быстрому».</p>
+            <h3 className="admin-card-title"><Briefcase aria-hidden="true" /> Объём работ и следующий контакт</h3>
           </header>
           <div className="admin-crm-form-grid">
             <label className="admin-field admin-field--wide"><span className="admin-label">Входит</span>
@@ -845,7 +889,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
 
         {draft.id > 0 && (
           <>
-            <section className="admin-panel adm-card">
+            <section className="admin-panel adm-card" id="client-detail-reports" hidden={detailSection !== 'reports'}>
               <header className="adm-card__head adm-card__head--row">
                 <div>
                   <h3 className="admin-card-title"><CalendarClock aria-hidden="true" /> Отчёты и результаты по месяцам</h3>
@@ -944,7 +988,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
               )}
             </section>
 
-            <section className="admin-panel adm-card">
+            <section className="admin-panel adm-card" id="client-detail-access" hidden={detailSection !== 'access'}>
               <header className="adm-card__head">
                 <h3 className="admin-card-title"><KeyRound aria-hidden="true" /> Доступы</h3>
                 <p className="admin-hint">Только факт доступа. Пароли храните в менеджере паролей — в вебе им не место.</p>
@@ -1014,7 +1058,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
               <ClientLaunchpad key={draft.id} clientId={draft.id} clientName={draft.name || ''} />
             )}
 
-            <section className="admin-panel adm-card">
+            <section className="admin-panel adm-card" id="client-detail-notes" hidden={detailSection !== 'notes'}>
               <header className="adm-card__head">
                 <h3 className="admin-card-title"><NotebookPen aria-hidden="true" /> Памятки</h3>
                 <p className="admin-hint">Кто принимает решения, что не любит, как думает. То, что сейчас живёт только в голове.</p>
