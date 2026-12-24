@@ -566,6 +566,8 @@
 .admin-root .media-lightbox__inner { max-width:100%; overflow-wrap:anywhere; }
 .admin-root .media-card { display:flex; flex-direction:column; }
 .admin-root .media-card__body { flex:1; min-width:0; display:flex; flex-direction:column; }
+/* Long folder segments must wrap inside the metadata row, not be clipped by the card. */
+.admin-root .media-card__body > .admin-meta { overflow-wrap: anywhere; }
 .admin-root .media-card__actions { margin-top:auto; flex-wrap:wrap; }
 .admin-root .admin-content .admin-block-search input { box-sizing:border-box; width:100%; padding-inline-start:38px; }
 .admin-root .admin-field--check input[type=checkbox] { flex:0 0 auto; }
