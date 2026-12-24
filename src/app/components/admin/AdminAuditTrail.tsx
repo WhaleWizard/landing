@@ -178,7 +178,10 @@ export default function AdminAuditTrail({
       setHasMore(Boolean(data.hasMore));
       setIsDemo(Boolean(data.isDemo));
     } catch (err) {
-      if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'Не удалось загрузить аудит-лог');
+      if (!request.signal.aborted) {
+        if (!append) { setActivities([]); setTotal(0); setHasMore(false); }
+        setError(err instanceof Error ? err.message : 'Не удалось загрузить аудит-лог');
+      }
     } finally {
       if (activeRequest.current === request) {
         activeRequest.current = null;
@@ -251,7 +254,7 @@ export default function AdminAuditTrail({
             type="button"
             className="admin-button"
             onClick={handleExportCsv}
-            disabled={loading || filteredActivities.length === 0}
+            disabled={loading || Boolean(error) || filteredActivities.length === 0}
             title={total > filteredActivities.length
               ? `Выгрузить загруженные записи: ${filteredActivities.length} из ${total}`
               : 'Выгрузить записи с текущими фильтрами'}

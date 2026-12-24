@@ -1,3 +1,4 @@
+import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router';
 import AccentTitle from './AccentTitle';
@@ -135,6 +136,7 @@ const GUIDE_CONFIGS: Record<CalculatorGuideVariant, GuideConfig> = {
       { to: '/google-ads/', label: 'Контекстная реклама Google Ads', note: 'Поиск, Google Shopping и Performance Max под ключ' },
       { to: '/meta-apps/', label: 'Продвижение мобильных приложений', note: 'Привлечение пользователей iOS и Android с аналитикой SDK/MMP' },
       { to: '/consult/', label: 'Аудит рекламы и консультация ($70)', note: 'Разбор вашей экономики, кабинета и плана теста за 60–90 минут' },
+      { to: '/online-schools/', label: 'Продвижение онлайн-школ', note: 'Посмотрите, как связать регистрации на урок и оплаты обучения' },
       { to: '/marketing-glossary/', label: 'Словарь метрик маркетинга', note: 'Формулы и ограничения CPL, CPA, CAC, ROAS, ROMI, LTV' },
     ],
   },
@@ -183,13 +185,24 @@ const GUIDE_CONFIGS: Record<CalculatorGuideVariant, GuideConfig> = {
       { to: '/meta-ads/', label: 'Таргетированная реклама Meta Ads', note: 'Оптимизация Instagram и Facebook на продажи и статусы CRM' },
       { to: '/google-ads/', label: 'Контекстная реклама Google Ads', note: 'Настройка Search, Shopping и PMax с передачей ценности покупок' },
       { to: '/cases/', label: 'Кейсы с подтверждёнными цифрами', note: 'Примеры проектов с бюджетами, CPL и ROI' },
+      { to: '/online-schools/', label: 'Продвижение онлайн-школ', note: 'Посмотрите, как связать регистрации на урок и оплаты обучения' },
       { to: '/marketing-glossary/', label: 'Словарь маркетинга', note: 'Подробные определения ROAS, ROMI, LTV, CAC, CAPI и MMP' },
     ],
   },
 };
 
+// Same visible questions as the build-time FAQ schema; SPA navigation must not lose it.
+export function calculatorFaqSchema(variant: CalculatorGuideVariant) {
+  const base = 'https://www.whalewzrd.com/' + (variant === 'budget' ? 'calculator/' : 'roi-calculator/');
+  return { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: CALCULATOR_GUIDE_FAQS[variant].map(faq => ({
+    '@type': 'Question', '@id': base + '#faq-' + faq.id, name: faq.question,
+    acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+  })) };
+}
+
 export default function CalculatorSeoGuide({ variant }: { variant: CalculatorGuideVariant }) {
   const config = GUIDE_CONFIGS[variant];
+  const hidden = useIsPathHiddenInNav();
 
   return (
     <section
@@ -286,6 +299,9 @@ export default function CalculatorSeoGuide({ variant }: { variant: CalculatorGui
             {config.faqs.map((faq) => (
               <details
                 key={faq.id}
+                onToggle={(event) => {
+                  if (event.currentTarget.open) void import('../consent/consent').then(({ trackFaqOpen }) => trackFaqOpen(faq.question)).catch(() => {});
+                }}
                 className="group rounded-2xl border border-border/60 bg-background/45 transition-colors open:border-primary/40"
               >
                 <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 text-sm font-semibold text-foreground sm:text-base">
@@ -308,7 +324,7 @@ export default function CalculatorSeoGuide({ variant }: { variant: CalculatorGui
             {typographText(config.linksTitle)}
           </h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {config.links.map((item) => (
+            {config.links.filter((item) => !hidden(item.to)).map((item) => (
               <Link
                 key={item.to}
                 to={item.to}

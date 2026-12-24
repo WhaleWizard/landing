@@ -248,7 +248,7 @@
   margin-top: 25px;
 }
 
-.consult-studio-hero__actions button {
+.consult-studio-hero__actions :is(a, button) {
   min-height: 52px;
   border-radius: 13px;
   padding-inline: 22px;
@@ -482,7 +482,7 @@
     margin-top: 20px;
   }
 
-  .consult-studio-hero__actions button {
+  .consult-studio-hero__actions :is(a, button) {
     width: 100%;
     min-height: 51px;
   }
@@ -552,4 +552,8 @@ html[data-ww-first-screen="/consult"] .consult-studio-hero__content {
   opacity: 1;
   transform: none;
   animation: none;
+}
+
+@media (max-width: 1023px) {
+  .consult-studio-hero__title > span { white-space: normal; overflow-wrap: anywhere; }
 }

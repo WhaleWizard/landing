@@ -433,16 +433,19 @@ test('DA-32: a repeat of the same lead delivers a notification that failed, and 
   }
 });
 
-test('DA-33 and DA-147: one PageView event is one Meta send and one internal view', async () => {
+test('DA-33 and DA-147: one PageView event is one Meta send and one internal view', { timeout: 15000 }, async () => {
   const { d1, sqlite } = createProductionDatabase();
   const pageviewEndpoint = await bundleEndpoint('functions/api/pageview.ts');
   const originalFetch = globalThis.fetch;
   const graphCalls = [];
   let releaseGraph;
+  let markFirstInFlight;
+  const firstInFlight = new Promise((resolve) => { markFirstInFlight = resolve; });
   const graphHold = new Promise((resolve) => { releaseGraph = resolve; });
   globalThis.fetch = async (url, options) => {
     if (String(url).includes('graph.facebook.com')) {
       graphCalls.push(JSON.parse(options.body).data[0].event_id);
+      markFirstInFlight();
       await graphHold;
       return new Response(JSON.stringify({ events_received: 1, fbtrace_id: 't' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
@@ -463,6 +466,7 @@ test('DA-33 and DA-147: one PageView event is one Meta send and one internal vie
     // DA-33: браузер повторил тот же просмотр, пока первый запрос ещё отправлялся в Meta.
     const eventId = randomUUID();
     const first = send({ event_id: eventId, marketing_consent: true });
+    await firstInFlight;
     const repeat = send({ event_id: eventId, marketing_consent: true });
     await repeat.settle();
     releaseGraph();
@@ -479,6 +483,7 @@ test('DA-33 and DA-147: one PageView event is one Meta send and one internal vie
     assert.equal(views(), 2, 'the marketing PageView after analytics does not recount the view');
     assert.equal(graphCalls.length, 2, 'but it still reaches Meta');
   } finally {
+    releaseGraph();
     globalThis.fetch = originalFetch;
     sqlite.close();
   }

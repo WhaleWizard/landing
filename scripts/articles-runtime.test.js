@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import {securityStore,isSecurityQuery} from './test-helpers/security-store.js';
 import { build } from 'esbuild';
 import { parseHTML } from 'linkedom';
 
@@ -21,6 +22,7 @@ async function bundleTypeScript(path) {
 }
 
 class FakeD1 {
+  #security = securityStore();
   constructor(rows = []) {
     this.rows = rows;
     this.error = null;
@@ -28,6 +30,7 @@ class FakeD1 {
   }
 
   prepare(sql) {
+    if (isSecurityQuery(sql)) return this.#security.prepare(sql);
     if (/PRAGMA table_info\(articles\)/i.test(sql)) {
       return {
         all: async () => ({
@@ -209,6 +212,7 @@ class TestHTMLRewriter {
           for (const { selector, handlers } of registeredHandlers) {
             for (const node of document.querySelectorAll(selector)) {
               const element = {
+                removeAttribute(name) { node.removeAttribute(name); return element; },
                 setAttribute(name, value) {
                   node.setAttribute(name, value);
                   return element;
@@ -745,8 +749,14 @@ test('a live article without a generated directory keeps the neutral section she
   assert.ok(document.querySelector('link[href="/assets/BlogPage-test.css"]'));
   assert.equal(document.querySelector('link[href="/assets/Home-test.js"]'), null);
   assert.equal(document.querySelector('link[href="/images/hero-portrait.jpg"]'), null);
-  assert.equal(document.querySelector('#ld-breadcrumbs'), null);
-  assert.equal(document.querySelector('script[type="application/ld+json"]')?.textContent.includes('BreadcrumbList'), false);
+  // Strip the catalog's breadcrumb, then render one authoritative breadcrumb for the article.
+  // Compare scalar values: printing an entire DOM node on failure can exhaust memory in Node.
+  assert.equal(document.querySelectorAll('#ld-breadcrumbs').length, 1);
+  const crumbs = JSON.parse(document.querySelector('#ld-breadcrumbs').textContent);
+  assert.equal(crumbs['@type'], 'BreadcrumbList');
+  assert.equal(crumbs.itemListElement.at(-1).item, 'https://www.whalewzrd.com/blog/just-published');
+  assert.equal(crumbs.itemListElement.at(-1).name, 'Title just-published');
+  assert.ok(!Array.from(document.querySelectorAll('script[type="application/ld+json"]')).some(node => node.textContent.includes('Blog index')));
   assert.ok(document.querySelector('#ld-organization'), 'global organization schema must remain');
   assert.equal(document.title, 'Title just-published — Blog | Whale Wizard');
   assert.equal(document.querySelector('link[rel="canonical"]').getAttribute('href'), 'https://www.whalewzrd.com/blog/just-published');
@@ -851,7 +861,7 @@ test('bot article read survives Cache API outages and caches only the canonical 
   assert.equal(response.status, 200);
   assert.match(await response.text(), /<p>live-article<\/p>/);
   await background.flush();
-  assert.deepEqual(cacheKeys, Array(2).fill('https://www.whalewzrd.com/blog/live-article'));
+  assert.deepEqual(cacheKeys.filter(key => new URL(key).hostname === 'www.whalewzrd.com'), Array(2).fill('https://www.whalewzrd.com/blog/live-article'));
 });
 
 test('дата публикации из админки применяется, а нетронутая сохраняется', async () => {

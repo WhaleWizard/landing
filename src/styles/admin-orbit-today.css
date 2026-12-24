@@ -510,3 +510,15 @@
   .admin-root .today .today-plan__add > svg { top: 14px; }
   .admin-root .today .today-earth h3 { font-size: 15px; }
 }
+
+/* Scrolling lists may clip their viewport, not compress a long task onto the next row. */
+.admin-root .today .today-plan__list > li { flex: 0 0 auto; }
+.admin-root .today .today-plan__text { white-space: normal; overflow-wrap: anywhere; }
+.admin-root .today .today-sources__list { scrollbar-width: thin; }
+@media (hover: none), (pointer: coarse) {
+  .admin-root .today .today-plan__remove, .admin-root .today .today-note__remove { opacity: 1; }
+}
+@media (max-width: 540px) {
+  .admin-root .today .today-note__add { display: grid; grid-template-columns: auto minmax(0,1fr); }
+  .admin-root .today .today-note__add > button { grid-column: 1 / -1; }
+}

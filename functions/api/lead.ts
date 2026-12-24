@@ -1,12 +1,14 @@
+import { safeAttributionValue, safeTrackingPath } from '../../shared/tracking-url';
 import { json, readRequestText } from '../_lib/http';
 import { CACHE_CONTROL } from '../_lib/cache';
 import type { Env } from '../_lib/types';
 import { enforceRateLimit } from '../_lib/rate-limit';
 import { markMetaEventSent, recordMetaDiagnostics, wasMetaEventAlreadySent } from '../_lib/meta-diagnostics';
-import { detectCountryCode, detectDeviceFromUserAgent, postMetaEvents, isConfirmedMetaReceipt, isTrustedTrackingRequest, type MetaApiReceipt } from '../_lib/meta-capi';
-import { enqueueMetaEvent, getOutboxRetryDelaySeconds, markOutboxRetry, markOutboxSent } from '../_lib/meta-outbox';
+import { detectCountryCode, detectDeviceFromUserAgent, postMetaEvents, isConfirmedMetaReceipt, isRetryableMetaResponse, isTrustedTrackingRequest, parseMetaApiReceipt, type MetaApiReceipt } from '../_lib/meta-capi';
+import { enqueueMetaEvent, getOutboxRetryDelaySeconds, markOutboxDeadLetter, markOutboxRetry, markOutboxSent } from '../_lib/meta-outbox';
+import { redactSensitiveText } from '../_lib/redact';
 import { getTrackingSignatureMode, recordTrackingSignatureAudit, shouldRejectBySignature, verifyTrackingSignature } from '../_lib/tracking-signature';
-import { sanitizeUrlQueryParams } from '../_lib/url-sanitize';
+import { sanitizeTrackingReferrer, sanitizeUrlQueryParams } from '../_lib/url-sanitize';
 import { claimLeadNotification, isTelegramConfigured, markLeadTelegramDelivered, releaseLeadNotification, sendLeadToTelegram, storeLead, type StoreLeadResult } from '../_lib/leads';
 import { isTurnstileConfigured, verifyTurnstileToken } from '../_lib/turnstile';
 import { recordFormRejection } from '../_lib/form-guard-stats';
@@ -52,6 +54,7 @@ interface LeadPayload {
   last_touch_url?: string;
   last_touch_at?: string;
   session_id?: string;
+  analytics_consent?: boolean;
   ga_client_id?: string;
   yandex_client_id?: string;
   utm_source?: string;
@@ -149,36 +152,37 @@ function normalizeLeadPayload(payload: LeadPayload): LeadPayload {
     service_slug: sanitizeText(payload.service_slug || '', 80),
     form_id: sanitizeText(payload.form_id || '', 120),
     form_variant: sanitizeText(payload.form_variant || '', 120),
-    lead_source_page: sanitizeText(payload.lead_source_page || '', 512),
+    lead_source_page: sanitizeText(safeTrackingPath(payload.lead_source_page, true) || '', 512),
     event_id: sanitizeText(payload.event_id || '', 64),
     hp_trap: sanitizeText(payload.hp_trap || '', 10),
     page_url: sanitizeText(sanitizeUrlQueryParams(payload.page_url) || '', 2048),
     page_location: sanitizeText(sanitizeUrlQueryParams(payload.page_location) || '', 2048),
-    referrer: sanitizeText(sanitizeUrlQueryParams(payload.referrer) || '', 2048),
+    referrer: sanitizeText(sanitizeTrackingReferrer(payload.referrer) || '', 2048),
     external_id: sanitizeText(payload.external_id || '', 128),
     fbp: sanitizeText(payload.fbp || '', 128),
     fbc: sanitizeText(payload.fbc || '', 256),
-    fbclid: sanitizeText(payload.fbclid || '', 512),
+    fbclid: sanitizeText(safeAttributionValue('fbclid', payload.fbclid) || '', 512),
     landing_page_url: sanitizeText(sanitizeUrlQueryParams(payload.landing_page_url) || '', 2048),
     first_touch_url: sanitizeText(sanitizeUrlQueryParams(payload.first_touch_url) || '', 2048),
     first_touch_at: sanitizeText(payload.first_touch_at || '', 40),
     last_touch_url: sanitizeText(sanitizeUrlQueryParams(payload.last_touch_url) || '', 2048),
     last_touch_at: sanitizeText(payload.last_touch_at || '', 40),
     session_id: sanitizeText(payload.session_id || '', 128),
-    ga_client_id: sanitizeText(payload.ga_client_id || '', 128),
-    yandex_client_id: sanitizeText(payload.yandex_client_id || '', 128),
-    utm_source: sanitizeText(payload.utm_source || '', 200),
-    utm_medium: sanitizeText(payload.utm_medium || '', 200),
-    utm_campaign: sanitizeText(payload.utm_campaign || '', 200),
-    utm_content: sanitizeText(payload.utm_content || '', 500),
-    utm_term: sanitizeText(payload.utm_term || '', 500),
-    utm_id: sanitizeText(payload.utm_id || '', 200),
-    gclid: sanitizeText(payload.gclid || '', 512),
-    wbraid: sanitizeText(payload.wbraid || '', 512),
-    gbraid: sanitizeText(payload.gbraid || '', 512),
-    yclid: sanitizeText(payload.yclid || '', 512),
+    analytics_consent: payload.analytics_consent === true,
+    ga_client_id: payload.analytics_consent === true && /^\d{1,20}\.\d{1,20}$/.test(payload.ga_client_id || '') ? payload.ga_client_id : undefined,
+    yandex_client_id: payload.analytics_consent === true && /^\d{1,24}$/.test(payload.yandex_client_id || '') ? payload.yandex_client_id : undefined,
+    utm_source: sanitizeText(safeAttributionValue('utm_source', payload.utm_source) || '', 200),
+    utm_medium: sanitizeText(safeAttributionValue('utm_medium', payload.utm_medium) || '', 200),
+    utm_campaign: sanitizeText(safeAttributionValue('utm_campaign', payload.utm_campaign) || '', 200),
+    utm_content: sanitizeText(safeAttributionValue('utm_content', payload.utm_content) || '', 500),
+    utm_term: sanitizeText(safeAttributionValue('utm_term', payload.utm_term) || '', 500),
+    utm_id: sanitizeText(safeAttributionValue('utm_id', payload.utm_id) || '', 200),
+    gclid: sanitizeText(safeAttributionValue('gclid', payload.gclid) || '', 512),
+    wbraid: sanitizeText(safeAttributionValue('wbraid', payload.wbraid) || '', 512),
+    gbraid: sanitizeText(safeAttributionValue('gbraid', payload.gbraid) || '', 512),
+    yclid: sanitizeText(safeAttributionValue('yclid', payload.yclid) || '', 512),
     page_title: sanitizeText(payload.page_title || '', 200),
-    page_path: sanitizeText(payload.page_path || '', 512),
+    page_path: sanitizeText(safeTrackingPath(payload.page_path) || '', 512),
     browser_language: sanitizeText(payload.browser_language || '', 40),
     screen_width: sanitizeNumber(payload.screen_width),
     screen_height: sanitizeNumber(payload.screen_height),
@@ -399,23 +403,37 @@ async function sendMetaConversionEvent(
   // В outbox кладём готовое тело запроса к Graph API: при сбое обработчик
   // очереди (processMetaOutbox) дошлёт его без контекста исходного запроса.
   const outboxId = `lead:${payload.event_id}`;
-  await enqueueMetaEvent(env, { id: outboxId, event_name: 'Lead', event_id: payload.event_id || outboxId, payload_json: body });
+  const queued = await enqueueMetaEvent(env, { id: outboxId, event_name: 'Lead', event_id: payload.event_id || outboxId, payload_json: body, retryDeadLetter: false });
+  if (!queued.inserted && queued.state && ['sent', 'pending', 'retry', 'sending', 'dead_letter'].includes(queued.state.status)) {
+    if (queued.state.status === 'sent') {
+      await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'skipped', error_message: 'duplicate_event_id', page_path: payload.page_path, page_url: payload.page_url, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), service: payload.service, ...getLeadDiagnosticsContext(payload), has_email: Boolean(payload.email), has_phone: Boolean(payload.phone), marketing_consent: payload.marketing_consent });
+    }
+    return;
+  }
 
   try {
     const response = await postMetaEvents(env, { apiVersion, pixelId, token, body });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), `HTTP ${response.status}: ${errorText.slice(0, 300)}`);
-      await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'failed', error_code: response.status, error_message: errorText, page_path: payload.page_path, page_url: sanitizedEventSourceUrl, service: payload.service, ...getLeadDiagnosticsContext(payload), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: Boolean(hashedEmail), has_phone: Boolean(hashedPhone), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
-      console.error(`[Meta CAPI] Lead event failed with HTTP ${response.status}: ${errorText}`);
+      const rawErrorText = await response.text();
+      const errorReceipt = parseMetaApiReceipt(rawErrorText);
+      const retryable = isRetryableMetaResponse(response.status, errorReceipt);
+      const safeErrorText = redactSensitiveText(rawErrorText);
+      const outboxMessage = `HTTP ${response.status}: ${safeErrorText.slice(0, 300)}`;
+      if (retryable) {
+        await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), outboxMessage);
+      } else {
+        await markOutboxDeadLetter(env, outboxId, 1, outboxMessage);
+      }
+      await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'failed', error_code: response.status, error_message: safeErrorText, page_path: payload.page_path, page_url: sanitizedEventSourceUrl, service: payload.service, ...getLeadDiagnosticsContext(payload), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: Boolean(hashedEmail), has_phone: Boolean(hashedPhone), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
+      console.error(`[Meta CAPI] Lead event failed with HTTP ${response.status}: ${safeErrorText}`);
     } else {
       const result = await response.json().catch(() => null) as MetaApiReceipt | null;
       if (!isConfirmedMetaReceipt(result)) {
-        const message = `Meta 2xx without events_received confirmation: ${JSON.stringify(result).slice(0, 300)}`;
+        const message = redactSensitiveText(`Meta 2xx without events_received confirmation: ${JSON.stringify(result).slice(0, 300)}`);
         await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), message);
         await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'failed', error_message: message, events_received: result?.events_received, fbtrace_id: result?.fbtrace_id, page_path: payload.page_path, page_url: sanitizedEventSourceUrl, service: payload.service, ...getLeadDiagnosticsContext(payload), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: Boolean(hashedEmail), has_phone: Boolean(hashedPhone), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
-        console.error('[Meta CAPI] Lead event returned no delivery confirmation', result);
+        console.error('[Meta CAPI] Lead event returned no delivery confirmation');
       } else {
         const outboxPersisted = await markOutboxSent(env, outboxId);
         await markMetaEventSent(env, 'Lead', payload.event_id, { d1Persisted: outboxPersisted });
@@ -427,10 +445,10 @@ async function sendMetaConversionEvent(
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
     await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), message);
     await recordMetaDiagnostics(env, { event_name: 'Lead', event_id: payload.event_id, event_time: eventTime, status: 'failed', error_message: message, page_path: payload.page_path, page_url: sanitizedEventSourceUrl, service: payload.service, ...getLeadDiagnosticsContext(payload), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: Boolean(hashedEmail), has_phone: Boolean(hashedPhone), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
-    console.error('[Meta CAPI] Error sending Lead event:', error);
+    console.error('[Meta CAPI] Error sending Lead event:', message);
   }
 }
 
@@ -446,26 +464,65 @@ async function deliverLeadNotification(env: Env, normalized: LeadPayload, stored
         delivered = true;
         return;
       }
-      console.error('[Lead CRM] Telegram delivery failed:', result.error);
+      console.error('[Lead CRM] Telegram delivery failed:', redactSensitiveText(result.error));
     }
     const fallbackEndpoint = env.LEAD_FALLBACK_WEBHOOK_URL;
     if (fallbackEndpoint) {
+      let validHttpsUrl: string | null = null;
       try {
-        const response = await fetch(fallbackEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-          body: JSON.stringify(normalized),
-          signal: AbortSignal.timeout(8_000),
-          cf: { cacheEverything: false, cacheTtl: 0 },
-        });
-        if (response.ok) {
-          await markLeadTelegramDelivered(env, stored.eventId);
-          delivered = true;
+        const parsedFallback = new URL(fallbackEndpoint);
+        if (parsedFallback.protocol === 'https:' && !parsedFallback.username && !parsedFallback.password) {
+          validHttpsUrl = parsedFallback.toString();
         } else {
-          console.error(`[Lead CRM] Fallback webhook delivery failed with HTTP ${response.status}`);
+          console.error('[Lead CRM] Fallback webhook URL must use https: protocol');
         }
-      } catch (error) {
-        console.error('[Lead CRM] Fallback webhook network error:', error);
+      } catch {
+        console.error('[Lead CRM] Fallback webhook URL is invalid');
+      }
+      if (validHttpsUrl) {
+        try {
+          const fallbackPayload = {
+            event_id: stored.eventId,
+            lead_id: stored.leadId,
+            repeat: stored.repeat,
+            submissions_count: stored.submissionsCount,
+            name: normalized.name,
+            email: normalized.email,
+            phone: normalized.phone,
+            contactMethod: normalized.contactMethod,
+            telegramUsername: normalized.telegramUsername,
+            service: normalized.service,
+            service_slug: normalized.service_slug,
+            budget: normalized.budget,
+            website: normalized.website,
+            experience: normalized.experience,
+            problem: normalized.problem,
+            message: normalized.message,
+            lead_source_page: normalized.lead_source_page,
+            page_path: normalized.page_path,
+            country: normalized.country,
+            device: normalized.device,
+            utm_source: normalized.marketing_consent ? normalized.utm_source : undefined,
+            utm_medium: normalized.marketing_consent ? normalized.utm_medium : undefined,
+            utm_campaign: normalized.marketing_consent ? normalized.utm_campaign : undefined,
+          };
+          const response = await fetch(validHttpsUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+            body: JSON.stringify(fallbackPayload),
+            redirect: 'manual',
+            signal: AbortSignal.timeout(5_000),
+            cf: { cacheEverything: false, cacheTtl: 0 },
+          });
+          if (response.ok) {
+            await markLeadTelegramDelivered(env, stored.eventId);
+            delivered = true;
+          } else {
+            console.error(`[Lead CRM] Fallback webhook delivery failed with HTTP ${response.status}`);
+          }
+        } catch (error) {
+          console.error('[Lead CRM] Fallback webhook network error:', redactSensitiveText(error instanceof Error ? error.message : String(error)));
+        }
       }
     } else if (!telegramConfigured) {
       console.warn('[Lead CRM] Telegram is not configured and no fallback webhook is provided. Lead stored in D1 only.');
@@ -597,7 +654,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       google_organic_landing_path: googleOrganicLandingPath({ ...normalized, entry_path: entryPath }),
     });
   } catch (error) {
-    console.error('[Lead CRM] Durable storage unavailable:', error);
+    console.error('[Lead CRM] Durable storage unavailable:', redactSensitiveText(error instanceof Error ? error.message : error));
     return json(
       {
         success: false,
@@ -626,8 +683,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         success: true,
         durable: stored.durable,
         duplicate: true,
-        repeat: stored.repeat,
-        submissions_count: stored.submissionsCount,
         event_id: stored.eventId,
       },
       { headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
@@ -650,8 +705,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       success: true,
       durable: stored.durable,
       duplicate: false,
-      repeat: stored.repeat,
-      submissions_count: stored.submissionsCount,
       event_id: stored.eventId,
     },
     { headers: { 'Cache-Control': CACHE_CONTROL.noStore } },

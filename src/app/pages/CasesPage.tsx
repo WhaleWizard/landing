@@ -4,6 +4,7 @@
 import { typographText } from '../utils/typography';
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -510,6 +511,7 @@ export default function CasesPage() {
   const [sources, setSources] = useState<Set<string>>(initialUrlState.sources);
   const [goals, setGoals] = useState<Set<string>>(initialUrlState.goals);
   const [query, setQuery] = useState(initialUrlState.query);
+  const deferredQuery = useDeferredValue(query);
   const [sort, setSort] = useState<SortValue>(initialUrlState.sort);
   const [entry, setEntry] = useState<string | null>(initialUrlState.entry);
   const [origin, setOrigin] = useState<string | null>(initialUrlState.origin);
@@ -600,7 +602,7 @@ export default function CasesPage() {
   }, [allGoals, allNiches, allSources, entry, goals, listFresh, loading, location.pathname, location.search, location.state, navigate, niches, origin, query, sort, sources, urlSyncRevision]);
 
   const filtered = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
+    const normalizedQuery = deferredQuery.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
     const queryTokens = normalizedQuery.split(/\s+/).filter(Boolean);
     const list = cases.filter((item) => {
       const matchNiche = niches.size === 0 || Boolean(item.data.niche && niches.has(item.data.niche));
@@ -628,7 +630,7 @@ export default function CasesPage() {
       return 0;
     });
     return sorted;
-  }, [cases, goals, niches, query, sort, sources]);
+  }, [cases, deferredQuery, goals, niches, sort, sources]);
 
   const stats = useMemo(() => {
     const maxLeads = Math.max(0, ...filtered.map((item) => item.data.leadsValue || 0));

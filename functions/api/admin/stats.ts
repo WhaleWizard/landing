@@ -87,7 +87,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     // Заявка считается по последнему обращению контакта, как в «Воронке» и
     // отчёте (DA-107): повторная заявка от давнего контакта иначе не попадала
     // в «Заявки за 7 дней», хотя в отчёте месяца она есть.
-    const leadTime = (await getLeadsColumns(db)).has('last_submitted_at') ? 'COALESCE(last_submitted_at, created_at)' : 'created_at';
+    const leadColumns = await getLeadsColumns(db);
+    const newLead = leadColumns.has('pipeline_stage') ? "COALESCE(pipeline_stage, 'new') = 'new'" : "status = 'new'";
+    const leadTime = leadColumns.has('last_submitted_at') ? 'COALESCE(last_submitted_at, created_at)' : 'created_at';
     const [viewsDaily, uniquesDaily, topPages, viewTotals, leadCounts, recentLeads, outboxPending, capiDay] = await Promise.all([
       // просмотры по дням за 14 дней (для графика и сравнения недель)
       safeAll<{ day: string; views: number }>(gaps, db.prepare(
@@ -114,7 +116,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       // заявки по статусам + за 7 дней (сутки считаются по календарю владельца)
       safeFirst<{ total: number; fresh: number; week: number }>(gaps, db.prepare(
         `SELECT COUNT(*) AS total,
-                SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS fresh,
+                SUM(CASE WHEN ${newLead} THEN 1 ELSE 0 END) AS fresh,
                 SUM(CASE WHEN date(${leadTime}, ?) >= date('now', ?, '-6 day') THEN 1 ELSE 0 END) AS week
          FROM leads WHERE ${activeCond}`
       ).bind(localModifier, localModifier).first()),
@@ -124,7 +126,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       ).all()),
       // очередь недоставленных событий Meta
       safeFirst<{ pending: number }>(gaps, db.prepare(
-        "SELECT COUNT(*) AS pending FROM meta_outbox WHERE status = 'pending'"
+        "SELECT COUNT(*) AS pending FROM meta_outbox WHERE status IN ('pending','retry')"
       ).first()),
       // события CAPI за сутки: отправлено/ошибки. Граница — в ISO, как и сама
       // колонка: `datetime('now', '-1 day')` отдаёт другой формат и считал
@@ -138,7 +140,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
            SELECT status, ROW_NUMBER() OVER (
              PARTITION BY event_name, COALESCE(event_id, 'row:' || id) ORDER BY created_at DESC, id DESC
            ) AS rn
-           FROM meta_capi_diagnostics WHERE created_at >= ?
+           FROM meta_capi_diagnostics WHERE created_at >= ? AND COALESCE(service,'') NOT IN ('meta_capi_test_event','meta_capi_diagnostics_health')
          ) WHERE rn = 1`
       ).bind(isoSince(1)).first()),
     ]);

@@ -67,7 +67,7 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-/** Одноразовая ссылка предпросмотра. `null`, если пароль админки не задан. */
+/** Подписанная ссылка владельца: действует до срока и может быть открыта повторно. `null`, если пароль админки не задан. */
 export async function createPreviewToken(env: Env, ttlSeconds = PREVIEW_TTL_SECONDS): Promise<string | null> {
   const keyHex = await signingKey(env);
   if (!keyHex) return null;

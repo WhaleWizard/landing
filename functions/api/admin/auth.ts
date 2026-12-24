@@ -10,6 +10,7 @@
  * было бы нельзя.
  */
 
+import { isAllowedAdminOrigin } from '../../_lib/admin-origin';
 import { json, readCappedJsonBody } from '../../_lib/http';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
@@ -18,6 +19,7 @@ import {
   buildSessionClearCookie,
   buildSessionCookie,
   createAdminSessionToken,
+  revokeAdminSession,
   hasValidAdminSession,
 } from '../../_lib/admin-session';
 import {
@@ -46,7 +48,7 @@ const MIGRATION_HINT = {
   code: 'MIGRATION_REQUIRED',
   migration: '0036_admin_2fa.sql',
   table: 'admin_2fa',
-  error: 'Двухфакторная защита требует миграции 0036. Вход по паролю работает.',
+  error: 'Для безопасного входа примените миграции авторизации.',
 };
 
 interface AuthBody {
@@ -133,14 +135,24 @@ async function shouldNotifyLoginFlood(): Promise<boolean> {
 }
 
 async function sessionResponse(env: Env, body: Record<string, unknown>): Promise<Response> {
-  const token = await createAdminSessionToken(env);
+  const expectedTwoFactor = (body.twoFactor as { enabled?: boolean } | undefined)?.enabled;
+  const token = await createAdminSessionToken(env, Date.now(), expectedTwoFactor);
   if (!token) {
     return json({ success: false, error: 'admin_password_not_configured' }, { status: 503, headers: noStore });
   }
   return json(body, { headers: { ...noStore, 'Set-Cookie': buildSessionCookie(token) } });
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+export const onRequestPost: PagesFunction<Env> = async (context) => {
+  try { return await handleAuth(context); } catch {
+    return json({ success:false, code:'AUTH_STORAGE_UNAVAILABLE', error:'Служба входа временно недоступна. Повторите позднее.' }, { status:503, headers:{...noStore,'Retry-After':'5'} });
+  }
+};
+
+const handleAuth: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if (!isAllowedAdminOrigin(request)) {
+    return json({ success: false, error: 'untrusted_origin' }, { status: 403, headers: noStore });
+  }
   let body: AuthBody;
   try {
     body = await readCappedJsonBody(request) as AuthBody;
@@ -152,6 +164,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const authorized = await hasValidAdminSession(request, env);
 
   if (action === 'logout') {
+    if (authorized) await revokeAdminSession(request, env);
     return json({ success: true }, { headers: { ...noStore, 'Set-Cookie': buildSessionClearCookie() } });
   }
 
@@ -177,7 +190,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
 
   // Всё, что ниже, — попытка получить или изменить доступ.
-  const rateLimited = await enforceRateLimit(request, 'admin_login');
+  const rateLimited = await enforceRateLimit(request, 'admin_login', env);
   if (rateLimited) {
     if (await shouldNotifyLoginFlood()) {
       waitUntil(notifyOwner(env, `🔐 <b>Админка: много попыток входа</b>\nОткуда: ${describeRequest(request)}\nВход временно заблокирован. Следующее такое предупреждение — не раньше чем через 15 минут.`));
@@ -197,11 +210,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     state = await readAdmin2faState(env);
   } catch (error) {
     if (!isMissingAdmin2faSchema(error)) throw error;
-    // Миграции нет — двухфакторной защиты не существует, вход идёт по паролю.
-    if (action === 'login') {
-      waitUntil(notifyOwner(env, `🔓 <b>Вход в админку</b>\nОткуда: ${describeRequest(request)}\nДвухфакторная защита не настроена.`));
-      return sessionResponse(env, { success: true, authenticated: true, twoFactor: { enabled: false } });
-    }
+    // Missing security schema is not evidence that two-factor is disabled.
     return json(MIGRATION_HINT, { status: 503, headers: noStore });
   }
 
@@ -270,6 +279,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
 
   if (action === 'enable') {
+    if (state.enabled) return json({ success: false, error: 'already_enabled' }, { status: 409, headers: noStore });
     if (!state.configured) {
       return json({ success: false, error: 'setup_required' }, { status: 400, headers: noStore });
     }
@@ -278,7 +288,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       return json({ success: false, error: 'invalid_code' }, { status: 400, headers: noStore });
     }
     const backupCodes = generateBackupCodes();
-    await enableAdmin2fa(env, backupCodes, step);
+    await enableAdmin2fa(env, backupCodes, step, state.storedSecret);
     waitUntil(notifyOwner(env, `✅ <b>Двухфакторная защита админки включена</b>\nОткуда: ${describeRequest(request)}`));
     // Коды показываются один раз: в базе лежат только их хеши.
     return sessionResponse(env, { success: true, backupCodes, twoFactor: { enabled: true, configured: true, backupCodesLeft: backupCodes.length } });
@@ -288,14 +298,20 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!state.enabled) {
       return json({ success: true, twoFactor: { enabled: false, configured: false, backupCodesLeft: 0 } }, { headers: noStore });
     }
-    const step = await verifyTotpCode(state.secret, rawCode);
-    const byBackupCode = step === null ? await consumeBackupCode(env, state, rawCode) : false;
-    if (step === null && !byBackupCode) {
-      return json({ success: false, error: 'invalid_code' }, { status: 400, headers: noStore });
+    const step = isTotpCodeFormat(rawCode) ? await verifyTotpCode(state.secret, rawCode) : null;
+    if (step !== null) {
+      if (!(await claimTotpStep(env, step))) {
+        return json({ success: false, error: 'code_already_used' }, { status: 400, headers: noStore });
+      }
+    } else {
+      const byBackupCode = await consumeBackupCode(env, state, rawCode);
+      if (!byBackupCode) {
+        return json({ success: false, error: 'invalid_code' }, { status: 400, headers: noStore });
+      }
     }
-    await disableAdmin2fa(env);
+    await disableAdmin2fa(env, state.storedSecret);
     waitUntil(notifyOwner(env, `⚠️ <b>Двухфакторная защита админки выключена</b>\nОткуда: ${describeRequest(request)}`));
-    return json({ success: true, twoFactor: { enabled: false, configured: false, backupCodesLeft: 0 } }, { headers: noStore });
+    return sessionResponse(env, { success: true, twoFactor: { enabled: false, configured: false, backupCodesLeft: 0 } });
   }
 
   return json({ success: false, error: 'unknown_action' }, { status: 400, headers: noStore });

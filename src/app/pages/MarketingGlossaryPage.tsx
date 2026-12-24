@@ -1,5 +1,5 @@
 import { typographText } from '../utils/typography';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { m } from 'motion/react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
@@ -122,6 +122,7 @@ export default function MarketingGlossaryPage() {
   // иначе в серверной разметке заголовок стоял бы с opacity:0 до JavaScript.
   const settledEntrance = isInitialEntry(location.key) || hasGeneratedFirstScreen(location.pathname, location.key);
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [selectedSection, setSelectedSection] = useState<SectionFilter>('all');
   const [selectedCollection, setSelectedCollection] = useState<CollectionFilter>('all');
   const [openTermId, setOpenTermId] = useState('');
@@ -144,7 +145,7 @@ export default function MarketingGlossaryPage() {
   }, [selectedCollectionData]);
 
   const filteredTerms = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const collectionIds = collectionOrder ? new Set(collectionOrder.keys()) : null;
 
     const eligibleTerms = marketingGlossary.filter((item) => {
@@ -176,7 +177,7 @@ export default function MarketingGlossaryPage() {
         );
       })
       .map(({ item }) => item);
-  }, [collectionOrder, query, selectedSection]);
+  }, [collectionOrder, deferredQuery, selectedSection]);
 
   const displayGroups = useMemo(() => {
     const filteredIds = new Set(filteredTerms.map((term) => term.id));
@@ -332,15 +333,15 @@ export default function MarketingGlossaryPage() {
             </p>
 
             <div className="mt-6 grid grid-cols-3 gap-2 sm:mt-8 sm:gap-3">
-              <div className="rounded-xl border border-border bg-background/70 p-3 sm:p-4">
+              <div className="rounded-xl border border-border bg-background/70 px-2 py-3 min-[380px]:px-3 sm:p-4">
                 <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">Канонических терминов</p>
                 <p className="mt-1 text-xl font-semibold sm:text-2xl">{glossaryStats.totalTerms}</p>
               </div>
-              <div className="rounded-xl border border-border bg-background/70 p-3 sm:p-4">
+              <div className="rounded-xl border border-border bg-background/70 px-2 py-3 min-[380px]:px-3 sm:p-4">
                 <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">Логичных разделов</p>
                 <p className="mt-1 text-xl font-semibold sm:text-2xl">{glossaryStats.sections}</p>
               </div>
-              <div className="rounded-xl border border-border bg-background/70 p-3 sm:p-4">
+              <div className="rounded-xl border border-border bg-background/70 px-2 py-3 min-[380px]:px-3 sm:p-4">
                 <p className="text-[11px] leading-snug text-muted-foreground sm:text-sm">В подборке Meta&nbsp;Apps</p>
                 <p className="mt-1 text-xl font-semibold sm:text-2xl">{metaAppsTermCount}</p>
               </div>

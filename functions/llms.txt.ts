@@ -15,7 +15,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { request, env, waitUntil, next } = context;
   const requestUrl = new URL(request.url);
   const cacheKey = new Request(new URL(requestUrl.pathname, requestUrl.origin).toString(), { method: 'GET' });
-  const cached = await matchCache(cacheKey);
+  const cached = await matchCache(cacheKey).catch(() => null);
   if (cached) return cached;
 
   try {
@@ -42,10 +42,13 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       },
     });
 
-    if (cacheControl !== CACHE_CONTROL.noStore) waitUntil(putCache(cacheKey, response));
+    if (cacheControl !== CACHE_CONTROL.noStore) waitUntil(putCache(cacheKey, response).catch(() => undefined));
     return response;
   } catch {
-    return next();
+    // A build artifact may still contain a withdrawn publication.
+    return text('Temporarily unavailable', { status: 503, headers: {
+      'Cache-Control': CACHE_CONTROL.noStore, 'Retry-After': '60',
+    } });
   }
 };
 

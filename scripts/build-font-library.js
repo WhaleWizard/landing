@@ -31,6 +31,7 @@ const CSS_PATH = join(ROOT, 'src', 'styles', 'content-font-library.css');
 // лежать в блокирующей таблице стилей каждой страницы (см. index.html).
 const PUBLIC_CSS_PATH = join(ROOT, 'public', 'fonts', 'library.css');
 const CATALOG_PATH = join(ROOT, 'src', 'app', 'utils', 'contentFontCatalog.ts');
+const RUNTIME_CATALOG_PATH = join(ROOT, 'src', 'app', 'utils', 'contentFontRuntime.ts');
 const SERVER_IDS_PATH = join(ROOT, 'functions', '_lib', 'content-font-ids.ts');
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -241,6 +242,53 @@ export const CONTENT_FONT_CATALOG = [
   },
 ${rows}
 ] as const satisfies readonly ContentFontDefinition[];
+
+export type ContentFont = (typeof CONTENT_FONT_CATALOG)[number];
+export const CONTENT_FONT_OPTIONS = CONTENT_FONT_CATALOG;
+export const DISPLAY_CONTENT_FONTS = CONTENT_FONT_CATALOG;
+export const BODY_SAFE_CONTENT_FONTS = CONTENT_FONT_CATALOG.filter((font) => font.bodySafe);
+
+const CONTENT_FONT_CATALOG_BY_ID = new Map<string, ContentFont>(
+  CONTENT_FONT_CATALOG.map((font) => [font.id, font]),
+);
+
+export function getContentFontCatalogEntry(value: unknown): ContentFont {
+  return (typeof value === 'string' && CONTENT_FONT_CATALOG_BY_ID.get(value)) || CONTENT_FONT_CATALOG[0];
+}
+`;
+}
+
+function renderRuntimeCatalog(resolved) {
+  const rows = resolved.map(({ entry }) => (
+    `  { id: '${entry.id}', cssFamily: '"WW ${entry.family}"', category: '${entry.category}', bodySafe: ${entry.bodySafe} },`
+  )).join('\n');
+
+  return `/*
+ * СГЕНЕРИРОВАННЫЙ ФАЙЛ. Не править руками.
+ * Источник: scripts/font-library.manifest.js
+ * Пересборка: node scripts/build-font-library.js
+ *
+ * Компактная runtime-карта шрифтов для публичных страниц без описаний и весов админки.
+ */
+
+export type ContentFontCategory = 'sans' | 'serif' | 'handwritten' | 'display' | 'mono';
+export type ContentFontWeight = 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900;
+
+export type ContentFontRuntimeDefinition = {
+  id: string;
+  cssFamily: string;
+  category: ContentFontCategory;
+  bodySafe: boolean;
+};
+
+export const CONTENT_FONT_RUNTIME_CATALOG = [
+  { id: 'auto', cssFamily: '', category: 'sans', bodySafe: true },
+  { id: 'inter', cssFamily: '"Inter Variable"', category: 'sans', bodySafe: true },
+${rows}
+] as const satisfies readonly ContentFontRuntimeDefinition[];
+
+export type ContentFontId = (typeof CONTENT_FONT_RUNTIME_CATALOG)[number]['id'];
+export type ContentFontRuntime = (typeof CONTENT_FONT_RUNTIME_CATALOG)[number];
 `;
 }
 
@@ -301,6 +349,7 @@ async function main() {
   writeFileSync(CSS_PATH, css, 'utf8');
   writeFileSync(PUBLIC_CSS_PATH, minifyCss(css), 'utf8');
   writeFileSync(CATALOG_PATH, renderCatalog(resolved), 'utf8');
+  writeFileSync(RUNTIME_CATALOG_PATH, renderRuntimeCatalog(resolved), 'utf8');
   writeFileSync(SERVER_IDS_PATH, renderServerIds(resolved), 'utf8');
 
   const totalBytes = resolved
@@ -320,11 +369,12 @@ export function renderGeneratedFiles(resolvedEntries) {
   return {
     css: renderCss(resolvedEntries),
     catalog: renderCatalog(resolvedEntries),
+    runtimeCatalog: renderRuntimeCatalog(resolvedEntries),
     serverIds: renderServerIds(resolvedEntries),
   };
 }
 
-export const GENERATED_PATHS = { CSS_PATH, CATALOG_PATH, SERVER_IDS_PATH };
+export const GENERATED_PATHS = { CSS_PATH, CATALOG_PATH, RUNTIME_CATALOG_PATH, SERVER_IDS_PATH };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch((error) => {

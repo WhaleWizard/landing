@@ -1,5 +1,5 @@
 import { CACHE_CONTROL } from '../../_lib/cache';
-import { fetchArticlesWithFallback } from '../../_lib/articles';
+import { fetchArticleSummariesWithFallback, filterVisibleArticles, shouldUseD1Articles } from '../../_lib/articles';
 import { json } from '../../_lib/http';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import type { Env } from '../../_lib/types';
@@ -9,18 +9,22 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (rateLimited) return rateLimited;
 
   try {
-    // `waitUntil` намеренно НЕ передаётся. С ним `fetchArticlesWithFallback`
-    // на каждый вызов записывал в R2 полный снимок всех статей — а точка
-    // публичная, без пароля, и отвечает `no-store`, то есть кэш её не
-    // прикрывает. Один анонимный запрос стоил чтения всей базы статей плюс
-    // записи всего снимка. Проверке доступности снимок не нужен: она смотрит
-    // только, читается ли контент.
-    const articles = await fetchArticlesWithFallback(env, request);
+    // COUNT does not materialize article bodies or refresh the R2 snapshot.
+    // Preserve fallback behavior if the primary database is unavailable.
+    let count: number | undefined;
+    if (shouldUseD1Articles(env) && env.DB) {
+      try {
+        const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles WHERE COALESCE(status,'published') <> 'draft' AND (published_at IS NULL OR published_at = '' OR julianday(published_at) <= julianday(?))")
+          .bind(new Date().toISOString()).first<{ n: number }>();
+        if (row && Number.isSafeInteger(row.n) && row.n >= 0) count = row.n;
+      } catch { /* fall back to the normal authoritative read chain */ }
+    }
+    const articlesCount = count ?? filterVisibleArticles(await fetchArticleSummariesWithFallback(env, request)).length;
     return json(
       {
         ok: true,
-        source: articles.length > 0 ? 'content_available' : 'empty_or_fallback',
-        articlesCount: articles.length,
+        source: articlesCount > 0 ? 'content_available' : 'empty_or_fallback',
+        articlesCount,
         timestamp: new Date().toISOString(),
       },
       {

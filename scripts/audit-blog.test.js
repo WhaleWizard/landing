@@ -31,10 +31,20 @@ test('F-010: seed consumed after initial read in ArticlesContext', () => {
   assert.match(code, /if \(seedConsumed\) return missing;/);
 });
 
-test('F-013: ё to е normalization and prefix matching in BlogPage and CasesPage', () => {
+test('F-013: ё normalization, prefix matching, short queries, and browser/edge parity', async () => {
   const blogCode = readFileSync('src/app/pages/BlogPage.tsx', 'utf8');
   assert.match(blogCode, /\.replace\(\/ё\/g, 'е'\)/);
-  assert.match(blogCode, /haystack\.some\(\(word\) => word\.startsWith\(token\)\)/);
+  const edgeCode = readFileSync('functions/_lib/blog-list-page.ts', 'utf8');
+  for (const code of [blogCode, edgeCode]) {
+    assert.match(code, /matchesCatalogQuery\(/);
+    assert.match(code, /import.*shared\/catalog-search/);
+  }
+  const compiled = await build({entryPoints:['shared/catalog-search.ts'],bundle:true,write:false,format:'esm',platform:'node'});
+  const {catalogTokens, matchesCatalogQuery} = await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
+  const words = catalogTokens('ИИ и GA: расчёт стоимости. A/B тест');
+  for (const q of ['ии','GA','расчет','стоим','A/B']) assert.equal(matchesCatalogQuery(catalogTokens(q), words),true,q);
+  assert.equal(matchesCatalogQuery(catalogTokens('GA'),catalogTokens('game')),false);
+
 
   const casesCode = readFileSync('src/app/pages/CasesPage.tsx', 'utf8');
   assert.match(casesCode, /\.replace\(\/ё\/g, 'е'\)/);
@@ -92,23 +102,16 @@ test('F-130: article date formatting uses Asia/Tashkent timezone', () => {
   assert.match(calCode, /ownerToday\(Date\.parse/);
 });
 
-test('DA-150: ссылки между статьями ведут на опубликованный материал или на известный переезд', async () => {
+test('DA-150: known aliases are acyclic and links in the versioned emergency snapshot resolve', async () => {
+  const { inspectArticleLinks } = await import('./article-link-integrity.js');
   const bundle = await build({ entryPoints: ['shared/article-redirects.ts'], bundle: true, format: 'esm', platform: 'node', write: false });
   const { RENAMED_ARTICLE_SLUGS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  const raw = JSON.parse(readFileSync('data/articles.build.json', 'utf8'));
-  const articles = Array.isArray(raw) ? raw : raw.articles;
-  const slugs = new Set(articles.map((article) => article.slug));
-  const broken = [];
-  for (const article of articles) {
-    for (const [, href] of String(article.content || '').matchAll(/href="\/(?:blog|cases)\/([^"#?/]+)/g)) {
-      const target = RENAMED_ARTICLE_SLUGS[href] || href;
-      if (!slugs.has(target)) broken.push(`${article.slug} → ${href}`);
-    }
-  }
-  assert.deepEqual(broken, [], 'битые ссылки: добавьте переезд в shared/article-redirects.ts или исправьте статью');
-  for (const [source, target] of Object.entries(RENAMED_ARTICLE_SLUGS)) {
-    assert.notEqual(source, target, `редирект сам на себя запрещён: ${source}`);
-    assert.ok(!Object.prototype.hasOwnProperty.call(RENAMED_ARTICLE_SLUGS, target), `цепочка редиректов запрещена: ${source} → ${target}`);
-    assert.ok(slugs.has(target), `переезд ведёт на существующий материал: ${target}`);
-  }
+  const seed = JSON.parse(readFileSync('public/articles.seed.json', 'utf8'));
+  const { brokenLinks, invalidAliases } = inspectArticleLinks(seed.articles || seed, RENAMED_ARTICLE_SLUGS);
+  assert.deepEqual(brokenLinks, []);
+  assert.deepEqual(invalidAliases, []);
+  const fixture = [{ slug: 'a', content: '<a href="/blog/old">alias</a><a href="/blog/missing">missing</a>' }, { slug: 'b' }];
+  const result = inspectArticleLinks(fixture, { old: 'b', other: 'unpublished' });
+  assert.deepEqual(result.brokenLinks, ['a → missing']);
+  assert.deepEqual(result.missingAliasTargets, ['other → unpublished']);
 });

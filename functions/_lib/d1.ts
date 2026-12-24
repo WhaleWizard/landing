@@ -35,16 +35,17 @@ function hasD1(env: Env): env is Env & { DB: D1Database } {
 
 // Колонка case_data_json появляется миграцией 0007. Проверяем её наличие,
 // чтобы код работал и до применения миграции (кейс-поля просто не сохранятся).
-let articlesColumnsCache: { columns: Set<string>; expiresAt: number } | null = null;
+const articlesColumnsCache = new WeakMap<D1Database, { columns: Set<string>; expiresAt: number }>();
 
 async function getArticlesColumns(db: D1Database): Promise<Set<string>> {
   const now = Date.now();
-  if (articlesColumnsCache && articlesColumnsCache.expiresAt > now) {
-    return articlesColumnsCache.columns;
+  const cached = articlesColumnsCache.get(db);
+  if (cached && cached.expiresAt > now) {
+    return cached.columns;
   }
   const result = await db.prepare('PRAGMA table_info(articles)').all<{ name: string }>();
   const columns = new Set((result.results || []).map((column) => column.name).filter(Boolean));
-  articlesColumnsCache = { columns, expiresAt: now + 5 * 60 * 1000 };
+  articlesColumnsCache.set(db, { columns, expiresAt: now + 5 * 60 * 1000 });
   return columns;
 }
 
@@ -120,6 +121,25 @@ export async function fetchArticlesFromD1(env: Env): Promise<Article[]> {
     .prepare(`SELECT * FROM articles ORDER BY id ASC`)
     .all<D1Row>();
   return (result.results || []).map(mapRowToArticle);
+}
+
+export async function hasLargeArticleDataset(env: Env): Promise<boolean> {
+  if (!env.DB) return false;
+  try {
+    // Fast threshold probe: no HTML, no full table count, works pre-migrations.
+    return Boolean(await env.DB.prepare('SELECT 1 AS present FROM articles LIMIT 1 OFFSET 120').first());
+  } catch { return false; }
+}
+
+// A bounded batch for streaming the historic full-export contract. Preserve
+// caller order by slug; never depend on the ordering of SQLite IN results.
+export async function fetchArticleBodiesBySlugs(env: Env, slugs: readonly string[]): Promise<Article[]> {
+  if (!env.DB || !slugs.length) return [];
+  if (slugs.length > 80) throw new Error('Article body batch too large');
+  const result = await env.DB.prepare(`SELECT * FROM articles WHERE slug IN (${slugs.map(() => '?').join(',')})`)
+    .bind(...slugs).all<D1Row>();
+  const lookup = new Map((result.results || []).map(row => [row.slug, mapRowToArticle(row)]));
+  return slugs.flatMap(slug => { const article = lookup.get(slug); return article ? [article] : []; });
 }
 
 /**
@@ -476,7 +496,7 @@ export async function deleteArticleFromD1(env: Env, slug: string): Promise<boole
  */
 export async function writeScheduleToD1(
   env: Env,
-  items: Array<{ slug: string; publishedAt: string }>,
+  items: Array<{ slug: string; publishedAt: string; expectedStatus?: 'draft' | 'published'; expectedPublishedAt?: string | null }>,
   nowIso: string,
   protectedSlug: string,
 ): Promise<{ scheduled: string[]; skipped: string[] }> {
@@ -502,8 +522,10 @@ export async function writeScheduleToD1(
     const row = current.get(item.slug);
     const reschedulable = Boolean(row)
       && item.slug !== protectedSlug
-      && (row?.status === 'draft' || Boolean(row?.published_at && row.published_at > nowIso));
-    if (!reschedulable) {
+      && (row?.status === 'draft' || Boolean(row?.published_at && Date.parse(row.published_at) > Date.parse(nowIso)));
+    const guarded = item.expectedStatus !== undefined;
+    if (!reschedulable || (guarded && (item.expectedStatus !== normalizeArticleStatus(row?.status)
+      || (row?.published_at ?? null) !== (item.expectedPublishedAt ?? null)))) {
       skipped.push(item.slug);
       continue;
     }
@@ -515,8 +537,10 @@ export async function writeScheduleToD1(
     statements.push(
       env.DB
         .prepare(`UPDATE articles SET status = 'published', published_at = ?, updated_at = ?
-          WHERE slug = ? AND slug <> ? AND (status = 'draft' OR published_at > ?)`)
-        .bind(item.publishedAt, item.publishedAt, item.slug, protectedSlug, nowIso),
+          WHERE slug = ? AND slug <> ? AND (status = 'draft' OR julianday(published_at) > julianday(?))
+          ${guarded ? "AND (CASE WHEN status = 'draft' THEN 'draft' ELSE 'published' END) = ? AND published_at IS ?" : ''}`)
+        .bind(item.publishedAt, item.publishedAt, item.slug, protectedSlug, nowIso,
+          ...(guarded ? [item.expectedStatus, item.expectedPublishedAt ?? null] : [])),
     );
   }
   if (statements.length === 0) return { scheduled, skipped };

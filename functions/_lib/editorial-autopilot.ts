@@ -212,7 +212,14 @@ export function evaluateEditorialAutopilot(
   settings: EditorialAutopilotSettings,
   nowMs = Date.now(),
 ): EditorialAutopilotEvaluation {
-  const editorialItems = items.filter((item) => item.kind !== 'static');
+  const editorialItems = items.filter((item) => {
+    if (item.kind === 'static') return false;
+    // Search Console cannot be expected to have inspected a new URL within a
+    // day. Do not slow publishing just because today's new pages added rows.
+    if (item.state?.googleInspectedAt) return true;
+    const published = parseTsMs(item.publishedAt);
+    return !Number.isFinite(published) || nowMs - published >= 86_400_000;
+  });
   const totalPublished = editorialItems.length;
   const checkedItems = editorialItems.filter(
     (item) => Boolean(item.state?.googleInspectedAt) && Boolean(item.state?.googleVerdict),
@@ -268,7 +275,8 @@ export function evaluateEditorialAutopilot(
   } else {
     recommendedMode = 'steady';
     if (!canBoostCoverage) {
-      reason = `Проверено ${checkedPublished} из ${totalPublished} статей (${coveragePct}%) — до достаточной выборки (≥80% и ≥20 шт.) держим базовый темп ${settings.minPerDay} ст./день.`;
+      recommendedMode = settings.currentMode;
+      reason = `Проверено ${checkedPublished} из ${totalPublished} статей (${coveragePct}%). Выборки недостаточно, текущий темп не меняем.`;
     } else if (!meetsOverallBoost) {
       reason = `В индексе Google ${overallIndexRatePct ?? 0}% статей (цель для ускорения — ${settings.boostThresholdPct}%) — держим безопасный темп ${settings.minPerDay} ст./день.`;
     } else {
@@ -333,6 +341,7 @@ export function buildAutopilotReschedulePlan(
   items: ScheduledItem[];
   blockedSlugs: string[];
   unchangedSlugs: string[];
+  capacityBlocked?: boolean;
 } {
   const ordered = [...activeQueue]
     .filter((entry) => entry.slug !== PROTECTED_ARTICLE_SLUG && !isParkedFutureArticle(entry.publishedAt, nowMs))
@@ -351,6 +360,15 @@ export function buildAutopilotReschedulePlan(
   if (eligible.length === 0) {
     return { items: [], blockedSlugs, unchangedSlugs: [] };
   }
+
+  // Never accelerate beyond the configured cadence, pull parked items into
+  // the active queue, or move only a prefix. All dates remain untouched if
+  // the entire eligible queue will not fit inside the owner's active horizon.
+  const activeDays = Math.floor(PARKED_HORIZON_MS / 86_400_000) - (targetMode === 'pause' ? PAUSE_HOLD_DAYS : 1);
+  const capacity = activeDays * (targetMode === 'pause' ? 1 : targetMode === 'boost' ? settings.boostPerDay : settings.minPerDay);
+  if (eligible.length > capacity) return {
+    items: [], blockedSlugs, unchangedSlugs: eligible.map(a => a.slug), capacityBlocked: true,
+  };
 
   // В режиме pause безопасно сдвигаем ближайшие слоты вперёд на 7 дней, сохраняя порядок очереди.
   if (targetMode === 'pause') {
@@ -605,9 +623,11 @@ export async function inspectActiveQueueReadiness(
   }
 
   // Читаем тексты только активной очереди (обычно 10–40 статей), а не все 315 записей.
-  const fullBySlug = new Map<string, Record<string, unknown>>();
+  const activeItems: Array<{ slug: string; publishedAt: string; seoGatePass: boolean; gate: ArticleSeoGateItem }> = [];
   for (let offset = 0; offset < activeSummaries.length; offset += 80) {
-    const chunk = activeSummaries.slice(offset, offset + 80).map((item) => item.slug);
+    const chunkItems = activeSummaries.slice(offset, offset + 80);
+    const chunk = chunkItems.map(item => item.slug);
+    const fullBySlug = new Map<string, Record<string, unknown>>();
     const placeholders = chunk.map(() => '?').join(', ');
     try {
       const res = await db
@@ -621,43 +641,41 @@ export async function inspectActiveQueueReadiness(
         if (row.slug) fullBySlug.set(String(row.slug), row);
       }
     } catch {
-      // Fallback на поля сводки, если запрос не удался
+      throw new Error('Не удалось проверить очередь публикаций. Расписание не изменено.');
     }
-  }
-
-  const activeItems: Array<{ slug: string; publishedAt: string; seoGatePass: boolean; gate: ArticleSeoGateItem }> = [];
-  for (const item of activeSummaries) {
-    const row = fullBySlug.get(item.slug);
-    let keyTakeaways: string[] = [];
-    let faq: Array<{ question?: string; answer?: string }> = [];
-    try {
-      const parsedTakeaways = row?.key_takeaways_json ? JSON.parse(String(row.key_takeaways_json)) : [];
-      if (Array.isArray(parsedTakeaways)) keyTakeaways = parsedTakeaways.map(String);
-    } catch {
-      keyTakeaways = [];
+    for (const item of chunkItems) {
+      const row = fullBySlug.get(item.slug);
+      let keyTakeaways: string[] = [];
+      let faq: Array<{ question?: string; answer?: string }> = [];
+      try {
+        const parsedTakeaways = row?.key_takeaways_json ? JSON.parse(String(row.key_takeaways_json)) : [];
+        if (Array.isArray(parsedTakeaways)) keyTakeaways = parsedTakeaways.map(String);
+      } catch {
+        keyTakeaways = [];
+      }
+      try {
+        const parsedFaq = row?.faq_json ? JSON.parse(String(row.faq_json)) : [];
+        if (Array.isArray(parsedFaq)) faq = parsedFaq as Array<{ question?: string; answer?: string }>;
+      } catch {
+        faq = [];
+      }
+      const gate = evaluateArticleSeoGate({
+        slug: item.slug,
+        title: row?.title ? String(row.title) : item.title,
+        seoTitle: row?.seo_title ? String(row.seo_title) : item.seoTitle,
+        summary: row?.summary ? String(row.summary) : item.summary,
+        keyTakeaways,
+        content: row?.content ? String(row.content) : item.content,
+        faq,
+        publishedAt: item.publishedAt,
+      });
+      activeItems.push({
+        slug: item.slug,
+        publishedAt: String(item.publishedAt || ''),
+        seoGatePass: gate.pass,
+        gate,
+      });
     }
-    try {
-      const parsedFaq = row?.faq_json ? JSON.parse(String(row.faq_json)) : [];
-      if (Array.isArray(parsedFaq)) faq = parsedFaq as Array<{ question?: string; answer?: string }>;
-    } catch {
-      faq = [];
-    }
-    const gate = evaluateArticleSeoGate({
-      slug: item.slug,
-      title: row?.title ? String(row.title) : item.title,
-      seoTitle: row?.seo_title ? String(row.seo_title) : item.seoTitle,
-      summary: row?.summary ? String(row.summary) : item.summary,
-      keyTakeaways,
-      content: row?.content ? String(row.content) : item.content,
-      faq,
-      publishedAt: item.publishedAt,
-    });
-    activeItems.push({
-      slug: item.slug,
-      publishedAt: String(item.publishedAt || ''),
-      seoGatePass: gate.pass,
-      gate,
-    });
   }
 
   const blockedItems = activeItems.filter((entry) => !entry.seoGatePass).map((entry) => entry.gate);
@@ -742,14 +760,18 @@ export async function runEditorialAutopilotCycle(
     : { items: [], blockedSlugs: queue.summary.blockedItems.map((b) => b.slug), unchangedSlugs: [] };
 
   let rescheduledCount = 0;
+  let scheduleConflicts = 0;
   if (shouldReschedule && plan.items.length > 0) {
+    const previousDates = new Map(queue.activeItems.map(item => [item.slug, item.publishedAt]));
     const result = await writeScheduleToD1(
       env,
-      plan.items.map(({ slug, publishedAt }) => ({ slug, publishedAt })),
+      plan.items.map(({ slug, publishedAt }) => ({ slug, publishedAt, expectedStatus: 'published',
+        expectedPublishedAt: previousDates.get(slug) ?? null })),
       nowIso,
       PROTECTED_ARTICLE_SLUG,
     );
     rescheduledCount = result.scheduled.length;
+    scheduleConflicts = result.skipped.length;
     if (rescheduledCount > 0) {
       const snap = persistD1ArticlesSnapshot(env).catch(() => undefined);
       if (options.waitUntil) options.waitUntil(snap);
@@ -757,7 +779,7 @@ export async function runEditorialAutopilotCycle(
     }
   }
 
-  const shouldPersistModeChange = Boolean(
+  const shouldPersistModeChange = !plan.capacityBlocked && !scheduleConflicts && Boolean(
     options.applySchedule || (options.triggerSource === 'cron' && settings.autopilotEnabled),
   );
   const modeLabel = nextMode === 'boost'
@@ -765,7 +787,11 @@ export async function runEditorialAutopilotCycle(
     : nextMode === 'pause'
       ? 'Пауза (сдвиг +7 дн.)'
       : `Базовый (${settings.minPerDay}/день)`;
-  const summary = rescheduledCount > 0
+  const summary = plan.capacityBlocked
+    ? `Даты и режим не изменены: ${plan.unchangedSlugs.length} статей не помещаются в активное расписание с заданным темпом.`
+    : scheduleConflicts
+    ? `Перепланировано ${rescheduledCount}. Ещё ${scheduleConflicts} дат изменены в другой вкладке и сохранены; режим не переключён.`
+    : rescheduledCount > 0
     ? `Темп «${modeLabel}» применён: перепланировано ${rescheduledCount} ст.${plan.blockedSlugs.length ? `, удержано SEO-фильтром: ${plan.blockedSlugs.length}` : ''}.`
     : modeChanged && shouldPersistModeChange
       ? `Режим обновлён: ${previousMode} → ${nextMode} (${modeLabel}).`
@@ -791,7 +817,7 @@ export async function runEditorialAutopilotCycle(
         details: {
           coveragePct: evaluation.coveragePct,
           blockedSlugs: plan.blockedSlugs.slice(0, 20),
-          reason: evaluation.reason,
+          reason: evaluation.reason, capacityBlocked: Boolean(plan.capacityBlocked), scheduleConflicts,
         },
       });
     }
@@ -800,9 +826,9 @@ export async function runEditorialAutopilotCycle(
   return {
     ran: true,
     migrationRequired,
-    modeChanged,
+    modeChanged: modeChanged && shouldPersistModeChange,
     previousMode,
-    nextMode,
+    nextMode: shouldPersistModeChange ? nextMode : previousMode,
     rescheduledCount,
     blockedGateCount: plan.blockedSlugs.length,
     summary,

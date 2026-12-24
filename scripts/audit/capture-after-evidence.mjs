@@ -1,4 +1,4 @@
-import http from 'node:http';
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -9,50 +9,9 @@ if (!fs.existsSync(AFTER_DIR)) {
   fs.mkdirSync(AFTER_DIR, { recursive: true });
 }
 
-function createStaticServer() {
-  const server = http.createServer((req, res) => {
-    let p = decodeURIComponent(req.url.split('?')[0]);
-    if (p === '/') p = '/index.html';
-    let fp = path.join(dist, p);
-    if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
-    if (!fs.existsSync(fp)) {
-      if (!path.extname(p)) fp = path.join(dist, 'index.html');
-      else {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('404 Not Found');
-        return;
-      }
-    }
-
-    const ext = path.extname(fp).toLowerCase();
-    const mimes = {
-      '.html': 'text/html; charset=utf-8',
-      '.js': 'application/javascript; charset=utf-8',
-      '.css': 'text/css; charset=utf-8',
-      '.json': 'application/json; charset=utf-8',
-      '.png': 'image/png',
-      '.webp': 'image/webp',
-      '.svg': 'image/svg+xml',
-      '.woff2': 'font/woff2',
-      '.ico': 'image/x-icon'
-    };
-
-    try {
-      const data = fs.readFileSync(fp);
-      res.writeHead(200, { 'Content-Type': mimes[ext] || 'application/octet-stream' });
-      res.end(data);
-    } catch (e) {
-      res.writeHead(500);
-      res.end(e.message);
-    }
-  });
-
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port;
-      resolve({ server, port });
-    });
-  });
+async function createStaticServer() {
+  const server = await startStaticServer(dist);
+  return { server, port: server.address().port };
 }
 
 const ROUTES = [

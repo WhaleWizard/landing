@@ -56,6 +56,11 @@ export function WorkspacePayments({
       ) || [],
     [data, clientId, workId],
   );
+  const lookup = useMemo(() => ({
+    clients: new Map(data?.clients.map((c) => [c.id, c.name])),
+    work: new Map(data?.work.map((w) => [w.id, w.title])),
+  }), [data]);
+  const searchText = query.trim().toLowerCase();
   if (!data)
     return store.loading ? (
       <AdminSectionSkeleton tiles={3} rows={4} />
@@ -89,9 +94,8 @@ export function WorkspacePayments({
           (filter === "paid" && i.status === "paid") ||
           (filter === "unlinked" && !i.client_id) ||
           (filter === "partial" && left > 0 && invoiceReceived(i) > 0)) &&
-        `${i.number} ${i.id} ${i.note} ${i.payer || ""} ${data.clients.find((c) => c.id === i.client_id)?.name || ""}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
+        [i.number, i.id, i.note, i.payer, i.kind, lookup.clients.get(i.client_id ?? -1), lookup.work.get(i.work_id ?? -1)]
+          .join(" ").toLowerCase().includes(searchText)
       );
     })
     .sort((a, b) =>

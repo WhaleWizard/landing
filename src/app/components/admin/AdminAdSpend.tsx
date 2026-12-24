@@ -248,6 +248,7 @@ export default function AdminAdSpend({
               <span className="admin-label">Источник</span>
               <input
                 id="admin-spend-source"
+                list="adm-spend-sources"
                 name="spendSource"
                 type="text"
                 placeholder="google, facebook…"

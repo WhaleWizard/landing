@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 
 /**
  * Командная палитра админки: одно окно вместо блужданий по сайдбару.
@@ -52,7 +52,8 @@ export default function AdminCommandPalette({ open, onOpenChange, groups }: Admi
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== 'KeyK' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.defaultPrevented || event.repeat || event.code !== 'KeyK' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (!open && event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
       onOpenChange(!open);
     };
@@ -98,7 +99,11 @@ export default function AdminCommandPalette({ open, onOpenChange, groups }: Admi
           }}
         >
           <Dialog.Title className="admin-cmdk__srtitle">Командная палитра</Dialog.Title>
-          <Command label="Командная палитра" loop className="admin-cmdk">
+          <Command filter={(value, query, keywords = []) => {
+            const terms = query.toLocaleLowerCase('ru').trim().split(/\s+/);
+            const text = [value, ...keywords].join(' ').toLocaleLowerCase('ru');
+            return terms.every((word) => text.includes(word)) ? (text.startsWith(terms[0]) ? 1 : 0.8) : 0;
+          }} label="Командная палитра" loop className="admin-cmdk">
             <div className="admin-cmdk__search">
               <Search aria-hidden="true" />
               <Command.Input
@@ -106,6 +111,7 @@ export default function AdminCommandPalette({ open, onOpenChange, groups }: Admi
                 onValueChange={setSearch}
                 placeholder="Куда перейти или что сделать?"
               />
+              <Dialog.Close asChild><button type="button" className="admin-cmdk-close" aria-label="Закрыть поиск"><X aria-hidden="true" /></button></Dialog.Close>
             </div>
             <Command.List className="admin-cmdk__list">
               <Command.Empty className="admin-cmdk__empty">
@@ -125,7 +131,7 @@ export default function AdminCommandPalette({ open, onOpenChange, groups }: Admi
                       }}
                     >
                       {item.icon ? <span className="admin-cmdk__icon" aria-hidden="true">{item.icon}</span> : null}
-                      <span className="admin-cmdk__label">{item.label}</span>
+                      <span className="admin-cmdk__label" title={item.label}>{item.label}</span>
                       {item.hint ? <span className="admin-cmdk__hint">{item.hint}</span> : null}
                     </Command.Item>
                   ))}

@@ -1,3 +1,5 @@
+import { redactSensitiveText } from './redact';
+import { safeTrackingUrl, safeTrackingPath } from '../../shared/tracking-url';
 import type { Env } from './types';
 
 export type MetaDiagnosticsInput = {
@@ -51,7 +53,7 @@ type DiagnosticsColumnCache = {
   columns: Set<string>;
 };
 
-let diagnosticsColumnCache: DiagnosticsColumnCache | null = null;
+const diagnosticsColumnCache = new WeakMap<D1Database, DiagnosticsColumnCache>();
 
 function safeString(value: unknown, max = 2048): string | null {
   if (value === undefined || value === null) return null;
@@ -84,7 +86,7 @@ function getDiagnosticId(input: MetaDiagnosticsInput): string {
 }
 
 function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return redactSensitiveText(error instanceof Error ? error.message : String(error), { maxLength: 250, stripUrlQuery: true });
 }
 
 function computeMatchQualityScore(input: MetaDiagnosticsInput): number {
@@ -97,8 +99,8 @@ function computeMatchQualityScore(input: MetaDiagnosticsInput): number {
   if (input.has_external_id) score += 12;
   if (input.has_email) score += 20;
   if (input.has_phone) score += 15;
-  if (safeString(input.event_source_url, 2048)) score += 5;
-  if (safeString(input.page_path_normalized, 512)) score += 5;
+  if (safeString(safeTrackingUrl(input.event_source_url), 2048)) score += 5;
+  if (safeString(safeTrackingPath(input.page_path_normalized), 512)) score += 5;
   if (safePositiveNumber(input.lead_value) !== null) score += 5;
   return Math.min(score, 100);
 }
@@ -126,23 +128,24 @@ function computeScoreConsent(input: MetaDiagnosticsInput): number {
 
 function computeScoreContext(input: MetaDiagnosticsInput): number {
   let score = 0;
-  if (safeString(input.page_path, 512)) score += 20;
-  if (safeString(input.page_path_normalized, 512)) score += 20;
-  if (safeString(input.event_source_url, 2048)) score += 20;
+  if (safeString(safeTrackingPath(input.page_path), 512)) score += 20;
+  if (safeString(safeTrackingPath(input.page_path_normalized), 512)) score += 20;
+  if (safeString(safeTrackingUrl(input.event_source_url), 2048)) score += 20;
   if (safeString(input.form_id, 120)) score += 20;
-  if (safeString(input.lead_source_page, 512)) score += 20;
+  if (safeString(safeTrackingPath(input.lead_source_page, true), 512)) score += 20;
   return Math.min(score, 100);
 }
 
 async function getDiagnosticsColumns(db: D1Database): Promise<Set<string>> {
   const now = Date.now();
-  if (diagnosticsColumnCache && diagnosticsColumnCache.expiresAt > now) {
-    return diagnosticsColumnCache.columns;
+  const cached = diagnosticsColumnCache.get(db);
+  if (cached && cached.expiresAt > now) {
+    return cached.columns;
   }
 
   const columnsResult = await db.prepare('PRAGMA table_info(meta_capi_diagnostics)').all<{ name: string }>();
   const columns = new Set((columnsResult.results || []).map((column) => column.name).filter(Boolean));
-  diagnosticsColumnCache = { columns, expiresAt: now + 5 * 60 * 1000 };
+  diagnosticsColumnCache.set(db, { columns, expiresAt: now + 5 * 60 * 1000 });
   return columns;
 }
 
@@ -161,11 +164,11 @@ function buildDiagnosticValues(input: MetaDiagnosticsInput, createdAt: string): 
     events_received: input.events_received ?? null,
     fbtrace_id: safeString(input.fbtrace_id, 120),
     error_code: safeString(input.error_code, 80),
-    error_message: safeString(input.error_message, 1024),
-    page_path: safeString(input.page_path, 512),
-    page_url: safeString(input.page_url, 2048),
-    event_source_url: safeString(input.event_source_url, 2048),
-    page_path_normalized: safeString(input.page_path_normalized, 512),
+    error_message: safeString(redactSensitiveText(input.error_message, { maxLength: 1024, stripUrlQuery: true }), 1024),
+    page_path: safeString(safeTrackingPath(input.page_path), 512),
+    page_url: safeString(safeTrackingUrl(input.page_url), 2048),
+    event_source_url: safeString(safeTrackingUrl(input.event_source_url), 2048),
+    page_path_normalized: safeString(safeTrackingPath(input.page_path_normalized), 512),
     service: safeString(input.service, 120),
     has_fbp: safeBool(input.has_fbp),
     has_fbc: safeBool(input.has_fbc),
@@ -182,7 +185,7 @@ function buildDiagnosticValues(input: MetaDiagnosticsInput, createdAt: string): 
     form_id: safeString(input.form_id, 120),
     form_variant: safeString(input.form_variant, 120),
     contact_method: safeString(input.contact_method, 80),
-    lead_source_page: safeString(input.lead_source_page, 512),
+    lead_source_page: safeString(safeTrackingPath(input.lead_source_page, true), 512),
     match_quality_score: matchQualityScore,
     score_identity: scoreIdentity,
     score_attribution: scoreAttribution,
@@ -198,7 +201,7 @@ export async function recordMetaDiagnostics(env: MetaDiagnosticsEnv, input: Meta
   const createdAt = getCreatedAt();
   const valuesByColumn = buildDiagnosticValues(input, createdAt);
   const record = {
-    ...input,
+    ...valuesByColumn,
     match_quality_score: valuesByColumn.match_quality_score,
     created_at: createdAt,
   };
@@ -227,8 +230,8 @@ export async function recordMetaDiagnostics(env: MetaDiagnosticsEnv, input: Meta
       result.d1.match_quality_score = Number(valuesByColumn.match_quality_score);
     } catch (error) {
       result.d1.error = toErrorMessage(error);
-      diagnosticsColumnCache = null;
-      console.warn('[Meta CAPI] Failed to write diagnostics to D1', error);
+      diagnosticsColumnCache.delete(env.DB);
+      console.warn('[Meta CAPI] Failed to write diagnostics to D1', toErrorMessage(error));
     }
   }
 
@@ -242,7 +245,7 @@ export async function recordMetaDiagnostics(env: MetaDiagnosticsEnv, input: Meta
       result.kv.ok = true;
     } catch (error) {
       result.kv.error = toErrorMessage(error);
-      console.warn('[Meta CAPI] Failed to write diagnostics to KV', error);
+      console.warn('[Meta CAPI] Failed to write diagnostics to KV', toErrorMessage(error));
     }
   }
 
@@ -271,7 +274,7 @@ export async function wasMetaEventAlreadySent(env: Env & { META_CAPI_IDEMPOTENCY
     const key = `meta_capi_sent:${eventName}:${eventId}`;
     return Boolean(await env.META_CAPI_IDEMPOTENCY.get(key));
   } catch (error) {
-    console.warn('[Meta CAPI] Idempotency read failed', error);
+    console.warn('[Meta CAPI] Idempotency read failed', toErrorMessage(error));
     return false;
   }
 }
@@ -309,6 +312,6 @@ export async function markMetaEventSent(
     const key = `meta_capi_sent:${eventName}:${eventId}`;
     await env.META_CAPI_IDEMPOTENCY.put(key, '1', { expirationTtl: META_SENT_MARKER_TTL_SECONDS });
   } catch (error) {
-    console.warn('[Meta CAPI] Idempotency write failed', error);
+    console.warn('[Meta CAPI] Idempotency write failed', toErrorMessage(error));
   }
 }

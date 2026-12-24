@@ -1,30 +1,15 @@
-import http from 'node:http';
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
 const dist = path.resolve('dist');
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]);
-  if (p === '/api/articles') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(fs.readFileSync(path.join(dist, 'articles.seed.json')));
-    return;
-  }
-  if (p === '/') p = '/index.html';
-  let fp = path.join(dist, p);
-  if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
-  if (!fs.existsSync(fp)) {
-    if (!path.extname(p)) fp = path.join(dist, 'index.html');
-    else { res.writeHead(404); res.end('404'); return; }
-  }
-  const ext = path.extname(fp).toLowerCase();
-  const m = { '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html' };
-  res.writeHead(200, { 'Content-Type': m[ext] || 'application/octet-stream' });
-  res.end(fs.readFileSync(fp));
-});
-
-server.listen(0, async () => {
+const server = await startStaticServer(path.resolve('dist'), 0, { mock(pathname, _req, res) {
+  if (pathname !== '/api/articles') return false;
+  res.writeHead(200, { 'Content-Type':'application/json' }).end(fs.readFileSync(path.join(dist,'articles.seed.json')));
+  return true;
+} });
+try {
   const port = server.address().port;
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
@@ -84,8 +69,9 @@ server.listen(0, async () => {
     return data;
   });
 
-  console.log('Cards geometry on Home (1440px):', JSON.stringify(results, null, 2));
+  console.log('Cards geometry on Home (current viewport):', JSON.stringify(results, null, 2));
 
   await browser.close();
+} finally {
   server.close();
-});
+}

@@ -136,12 +136,40 @@ type NationalPrefixRule = {
  * чтобы не сломать номера случайным срезом нуля.
  */
 const NATIONAL_PREFIX_RULES: Record<string, NationalPrefixRule> = {
-  '+380': { prefixes: ['0'], nsnLength: 9 }, // UA: 050 -> 50... (9 цифр)
-  '+375': { prefixes: ['80', '0'], nsnLength: 9 }, // BY: 8029 -> 29... (9 цифр)
+  '+1': { prefixes: ['1'], nsnLength: 10 }, // US/CA: 1 555 123 4567 -> 10 цифр
+  '+31': { prefixes: ['0'], nsnLength: 9 }, // NL: 06 12345678 -> 9 цифр
+  '+32': { prefixes: ['0'], nsnLength: [8, 9] }, // BE
+  '+33': { prefixes: ['0'], nsnLength: 9 }, // FR: 06 12 34 56 78 -> 9 цифр
+  '+34': { prefixes: [], nsnLength: 9 }, // ES: 9 цифр (без 0)
+  '+36': { prefixes: ['06'], nsnLength: 9 }, // HU
+  '+39': { prefixes: [], nsnLength: [9, 10] }, // IT: ведущий 0 у географических номеров входит в E.164!
+  '+40': { prefixes: ['0'], nsnLength: 9 }, // RO
+  '+41': { prefixes: ['0'], nsnLength: 9 }, // CH
+  '+43': { prefixes: ['0'], nsnLength: [10, 11] }, // AT
   '+44': { prefixes: ['0'], nsnLength: 10 }, // GB: 07911 -> 7911... (10 цифр)
+  '+48': { prefixes: ['0'], nsnLength: 9 }, // PL: 9 цифр
   '+49': { prefixes: ['0'], nsnLength: [10, 11] }, // DE: 0151 -> 151... (10-11 цифр)
   '+90': { prefixes: ['0'], nsnLength: 10 }, // TR: 0532 -> 532... (10 цифр)
+  '+351': { prefixes: [], nsnLength: 9 }, // PT
+  '+357': { prefixes: [], nsnLength: 8 }, // CY
+  '+359': { prefixes: ['0'], nsnLength: 9 }, // BG
+  '+370': { prefixes: ['8', '0'], nsnLength: 8 }, // LT: 8 612 34567 -> +370 612 34567
+  '+371': { prefixes: [], nsnLength: 8 }, // LV
+  '+372': { prefixes: [], nsnLength: [7, 8] }, // EE
+  '+373': { prefixes: ['0'], nsnLength: 8 }, // MD: 069 123 456 -> +373 69123456
+  '+374': { prefixes: ['0'], nsnLength: 8 }, // AM: 091 123456 -> +374 91123456
+  '+375': { prefixes: ['80', '0'], nsnLength: 9 }, // BY: 8029 -> 29... (9 цифр)
+  '+380': { prefixes: ['0'], nsnLength: 9 }, // UA: 050 -> 50... (9 цифр)
+  '+381': { prefixes: ['0'], nsnLength: [8, 9] }, // RS
+  '+382': { prefixes: ['0'], nsnLength: 8 }, // ME
+  '+420': { prefixes: [], nsnLength: 9 }, // CZ
+  '+971': { prefixes: ['0'], nsnLength: 9 }, // AE: 050 123 4567 -> +971 501234567
+  '+972': { prefixes: ['0'], nsnLength: 9 }, // IL: 054 123 4567 -> +972 541234567
+  '+992': { prefixes: ['0'], nsnLength: 9 }, // TJ
+  '+994': { prefixes: ['0'], nsnLength: 9 }, // AZ: 050 123 45 67 -> +994 501234567
   '+995': { prefixes: ['0'], nsnLength: 9 }, // GE: 0599 -> 599... (9 цифр)
+  '+996': { prefixes: ['0'], nsnLength: 9 }, // KG: 0555 123 456 -> +996 555123456
+  '+998': { prefixes: ['0'], nsnLength: 9 }, // UZ: 998 90 123 45 67 -> +998 901234567
 };
 
 function matchesNsnLength(length: number, nsnLength: number | [number, number]): boolean {
@@ -204,6 +232,12 @@ export function buildFullPhone(code: string, rawPhone: string): string {
           return `${code}${rest}`;
         }
       }
+    }
+  } else if (dialDigits.length >= 2 && digits.startsWith(dialDigits)) {
+    // Универсальная защита от задвоения кода страны при вводе без '+' (например, 974...)
+    const rest = digits.slice(dialDigits.length);
+    if (rest.length >= 8 && rest.length <= 10 && digits.length > 10) {
+      return `+${digits}`;
     }
   }
 

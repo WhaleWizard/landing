@@ -160,22 +160,37 @@ function seriesLine(points: ReadonlyArray<readonly [number, number]>) {
   }).join(' ');
 }
 
-function buildPath(values: number[], max: number, width: number, height: number, padding: number): { line: string; area: string } {
-  if (values.length === 0) return { line: '', area: '' };
+const isMeasured = (value: number | null | undefined): value is number => value != null && Number.isFinite(value);
+
+function periodTotal(values: Array<number | null>): number | null {
+  return values.length && values.every(isMeasured) ? values.reduce((sum, value) => sum + value, 0) : null;
+}
+
+function buildPath(values: Array<number | null>, max: number, width: number, height: number, padding: number) {
   const innerWidth = width - padding * 2;
   const innerHeight = height - padding * 2;
   const stepX = values.length > 1 ? innerWidth / (values.length - 1) : 0;
-  const pointAt = (value: number, index: number) => {
-    const x = padding + index * stepX;
-    const y = padding + innerHeight - (max > 0 ? (value / max) * innerHeight : 0);
-    return [x, y] as const;
+  const line: string[] = [], area: string[] = [], isolated: Array<readonly [number, number]> = [];
+  type Point = readonly [number, number];
+  let segment: Point[] = [];
+  const flush = () => {
+    if (!segment.length) return;
+    if (segment.length === 1) isolated.push(segment[0]);
+    else {
+      const stroke = seriesLine(segment);
+      line.push(stroke);
+      const first = segment[0], last = segment[segment.length - 1];
+      const base = (height - padding).toFixed(2);
+      area.push(stroke + ' L' + last[0].toFixed(2) + ' ' + base + ' L' + first[0].toFixed(2) + ' ' + base + ' Z');
+    }
+    segment = [];
   };
-  const points = values.map(pointAt);
-  const line = seriesLine(points);
-  const first = points[0];
-  const last = points[points.length - 1];
-  const area = `${line} L${last[0].toFixed(2)} ${(height - padding).toFixed(2)} L${first[0].toFixed(2)} ${(height - padding).toFixed(2)} Z`;
-  return { line, area };
+  values.forEach((value, index) => {
+    if (!isMeasured(value)) { flush(); return; }
+    segment.push([padding + index * stepX, padding + innerHeight - value / Math.max(1, max) * innerHeight]);
+  });
+  flush();
+  return { line: line.join(' '), area: area.join(' '), isolated };
 }
 
 /**
@@ -186,7 +201,7 @@ function buildPath(values: number[], max: number, width: number, height: number,
  * метрик: сравнение идёт по одной шкале, лишней прокрутки нет.
  */
 export function TrendGroup({ series, points }: { series: TrendSeries[]; points: SeriesPoint[] }) {
-  const available = series.filter((item) => points.some((point) => point[item.key] !== null));
+  const available = series.filter((item) => points.some((point) => isMeasured(point[item.key])));
   const [metric, setMetric] = useState<TrendSeries['key'] | null>(null);
 
   if (!points.length || !available.length) {
@@ -196,7 +211,7 @@ export function TrendGroup({ series, points }: { series: TrendSeries[]; points: 
   const current = available.find((item) => item.key === metric) || available[0];
   const totals = new Map(available.map((item) => [
     item.key,
-    points.reduce((sum, point) => sum + Number(point[item.key] || 0), 0),
+    periodTotal(points.map(point => point[item.key])),
   ]));
 
   return (
@@ -213,7 +228,7 @@ export function TrendGroup({ series, points }: { series: TrendSeries[]; points: 
           >
             <span className="adm-swatch" aria-hidden="true" />
             <span className="adm-trend-panel__name">{item.label}</span>
-            <span className="adm-trend-panel__total">{formatNumber(totals.get(item.key) || 0)}</span>
+            <span className="adm-trend-panel__total" title={totals.get(item.key) === null ? 'Данные за часть периода недоступны' : undefined}>{formatNumber(totals.get(item.key))}</span>
           </button>
         ))}
       </div>
@@ -228,7 +243,7 @@ export function TrendGroup({ series, points }: { series: TrendSeries[]; points: 
 
       <details className="adm-figure__table">
         <summary>Показать таблицей</summary>
-        <div className="adm-table-scroll">
+        <div className="adm-table-scroll" role="region" aria-label="Показатели по дням" tabIndex={0}>
           <table className="adm-mini-table">
             <thead>
               <tr>
@@ -284,21 +299,23 @@ function TrendChart({
 
   const height = TREND_HEIGHT;
   const padding = TREND_PADDING;
-  const values = points.map((point) => Number(point[metric] || 0));
-  const max = Math.max(1, ...values);
-  const hasData = values.some((value) => value > 0);
+  const values = points.map((point) => point[metric]);
+  const known = values.filter(isMeasured);
+  const max = Math.max(1, ...known);
+  const hasPositive = known.some((value) => value > 0);
   const valuesKey = values.join(',');
-  const { line, area } = useMemo(
+  const { line, area, isolated } = useMemo(
     () => buildPath(values, max, width, height, padding),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [height, max, padding, valuesKey, width],
   );
-  const total = values.reduce((sum, value) => sum + value, 0);
-  const peakIndex = values.indexOf(Math.max(...values));
+  const total = periodTotal(values);
+  const complete = total !== null;
+  const peakIndex = hasPositive ? values.indexOf(Math.max(...known)) : -1;
 
   const stepX = values.length > 1 ? (width - padding * 2) / (values.length - 1) : 0;
   const pointX = (index: number) => padding + index * stepX;
-  const pointY = (index: number) => padding + (height - padding * 2) - (values[index] / max) * (height - padding * 2);
+  const pointY = (index: number) => padding + (height - padding * 2) - ((values[index] as number) / max) * (height - padding * 2);
 
   const handlePointer = (event: React.PointerEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -310,9 +327,8 @@ function TrendChart({
   const handleKey = (event: React.KeyboardEvent<SVGSVGElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const base = activeIndex === null ? values.length - 1 : activeIndex;
-    const next = event.key === 'ArrowLeft' ? base - 1 : base + 1;
-    setActiveIndex(Math.min(Math.max(next, 0), values.length - 1));
+    const offset = event.key === 'ArrowLeft' ? -1 : 1;
+    setActiveIndex(current => Math.min(Math.max((current ?? values.length - 1) + offset, 0), values.length - 1));
   };
 
   const active = activeIndex !== null && activeIndex >= 0 && activeIndex < values.length ? activeIndex : null;
@@ -327,7 +343,7 @@ function TrendChart({
           {active === null ? formatNumber(total) : formatNumber(points[active][metric])}
         </span>
         <span className="adm-trend__readout-note">
-          {active === null ? `${label} · всего за период` : `${label} · ${formatDayLabel(points[active].day)}`}
+          {active === null ? label + (complete ? ' · всего за период' : ' · неполные данные за период') : label + ' · ' + formatDayLabel(points[active].day)}
         </span>
       </div>
       <span className="sr-only" role="status">
@@ -340,7 +356,7 @@ function TrendChart({
         className="adm-trend__svg"
         role="img"
         tabIndex={0}
-        aria-label={`${label} по дням. Всего за период ${formatNumber(total)}. Стрелками влево и вправо можно пройти по дням.`}
+        aria-label={label + ' по дням. ' + (complete ? 'Всего за период ' + formatNumber(total) : 'Данные за часть периода недоступны') + '. Стрелками влево и вправо можно пройти по дням.'}
         onPointerDown={handlePointer}
         onPointerMove={handlePointer}
         onPointerLeave={() => setActiveIndex(null)}
@@ -373,18 +389,19 @@ function TrendChart({
           />
         ))}
         <line className="adm-trend__baseline" x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} />
-        {hasData && <path d={area} className="adm-trend__area" fill={`url(#${gradientId})`} />}
-        {hasData && <path d={line} className="adm-trend__line" style={{ stroke: `url(#${gradientId}-line)` }} pathLength={1} />}
-        {!hasData && (
+        {hasPositive && area && <path d={area} className="adm-trend__area" fill={`url(#${gradientId})`} />}
+        {(!complete || hasPositive) && line && <path d={line} className="adm-trend__line" style={{ stroke: `url(#${gradientId}-line)` }} pathLength={1} />}
+        {complete && !hasPositive && values.length > 1 && (
           <line className="adm-trend__flat" x1={padding} x2={width - padding} y1={height - padding} y2={height - padding} />
         )}
-        {hasData && peakIndex >= 0 && (
+        {isolated.map(([x, y]) => <circle key={x} className="adm-trend__dot" cx={x} cy={y} r={3} />)}
+        {peakIndex >= 0 && (
           <circle className="adm-trend__peak" cx={pointX(peakIndex)} cy={pointY(peakIndex)} r={4} />
         )}
-        {active !== null && hasData && (
+        {active !== null && (
           <g>
             <line className="adm-trend__cursor" x1={pointX(active)} y1={padding} x2={pointX(active)} y2={height - padding} />
-            <circle className="adm-trend__dot" cx={pointX(active)} cy={pointY(active)} r={5} />
+            {isMeasured(values[active]) && <circle className="adm-trend__dot" cx={pointX(active)} cy={pointY(active)} r={5} />}
           </g>
         )}
       </svg>
@@ -393,7 +410,7 @@ function TrendChart({
           <span key={index}>{formatDayLabel(points[index].day)}</span>
         ))}
       </div>
-      {!hasData && <p className="adm-trend__empty">За выбранный период по этой метрике данных нет.</p>}
+      {!complete && <p className="adm-trend__empty">Пропуски на графике означают, что данных за эти дни нет.</p>}
     </figure>
   );
 }

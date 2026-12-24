@@ -442,7 +442,7 @@ test('service HTML links route stylesheets before its lazy route executes', () =
   ]);
   assert.ok(expectedCss.size > 0, 'ServiceLandingPage manifest entry must expose route CSS');
 
-  for (const route of ['/google-ads', '/meta-ads']) {
+  for (const route of ['/google-ads', '/meta-ads', '/meta-apps', '/online-schools']) {
     const html = readFileSync(join(DIST, route.slice(1), 'index.html'), 'utf8');
     const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] || '';
     const stylesheets = new Set(links(head, 'stylesheet').map((tag) => attribute(tag, 'href')));

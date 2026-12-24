@@ -10,9 +10,19 @@ interface SEOProps {
   articlePublishedTime?: string;
   articleModifiedTime?: string;
   articleSection?: string;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
 const SITE_URL = 'https://www.whalewzrd.com';
+
+const normalizeRoutePath = (rawPath: string): string => {
+  const clean = (rawPath || '/').split(/[?#]/, 1)[0].replace(/\/{2,}/g, '/');
+  return clean !== '/' && clean.endsWith('/') ? clean.slice(0, -1) : (clean || '/');
+};
+
+const INITIAL_SSR_PATH = typeof window !== 'undefined' ? normalizeRoutePath(window.location.pathname) : null;
+let lastSchemaPath = INITIAL_SSR_PATH;
+const SERVICE_ROUTES = new Set(['/meta-ads','/google-ads','/meta-apps','/online-schools','/consult']);
 
 const toAbsoluteUrl = (path: string): string => {
   if (!path) return SITE_URL;
@@ -21,13 +31,24 @@ const toAbsoluteUrl = (path: string): string => {
 };
 
 export const toCanonicalUrl = (path: string): string => {
-  const url = new URL(toAbsoluteUrl(path));
-  const pathname = url.pathname;
+  let candidate: URL;
+  try { candidate = new URL(toAbsoluteUrl(path)); } catch { candidate = new URL(SITE_URL); }
+  // The caller supplies a site route, not an external origin.
+  const url = new URL(SITE_URL);
+  url.pathname = candidate.pathname;
+  url.search = '';
+  url.hash = '';
+  let pathname = url.pathname.replace(/\/{2,}/g, '/');
+  if (/^\/(blog|cases)\/[^/]+\/$/.test(pathname)) {
+    pathname = pathname.slice(0, -1);
+  }
   const isFile = /\.[a-z0-9]+$/i.test(pathname);
   const isArticle = /^\/(blog|cases)\/[^/]+$/.test(pathname);
 
   if (pathname !== '/' && !isFile && !isArticle && !pathname.endsWith('/')) {
     url.pathname = `${pathname}/`;
+  } else {
+    url.pathname = pathname;
   }
 
   return url.toString();
@@ -43,6 +64,7 @@ export default function SEO({
   articlePublishedTime,
   articleModifiedTime,
   articleSection,
+  jsonLd,
 }: SEOProps) {
   const siteTitle = 'Whale Wizard';
   const fullTitle = title === siteTitle ? title : `${title} | ${siteTitle}`;
@@ -52,6 +74,38 @@ export default function SEO({
 
   useEffect(() => {
     document.title = fullTitle;
+
+    // На исходном SSR-маршруте серверные JSON-LD схемы (Service, FAQPage, BreadcrumbList)
+    // принадлежат текущей странице и сохраняются для Googlebot WRS. Как только
+    // пользователь уходит по SPA на другой маршрут, старые SSR-схемы очищаются (F-MP03-009).
+    const currentNormalizedPath = normalizeRoutePath(window.location.pathname);
+    const changed = currentNormalizedPath !== lastSchemaPath;
+    const isArticleRoute = /^\/(?:blog|cases)\/[^/]+$/.test(currentNormalizedPath);
+    if (changed) {
+      for (const node of document.head.querySelectorAll('script[type="application/ld+json"]')) {
+        if (node.id === 'ld-organization' || node.id === 'ld-website') continue;
+        node.remove();
+      }
+      lastSchemaPath = currentNormalizedPath;
+    }
+    const putSchema = (id: string, value: Record<string, unknown>) => {
+      let script = document.getElementById(id) as HTMLScriptElement | null;
+      if (!script) { script = document.createElement('script'); script.id = id; script.type = 'application/ld+json'; document.head.appendChild(script); }
+      script.textContent = JSON.stringify(value);
+    };
+    if (!noIndex && !isArticleRoute && currentNormalizedPath !== '/' && (changed || !document.getElementById('ld-breadcrumbs'))) {
+      putSchema('ld-breadcrumbs', { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Главная', item: SITE_URL + '/' },
+        { '@type': 'ListItem', position: 2, name: title, item: absoluteUrl },
+      ] });
+    }
+    if (!noIndex && SERVICE_ROUTES.has(currentNormalizedPath) && (changed || !document.getElementById('ld-service'))) {
+      putSchema('ld-service', { '@context': 'https://schema.org', '@type': 'Service', name: title, description, url: absoluteUrl, provider: { '@id': SITE_URL + '/#organization' } });
+    }
+    if (!noIndex && ['/blog', '/cases'].includes(currentNormalizedPath) && ![...document.head.querySelectorAll('script[type="application/ld+json"]')].some(n => n.textContent?.includes('"CollectionPage"'))) {
+      putSchema('ld-collection', { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: absoluteUrl });
+    }
+    if (jsonLd) (Array.isArray(jsonLd) ? jsonLd : [jsonLd]).forEach((entry, i) => putSchema(entry['@type'] === 'FAQPage' ? 'ld-faq-page' : 'ld-route-' + i, entry));
 
     const setMeta = (name: string, content: string, isProperty = false) => {
       const selector = isProperty ? `meta[property="${name}"]` : `meta[name="${name}"]`;
@@ -192,7 +246,11 @@ export default function SEO({
         'query-input': 'required name=search_term_string',
       },
     });
-  }, [fullTitle, description, absoluteImage, absoluteUrl, type, noIndex, articlePublishedTime, articleModifiedTime, articleSection]);
+
+    window.dispatchEvent(new CustomEvent('ww:seo-updated', {
+      detail: { title: fullTitle, url: absoluteUrl },
+    }));
+  }, [title, fullTitle, description, absoluteImage, absoluteUrl, type, noIndex, articlePublishedTime, articleModifiedTime, articleSection, jsonLd]);
 
   return null;
 }

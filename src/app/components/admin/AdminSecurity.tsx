@@ -1,3 +1,4 @@
+import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, KeyRound, LogOut, ShieldCheck, ShieldOff } from 'lucide-react';
 import { AdminButton, AdminPanel, AdminSectionHeading } from './AdminUI';
@@ -73,6 +74,8 @@ export default function AdminSecurity() {
   const [code, setCode] = useState('');
   const [setup, setSetup] = useState<SetupData | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  // One-time codes must never persist in browser storage; warn before leaving instead.
+  useWorkspaceGuard(Boolean(backupCodes?.length));
 
   const refresh = useCallback(async () => {
     setLoading(true);

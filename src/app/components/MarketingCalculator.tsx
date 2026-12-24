@@ -1,3 +1,4 @@
+import { offerCalculatorBrief } from '../calculator/contactBrief';
 import { typographText } from '../utils/typography';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -213,10 +214,12 @@ function NumericInput({
   placeholder,
 }: NumericInputProps) {
   const kind = inputKindForSuffix(suffix);
+  const [notice, setNotice] = useState('');
   const normalizeOnBlur = () => {
     if (!value.trim()) return;
     const parsed = parseNumberInput(value, kind);
     if (parsed === null) {
+      setNotice('Введите число: исходное значение не распознано.');
       onChange('');
       return;
     }
@@ -228,7 +231,10 @@ function NumericInput({
     // остальное — валюта, буквы, смешанные разделители, значение за границами
     // поля — заменяется канонической записью.
     const plain = /^\s*-?[\d\s]*(?:[.,]\d*)?\s*$/.test(value) && Number(normalized) === parsed;
-    if (!plain && normalized !== value) onChange(normalized);
+    if (!plain && normalized !== value) {
+      onChange(normalized);
+      if (parsed !== Number(normalized)) setNotice('Значение скорректировано: ' + normalized + (suffix ? ' ' + suffix : '') + '.');
+    }
   };
 
   return (
@@ -242,7 +248,7 @@ function NumericInput({
           autoComplete="off"
           spellCheck={false}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => { setNotice(''); onChange(event.target.value); }}
           onBlur={normalizeOnBlur}
           placeholder={placeholder}
           aria-describedby={hint ? `${id}-hint` : undefined}
@@ -254,6 +260,7 @@ function NumericInput({
           </span>
         )}
       </span>
+      {notice && <span role="status" className="mt-1 block text-xs text-foreground">{notice}</span>}
       {hint && (
         <span id={`${id}-hint`} className="mt-1.5 block text-[11px] leading-relaxed text-muted-foreground">
           {hint}
@@ -395,6 +402,7 @@ export default function MarketingCalculator({
   const formatPercent = (value: number | null) => {
     if (value === null || !Number.isFinite(value)) return '—';
     const percent = value * 100;
+    if (!Number.isFinite(percent)) return '—';
     return `${percent > 0 ? '+' : ''}${percent.toFixed(1).replace('.', ',')}%`;
   };
 
@@ -503,6 +511,18 @@ export default function MarketingCalculator({
   };
 
   const goToContact = () => {
+    const modeName = { quote: 'Стоимость ведения', actual: 'Фактическая окупаемость', forecast: 'Прогноз рекламы' }[mode];
+    const lines = ['Хочу обсудить расчёт: ' + modeName + '.'];
+    if (mode === 'quote') {
+      const channels = [googleSelected && 'Google Ads', metaSelected && 'Meta Ads'].filter(Boolean).join(' + ');
+      lines.push('Каналы: ' + channels + '. Медиабюджет в месяц: ' + formatMoney(asNonNegative(quoteMediaSpend), 'USD') + '.');
+      if (quoteResult) lines.push('Оценка ведения в месяц: ' + formatMoney(quoteResult.monthlyFee, 'USD') + '.');
+    } else {
+      lines.push('Период: ' + periodDays + ' дней. Медиабюджет: ' + formatMoney(sharedCosts.mediaSpend) + '.');
+      const result = mode === 'actual' ? actualResult : selectedForecast;
+      if (result) lines.push('Выручка: ' + formatMoney(result.revenue) + '; ROAS: ' + formatRatio(result.roas) + '; ROMI: ' + formatPercent(result.romi) + (costsConfirmed ? '.' : ' (предварительно).'));
+    }
+    offerCalculatorBrief(lines.join('\n'));
     onClose?.();
     // Переход с хешем вместо «перейти на главную и через 120 мс поискать
     // форму»: секции главной монтируются лениво и за это время не появляются,
@@ -528,21 +548,21 @@ export default function MarketingCalculator({
           <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
             <Receipt className="h-4 w-4" />
           </span>
-          Полная стоимость маркетинга
+          Полная стоимость маркетинга за {periodDays} дней
         </span>
         <ChevronDown className="h-4 w-4 text-muted-foreground transition group-open:rotate-180" />
       </summary>
       <div className="grid grid-cols-1 gap-3 border-t border-border/60 p-4 min-[440px]:grid-cols-2 sm:p-5">
         <NumericInput
           id={`${mode}-management`}
-          label="Ведение"
+          label={`Ведение за ${periodDays} дней`}
           value={management}
           onChange={setManagement}
           suffix={currency}
         />
         <NumericInput
           id={`${mode}-creative`}
-          label="Креативы и продакшн"
+          label={`Креативы и продакшн за ${periodDays} дней`}
           value={creative}
           onChange={setCreative}
           suffix={currency}
@@ -608,7 +628,7 @@ export default function MarketingCalculator({
         />
         <CalculatorSelect
           id={`${mode}-period`}
-          label="Период"
+          label="Период (все суммы вводятся за весь срок, не за месяц)"
           value={periodDays}
           onChange={(next) => {
             // Подтверждение «включил все расходы» относилось к прежнему периоду (DA-140).

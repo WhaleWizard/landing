@@ -6,17 +6,23 @@ import {
   type RefCallback,
 } from 'react';
 
-import { CONTENT_FONT_CATALOG, type ContentFontWeight } from './contentFontCatalog';
+import {
+  CONTENT_FONT_RUNTIME_CATALOG,
+  type ContentFontId,
+  type ContentFontRuntime,
+  type ContentFontWeight,
+} from './contentFontRuntime';
 
 export type {
   ContentFontCategory,
-  ContentFontDefinition,
-  ContentFontSource,
+  ContentFontId,
+  ContentFontRuntime,
+  ContentFontRuntimeDefinition,
   ContentFontWeight,
-} from './contentFontCatalog';
-export { CONTENT_FONT_CATALOG } from './contentFontCatalog';
+} from './contentFontRuntime';
+export { CONTENT_FONT_RUNTIME_CATALOG } from './contentFontRuntime';
 
-type CatalogWeight = (typeof CONTENT_FONT_CATALOG)[number]['weights'][number];
+type CatalogWeight = 300 | 400 | 500 | 600 | 700 | 800;
 
 export type TypographyPreset = 'compact' | 'standard' | 'large';
 export type TypographySize = TypographyPreset | number;
@@ -24,15 +30,8 @@ export type ContentTitleWeight = 'auto' | CatalogWeight;
 export type ContentTitleLineHeight = 'auto' | 'tight' | 'snug' | 'normal' | 'relaxed';
 export type ContentTitleLetterSpacing = 'auto' | 'tight' | 'normal' | 'wide';
 
-export type ContentFontId = (typeof CONTENT_FONT_CATALOG)[number]['id'];
-export type ContentFont = (typeof CONTENT_FONT_CATALOG)[number];
-
-export const CONTENT_FONT_OPTIONS = CONTENT_FONT_CATALOG;
-export const DISPLAY_CONTENT_FONTS = CONTENT_FONT_CATALOG;
-export const BODY_SAFE_CONTENT_FONTS = CONTENT_FONT_CATALOG.filter((font) => font.bodySafe);
-
-const CONTENT_FONT_BY_ID = new Map<string, ContentFont>(
-  CONTENT_FONT_CATALOG.map((font) => [font.id, font]),
+const CONTENT_FONT_BY_ID = new Map<string, ContentFontRuntime>(
+  CONTENT_FONT_RUNTIME_CATALOG.map((font) => [font.id, font]),
 );
 
 const SERIF_FALLBACK = 'Georgia, "Times New Roman", Times, serif';
@@ -57,8 +56,8 @@ export function isContentFontId(value: unknown): value is ContentFontId {
   return typeof value === 'string' && CONTENT_FONT_BY_ID.has(value);
 }
 
-export function getContentFontDefinition(value: unknown): ContentFont {
-  return (typeof value === 'string' && CONTENT_FONT_BY_ID.get(value)) || CONTENT_FONT_CATALOG[0];
+export function getContentFontDefinition(value: unknown): ContentFontRuntime {
+  return (typeof value === 'string' && CONTENT_FONT_BY_ID.get(value)) || CONTENT_FONT_RUNTIME_CATALOG[0];
 }
 
 export function isBodySafeContentFont(value: unknown): boolean {

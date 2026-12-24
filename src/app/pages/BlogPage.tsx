@@ -1,3 +1,5 @@
+import { catalogTokens, matchesCatalogQuery } from '../../../shared/catalog-search';
+import { effectiveArticleModified } from '../../../shared/article-modified.mjs';
 // src/app/pages/BlogPage.tsx
 import { renamedArticleSlug } from '../../../shared/article-redirects';
 import { AnimatePresence, m } from 'motion/react';
@@ -22,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useParams, useNavigate, useLocation, useNavigationType, Link} from 'react-router';
-import { useEffect, useState, useRef, useCallback, useMemo, memo, lazy, Suspense, type Ref, type SyntheticEvent } from 'react';
+import { useEffect, useState, useDeferredValue, useRef, useCallback, useMemo, memo, lazy, Suspense, type Ref, type SyntheticEvent } from 'react';
 import SEO from '../components/SEO';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -34,6 +36,7 @@ import type { Article } from '../components/hooks/useArticlesApi';
 import RouteSkeleton from '../components/RouteSkeleton';
 import { sanitizeHtml, sanitizeHtmlToBody } from '../utils/sanitizeHtml';
 import { hasCustomCover } from '../utils/articleCover';
+import { supplementaryArticleFaq } from '../../../shared/article-faq.js';
 import { ARTICLE_IMAGE_SIZES, articleImageAttributes, resolveArticleImage } from '../utils/articleImages';
 import { formatReadTime } from '../utils/articleMeta';
 import { useAmbientVisibility } from '../components/hooks/useAmbientVisibility';
@@ -346,10 +349,12 @@ function absoluteArticleImage(path = ''): string {
   return `${SITE_URL}${path.startsWith('/') ? path : `/${path || 'og-image-v2.jpg'}`}`;
 }
 
+
+
 function buildArticleStructuredData(article: Article, routeBase: '/blog' | '/cases') {
   const canonical = `${SITE_URL}${routeBase}/${article.slug}`;
   const publishedDate = toIsoDate(article.publishedAt) || toIsoDate(article.date);
-  const modifiedDate = toIsoDate(article.updatedAt) || publishedDate;
+  const modifiedDate = effectiveArticleModified(article);
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': routeBase === '/cases' ? 'Article' : 'BlogPosting',
@@ -532,6 +537,7 @@ function BlogPageComponent() {
   const initialSearch = useIsHydrating(!slug) ? '' : location.search;
   // Поддержка /blog?search=… — этот формат заявлен в JSON-LD SearchAction (SEO.tsx)
   const [searchQuery, setSearchQuery] = useState(() => new URLSearchParams(initialSearch).get('search') || '');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeTopic, setActiveTopic] = useState(() => normalizeTopicId(new URLSearchParams(initialSearch).get('topic')));
   const [sort, setSort] = useState<BlogSort>(() => {
     const requested = new URLSearchParams(initialSearch).get('sort');
@@ -820,13 +826,13 @@ function BlogPageComponent() {
   const topics = useMemo(() => buildBlogTopics(scopedArticles), [scopedArticles]);
   const activeTopicRule = topics.find((topic) => topic.id === activeTopic) ?? null;
   const filteredArticles = useMemo(() => {
-    const normalizedQueryTokens = normalizeTokens(searchQuery);
+    const normalizedQueryTokens = catalogTokens(deferredSearchQuery);
     return scopedArticles
     .filter((article) => {
       if (activeTopicRule && topicIdOf(article) !== activeTopicRule.id) return false;
       if (normalizedQueryTokens.length === 0) return true;
 
-      const haystack = normalizeTokens([
+      const haystack = catalogTokens([
         article.title,
         article.description,
         article.category,
@@ -835,7 +841,7 @@ function BlogPageComponent() {
         article.summary || '',
       ].join(' '));
 
-      return normalizedQueryTokens.every((token) => haystack.some((word) => word.startsWith(token)));
+      return matchesCatalogQuery(normalizedQueryTokens, haystack);
     })
     .sort((a, b) => {
       if (sort === 'short') return articleReadMinutes(a) - articleReadMinutes(b);
@@ -846,14 +852,14 @@ function BlogPageComponent() {
       if (difference !== 0) return sort === 'old' ? difference : -difference;
       return blogArticleOrder(a) - blogArticleOrder(b);
     });
-  }, [activeTopicRule, scopedArticles, searchQuery, sort]);
+  }, [activeTopicRule, deferredSearchQuery, scopedArticles, sort]);
   const relatedArticles = useMemo(
     () => extractRelatedArticles(scopedArticles, selectedArticle),
     [scopedArticles, selectedArticle],
   );
   const featuredArticle = !isCasesRoute ? filteredArticles[0] ?? null : null;
   const feedArticles = !isCasesRoute ? filteredArticles.slice(1) : filteredArticles;
-  const filterKey = `${activeTopic}|${sort}|${searchQuery.trim()}`;
+  const filterKey = `${activeTopic}|${sort}|${deferredSearchQuery.trim()}`;
   const listPage = pageState.key === filterKey ? pageState.page : 1;
   // Первый шаг — главная карточка и ещё двадцать три, дальше по двадцать четыре.
   const visibleFeedCount = Math.max(0, listPage * BLOG_PAGE_SIZE - (featuredArticle ? 1 : 0));
@@ -934,6 +940,7 @@ function BlogPageComponent() {
     }
     return (
       <>
+        <Navbar variant="content" />
         <SEO title={`${isCasesRoute ? 'Кейс' : 'Статья'} недоступна`} url={`${routeBase}/${slug}`} noIndex />
         <section className="mx-auto max-w-2xl px-4 py-24 text-center" role="status">
           <h1 className="text-2xl font-bold text-foreground">{isCasesRoute ? 'Этот кейс недоступен' : 'Эта статья недоступна'}</h1>
@@ -942,11 +949,13 @@ function BlogPageComponent() {
             {isCasesRoute ? 'Все кейсы' : 'Все статьи блога'}
           </Link>
         </section>
+        <DeferredFooter />
       </>
     );
   }
 
   if (selectedArticle) {
+    const supplementaryFaq = supplementaryArticleFaq(articleHtml, selectedArticle.faq);
     const seoTitle = buildArticleSeoTitle(selectedArticle);
     const seoDescription = buildArticleSeoDescription(selectedArticle);
     const serviceLink = getArticleServiceLink(selectedArticle.slug, selectedArticle.category);
@@ -960,7 +969,7 @@ function BlogPageComponent() {
             url={`/cases/${selectedArticle.slug}`}
             type="article"
             articlePublishedTime={toIsoDate(selectedArticle.publishedAt) || toIsoDate(selectedArticle.date)}
-            articleModifiedTime={toIsoDate(selectedArticle.updatedAt) || toIsoDate(selectedArticle.publishedAt) || toIsoDate(selectedArticle.date)}
+            articleModifiedTime={effectiveArticleModified(selectedArticle) || undefined}
             articleSection={selectedArticle.category}
           />
           <ArticleReadingProgress isCase />
@@ -1000,7 +1009,7 @@ function BlogPageComponent() {
           url={`${routeBase}/${selectedArticle.slug}`}
           type="article"
           articlePublishedTime={toIsoDate(selectedArticle.publishedAt) || toIsoDate(selectedArticle.date)}
-          articleModifiedTime={toIsoDate(selectedArticle.updatedAt) || toIsoDate(selectedArticle.publishedAt) || toIsoDate(selectedArticle.date)}
+          articleModifiedTime={effectiveArticleModified(selectedArticle) || undefined}
           articleSection={selectedArticle.category}
         />
         {/* Прогресс чтения — поверх всего, тонкая градиентная полоса */}
@@ -1122,7 +1131,7 @@ function BlogPageComponent() {
             />
             {serviceLink && <ArticleServiceCard serviceLink={serviceLink} />}
 
-            {Array.isArray(selectedArticle.faq) && selectedArticle.faq.length > 0 && (
+            {supplementaryFaq.length > 0 && (
               <section className="ww-afaq" aria-labelledby="article-faq-title">
                 <div className="ww-afaq__grid">
                   <div>
@@ -1134,7 +1143,7 @@ function BlogPageComponent() {
                     </p>
                   </div>
                   <div>
-                    {selectedArticle.faq.map((item, index) => (
+                    {supplementaryFaq.map((item, index) => (
                       <details key={`${item.question}-${index}`} className="ww-afaq__item">
                         <summary>
                           <span className="ww-afaq__num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>

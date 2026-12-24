@@ -16,7 +16,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   // читал все статьи из D1, и такой ключ не чистился `buildSeoCacheTargets`.
   const requestUrl = new URL(request.url);
   const cacheKey = new Request(new URL(requestUrl.pathname, requestUrl.origin).toString(), { method: 'GET' });
-  const cached = await matchCache(cacheKey);
+  const cached = await matchCache(cacheKey).catch(() => null);
   if (cached) return cached;
 
   try {
@@ -36,7 +36,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
       },
     });
 
-    if (cacheControl !== CACHE_CONTROL.noStore) waitUntil(putCache(cacheKey, response));
+    if (cacheControl !== CACHE_CONTROL.noStore) waitUntil(putCache(cacheKey, response).catch(() => undefined));
     return response;
   } catch {
     return xml('<!-- feed generation failed -->', {

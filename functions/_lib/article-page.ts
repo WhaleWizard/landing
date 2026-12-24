@@ -2,7 +2,7 @@ import { renamedArticleSlug } from '../../shared/article-redirects';
 import { CACHE_CONTROL, matchCache, putCache } from './cache';
 import { fetchArticleCandidatesWithFallback, fetchArticleSummariesWithFallback, filterVisibleArticles } from './articles';
 import {
-  buildArticleMeta,
+  buildArticleMeta, articleJsonLd, breadcrumbJsonLd, faqJsonLd,
   findArticleBySlugPrefix,
   getArticlePath,
   getArticleSectionPath,
@@ -12,6 +12,8 @@ import {
   selectBotFreshArticles,
   selectBotRelatedArticles,
 } from './seo';
+import { withManagedArticleAlt } from './article-media-alt';
+import { findPageLock, readPageLockSnapshot } from './page-locks';
 import type { Article, Env } from './types';
 
 type SectionPath = '/blog' | '/cases';
@@ -128,6 +130,17 @@ async function getArticleShell(
  */
 function neutralizeSectionShell(response: Response): Response {
   return new HTMLRewriter()
+    .on('html', { element(element) {
+      element.removeAttribute('data-ww-prehydrate');
+      element.removeAttribute('data-ww-first-screen');
+      element.removeAttribute('data-ww-article-version');
+    } })
+    // This is an intentionally empty SPA mount, not the catalog. Drop all
+    // catalog schemas, even older unlabelled collection/Blog graph nodes.
+    .on('script[type="application/ld+json"]', { element(element) {
+      // Organization/website are valid on the neutral shell too.
+      if (!['ld-organization', 'ld-website'].includes(element.getAttribute('id') || '')) element.remove();
+    } })
     .on('#root', {
       element(element) {
         element.replace('<div id="root"></div>', { html: true });
@@ -235,6 +248,12 @@ function applyArticleMeta(
 ): Response {
   const meta = buildArticleMeta(siteUrl, article, sectionPath);
   const articleSeed = serializeInlineJson(article);
+  const faq = faqJsonLd(article);
+  const schemas = [
+    ['ld-article', articleJsonLd(siteUrl, article, sectionPath)],
+    ['ld-breadcrumbs', breadcrumbJsonLd(siteUrl, article, sectionPath)],
+    ...(faq ? [['ld-faq-page', faq]] : []),
+  ].map(([id, value]) => `<script type="application/ld+json" id="${id}">${value}</script>`).join('');
   const setContent = (value: string) => ({
     element(element: HTMLRewriterElement) {
       element.setAttribute('content', value);
@@ -276,6 +295,9 @@ function applyArticleMeta(
     // Remove any build-time snapshot and append exactly one live, safely
     // serialized article. This also seeds the neutral section-shell fallback
     // used before a newly published article goes through a static build.
+    .on('script#ld-article', { element(element) { element.remove(); } })
+    .on('script#ld-breadcrumbs', { element(element) { element.remove(); } })
+    .on('script#ld-faq-page', { element(element) { element.remove(); } })
     .on('script#ww-article-seed', {
       element(element) {
         element.remove();
@@ -284,17 +306,13 @@ function applyArticleMeta(
     .on('head', {
       element(element) {
         element.append(
-          `<script type="application/json" id="ww-article-seed">${articleSeed}</script>`,
+          `<script type="application/json" id="ww-article-seed">${articleSeed}</script>${schemas}`,
           { html: true },
         );
       },
     });
 
-  return rewriter
-    // Структурированные данные статьи сюда не добавляются намеренно: пререндер
-    // уже несёт свой блок schema.org, а боты получают полную разметку из
-    // renderArticleHtml. Вставка вслепую дала бы две конкурирующие схемы.
-    .transform(response);
+  return rewriter.transform(response);
 }
 
 export function createArticlePageHandler(sectionPath: SectionPath): PagesFunction<Env> {
@@ -316,7 +334,8 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
     const isBot = isBotRequest(request);
     const cacheKey = new Request(new URL(requestUrl.pathname, requestUrl.origin).toString(), { method: 'GET' });
 
-    if (isBot) {
+    const locks = isBot ? (await readPageLockSnapshot(env, waitUntil)).locks : [];
+    if (isBot && !locks.length) {
       try {
         const cached = await matchCache(cacheKey);
         if (cached) return cached;
@@ -329,22 +348,16 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
     try {
       articles = filterVisibleArticles(await fetchArticleCandidatesWithFallback(env, request, slug));
     } catch {
-      // Хранилище недоступно. Человеку по-прежнему нужна рабочая страница:
-      // если готового HTML для статьи ещё нет (свежая публикация после сборки),
-      // отдаём оболочку раздела — SPA догрузит материал через API.
-      if (!isBot) {
-        const staticRes = await next(assetRequest(request, `${sectionPath}/${slug}/index.html`));
-        if (staticRes.status === 404) return next(assetRequest(request, `${sectionPath}/index.html`));
-        return staticRes;
-      }
-      return htmlResponse(renderArticleNotFoundHtml(siteUrl, sectionPath), 503, CACHE_CONTROL.noStore);
+      // Without D1 or an authoritative snapshot, the static file can contain
+      // an older, already-withdrawn article. Never serve it as a live 200.
+      return unavailableArticleShell();
     }
 
-    const article = articles.find(
+    const match = articles.find(
       (item) => item.slug === slug && getArticleSectionPath(item) === sectionPath,
     );
 
-    if (!article) {
+    if (!match) {
       // Статья переехала между блогом и кейсами (владелец сменил категорию).
       // Старый адрес уже в индексе и в ссылках из соцсетей: 404 выбросил бы
       // его из поиска вместе с позициями, поэтому 301 на правильный раздел —
@@ -387,6 +400,7 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
       return htmlResponse(renderArticleNotFoundHtml(siteUrl, sectionPath), 404, CACHE_CONTROL.noStore);
     }
 
+    const { article, dynamic } = await withManagedArticleAlt(env, match, request.url);
     if (!isBot) {
       const shell = await getArticleShell(request, next, `${sectionPath}/${slug}`, sectionPath);
       if (!shell.ok) return shell;
@@ -405,7 +419,7 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
     }
 
     const visibleSummaries = await fetchArticleSummariesWithFallback(env, request)
-      .then((rows) => filterVisibleArticles(rows))
+      .then((rows) => filterVisibleArticles(rows).filter(item => !findPageLock(locks, getArticlePath(item))))
       .catch(() => [] as Article[]);
     const relatedArticles = selectBotRelatedArticles(visibleSummaries, article, 3);
     const excludedSlugs = new Set([article.slug, ...relatedArticles.map((item) => item.slug)]);
@@ -414,10 +428,10 @@ export function createArticlePageHandler(sectionPath: SectionPath): PagesFunctio
     const response = htmlResponse(
       renderArticleHtml(siteUrl, article, sectionPath, { relatedArticles, freshArticles }),
       200,
-      CACHE_CONTROL.botArticle,
+      locks.length || dynamic ? CACHE_CONTROL.noStore : CACHE_CONTROL.botArticle,
     );
 
-    waitUntil(putCache(cacheKey, response).catch(() => undefined));
+    if (!locks.length && !dynamic) waitUntil(putCache(cacheKey, response).catch(() => undefined));
     return response;
   };
 }

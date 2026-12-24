@@ -155,17 +155,20 @@ export function AdminSelect({
  * Пустая строка — это «не заполнено», а не ноль.
  */
 export function parseDecimalInput(raw: string): number | null {
-  const cleaned = String(raw ?? '').replace(/[^\d.,-]/g, '').trim();
-  if (!cleaned || cleaned === '-') return null;
-
-  const lastComma = cleaned.lastIndexOf(',');
-  const lastDot = cleaned.lastIndexOf('.');
-  const normalized = lastComma > lastDot
-    ? cleaned.replace(/\./g, '').replace(',', '.')
-    : cleaned.replace(/,/g, '');
-
+  // Never strip signs or letters from malformed money (−25000 must not become +25000).
+  const amount = String(raw ?? '').trim().replace(/^(?:[$€£₽]\s*)|(?:\s*[$€£₽])$/g, '');
+  let normalized: string;
+  if (/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(amount))
+    normalized = amount.replace(/[ \u00a0\u202f]/g, '').replace(',', '.');
+  else if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(amount) || /^\d{1,3}(?:,\d{3}){2,}$/.test(amount))
+    normalized = amount.replace(/,/g, '');
+  else if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(amount) || /^\d{1,3}(?:\.\d{3}){2,}$/.test(amount))
+    normalized = amount.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+(?:[.,]\d*)?$/.test(amount) && !/^[1-9]\d{0,2}[.,]\d{3}$/.test(amount))
+    normalized = amount.replace(',', '.');
+  else return null;
   const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
+  return Number.isFinite(parsed) && parsed <= Number.MAX_SAFE_INTEGER ? parsed : null;
 }
 
 type DecimalInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
@@ -190,34 +193,38 @@ export function AdminDecimalInput({ value, onValueChange, id, name, ...props }: 
   const fieldId = id || autoId;
   const fieldName = name || fieldId;
   const [text, setText] = useState(() => (value === null || value === undefined ? '' : String(value)));
+  const [issue, setIssue] = useState('');
   const reported = useRef<number | null>(value ?? null);
 
   useEffect(() => {
     const next = value ?? null;
     if (next !== reported.current) {
+      setIssue('');
       setText(next === null ? '' : String(next));
       reported.current = next;
     }
   }, [value]);
 
   return (
-    <input
+    <><input
       {...props}
       id={fieldId}
       name={fieldName}
       inputMode="decimal"
       value={text}
+      aria-describedby={issue ? fieldId + "-input-issue" : props["aria-describedby"]}
       onChange={(event) => {
-        // Минус здесь не принимается. Все поля на этом компоненте — чек,
-        // расход, выручка, сумма счёта, ставка, часы: отрицательных значений
-        // у них не бывает. Сервер такое всё равно отвергает и сохраняет ноль,
-        // то есть набранное «−500» молча превращалось в 0 без единого слова.
-        const raw = event.target.value.replace(/[^\d.,]/g, '');
-        setText(raw);
+        const raw = event.target.value;
         const parsed = parseDecimalInput(raw);
+        if (raw.trim() && parsed === null) {
+          setIssue('Ввод не применён. Введите сумму без минуса и букв: например, 1 234,56.');
+          return;
+        }
+        setIssue('');
+        setText(raw);
         reported.current = parsed;
         onValueChange(parsed);
       }}
-    />
+    />{issue && <span role="status" id={fieldId + "-input-issue"} className="admin-hint admin-state--danger">{issue}</span>}</>
   );
 }

@@ -1,4 +1,5 @@
 import { json, readCappedJsonBody } from '../../_lib/http';
+import { isMissingSchemaError, migrationRequiredResponse } from '../../_lib/migration-guard';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { enforceRateLimit } from '../../_lib/rate-limit';
@@ -67,7 +68,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       .run();
     return json({ success: true }, { headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
   } catch (error) {
-    return json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
+    if (isMissingSchemaError(error)) return migrationRequiredResponse(error, '0006_articles_status_and_versions.sql', 'история версий статей недоступна');
+    return json({ success: false, error: 'Не удалось обработать историю версий' }, { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
   }
 };
 
@@ -94,6 +96,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const result = await env.DB.prepare('SELECT id, slug, version_data, created_at FROM article_versions WHERE slug = ? ORDER BY created_at DESC LIMIT 20').bind(slug).all();
     return json({ success: true, versions: result.results || [] }, { headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
   } catch (error) {
-    return json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
+    if (isMissingSchemaError(error)) return migrationRequiredResponse(error, '0006_articles_status_and_versions.sql', 'история версий статей недоступна');
+    return json({ success: false, error: 'Не удалось обработать историю версий' }, { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
   }
 };

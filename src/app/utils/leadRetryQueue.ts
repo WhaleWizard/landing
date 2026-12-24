@@ -202,7 +202,7 @@ function isPermanentRejection(status: number): boolean {
 
 function scrubMarketingConsent(): void {
   void updateQueue((queue) => queue.length
-    ? queue.map((item) => ({ ...item, payload: applyConsentDowngrade(item.payload, null) }))
+    ? queue.map((item) => ({ ...item, payload: applyConsentDowngrade(item.payload, loadConsent()) }))
     : null);
 }
 
@@ -304,18 +304,16 @@ let initialized = false;
 export function initLeadRetryQueue(): void {
   if (initialized) return;
   initialized = true;
-  if (readQueue().length && !loadConsent()?.categories.marketing) scrubMarketingConsent();
+  if (readQueue().length) scrubMarketingConsent();
   retry();
   window.addEventListener('online', retry);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') retry();
   });
   window.addEventListener(MARKETING_CONSENT_REVOKED_EVENT, scrubMarketingConsent);
+  window.addEventListener('ww:analytics-consent-revoked', scrubMarketingConsent);
   window.addEventListener('storage', (event) => {
     if (event.key !== CONSENT_KEY && !(event.key === null && event.storageArea === localStorage)) return;
-    try {
-      if (JSON.parse(event.newValue || 'null')?.categories?.marketing === true) return;
-    } catch { /* Invalid consent cannot grant marketing. */ }
     scrubMarketingConsent();
   });
 }

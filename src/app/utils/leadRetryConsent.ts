@@ -1,5 +1,7 @@
+import { safeTrackingUrl, safeTrackingPath, safeAttributionValue } from '../../../shared/tracking-url';
+
 export type RetryConsentSnapshot = {
-  categories: { marketing: boolean };
+  categories: { marketing: boolean; analytics?: boolean };
 } | null;
 
 const MARKETING_CONTEXT_FIELDS = [
@@ -34,8 +36,6 @@ const MARKETING_CONTEXT_FIELDS = [
   'wbraid',
   'gbraid',
   'yclid',
-  'ga_client_id',
-  'yandex_client_id',
   'page_url',
   'page_location',
   'page_path',
@@ -75,7 +75,25 @@ export function applyConsentDowngrade(payload: unknown, consent: RetryConsentSna
   const currentlyGranted = consent?.categories.marketing === true;
   const hasMarketingConsent = originallyGranted && currentlyGranted;
   nextPayload.marketing_consent = hasMarketingConsent;
+  const analytics = payload.analytics_consent === true && consent?.categories.analytics === true;
+  nextPayload.analytics_consent = analytics;
+  if (!analytics) {
+    delete nextPayload.ga_client_id;
+    delete nextPayload.yandex_client_id;
+  }
 
+  if (hasMarketingConsent) {
+    for (const key of ['page_url', 'page_location', 'first_touch_url', 'last_touch_url', 'landing_page_url', 'event_source_url']) {
+      if (key in nextPayload) nextPayload[key] = safeTrackingUrl(nextPayload[key]);
+    }
+    for (const key of ['page_path', 'entry_path', 'lead_source_page']) {
+      if (key in nextPayload) nextPayload[key] = safeTrackingPath(nextPayload[key], key === 'lead_source_page');
+    }
+    for (const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','gclid','fbclid','wbraid','gbraid','yclid']) {
+      if (key in nextPayload) nextPayload[key] = safeAttributionValue(key, nextPayload[key]);
+    }
+    if ('referrer' in nextPayload) nextPayload.referrer = safeTrackingUrl(nextPayload.referrer, 'referrer');
+  }
   if (!hasMarketingConsent) {
     // Preserve the original consent receipt for audit, but only allow consent
     // to move from granted to denied. Contact and form fields stay intact;

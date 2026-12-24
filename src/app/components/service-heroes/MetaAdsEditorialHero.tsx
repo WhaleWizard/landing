@@ -65,7 +65,7 @@ function MetaAdsEditorialHero({ content, settledEntrance: _settledEntrance = fal
   const displayLines = heroTitleLinesForDisplay(content.titleLines);
   const titleLines = displayLines?.filter((line) => line.tone !== 'supporting');
   const supportingLines = displayLines?.filter((line) => line.tone === 'supporting') || [];
-  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 12 });
+  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 18 });
   const titleAnimation = content.titleAnimation || {};
 
   const scrollTo = (elementId: 'contact' | 'cases') => {
@@ -103,7 +103,7 @@ function MetaAdsEditorialHero({ content, settledEntrance: _settledEntrance = fal
                   ref={titleRef}
                   id="meta-editorial-title"
                   data-ww-title-fit="2/0"
-                  data-ww-title-fit-min="12"
+                  data-ww-title-fit-min="18"
                   className={`meta-editorial-hero__title ${managedTitleClasses(content.typography, 'hero')}`}
                   style={managedTitleStyle(content.typography)}
                 >

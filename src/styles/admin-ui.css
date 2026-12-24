@@ -16807,6 +16807,7 @@ body[data-admin-theme] .planner-weekpick {
 
 .admin-shortcuts-modal__header {
   display: flex;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   padding-bottom: 14px;
@@ -16814,6 +16815,7 @@ body[data-admin-theme] .planner-weekpick {
 }
 
 .admin-shortcuts-modal__icon {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16835,6 +16837,7 @@ body[data-admin-theme] .planner-weekpick {
 }
 
 .admin-shortcuts-modal__close {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16916,6 +16919,28 @@ body[data-admin-theme] .planner-weekpick {
   text-align: center;
   font-size: 12px;
   color: var(--adm-text-muted);
+}
+
+/* A short/mobile viewport should scroll the commands, not the close control. */
+.admin-shortcuts-modal__content { overflow: hidden; max-height: min(85dvh, calc(100dvh - 16px)); }
+.admin-shortcuts-modal__header, .admin-shortcuts-modal__footer { flex: none; }
+.admin-shortcuts-modal__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 640px), (pointer: coarse) {
+  .admin-shortcuts-modal__close { width: 44px; height: 44px; }
+}
+@media (max-width: 640px) {
+  .admin-shortcuts-modal__content { width: calc(100% - 20px); padding: 14px; gap: 12px; }
+  .admin-shortcuts-modal__header { gap: 8px; padding-bottom: 10px; }
+  .admin-shortcuts-modal__header > div { min-width: 0; }
+  .admin-shortcuts-modal__icon { width: 32px; height: 32px; }
+  .admin-shortcuts-row { gap: 8px; flex-wrap: wrap; }
+  .admin-shortcuts-row__desc { min-width: 0; flex: 1 1 125px; overflow-wrap: anywhere; }
+  .admin-shortcuts-row__keys { flex-wrap: wrap; }
+}
+@media (max-height: 460px) {
+  .admin-shortcuts-modal__content { padding: 12px; gap: 8px; max-height: calc(100dvh - 12px); }
+  .admin-shortcuts-modal__header { padding-bottom: 6px; }
+  .admin-shortcuts-modal__footer { display: none; }
 }
 
 /* CRM Chips */

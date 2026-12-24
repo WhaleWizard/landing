@@ -23,3 +23,15 @@ export function useIsMobile() {
 
   return isMobile;
 }
+
+// Deferred sections are often first mounted on the client. useSyncExternalStore
+// also supplies a stable server snapshot if they are ever prerendered.
+const compactQuery = '(max-width: ' + (MOBILE_BREAKPOINT - 1) + 'px)';
+function subscribeCompact(notify: () => void) {
+  const mq = window.matchMedia(compactQuery);
+  mq.addEventListener('change', notify);
+  return () => mq.removeEventListener('change', notify);
+}
+export function useIsMobileDeferred() {
+  return React.useSyncExternalStore(subscribeCompact, () => window.matchMedia(compactQuery).matches, () => false);
+}

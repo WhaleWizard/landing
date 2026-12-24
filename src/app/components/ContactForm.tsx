@@ -1,3 +1,4 @@
+import { CALCULATOR_BRIEF_READY, takeCalculatorBrief } from '../calculator/contactBrief';
 import { useTouchDevice } from '../hooks/useTouchDevice';
 import { useState, useCallback, memo, useRef, useEffect, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router';
@@ -126,6 +127,16 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
     budget: '',
     message: '',
   });
+  useEffect(() => {
+    const applyBrief = () => {
+      const brief = takeCalculatorBrief();
+      if (!brief) return;
+      setFormData((prev) => ({ ...prev, message: prev.message ? prev.message + '\n\n' + brief : brief }));
+    };
+    applyBrief();
+    window.addEventListener(CALCULATOR_BRIEF_READY, applyBrief);
+    return () => window.removeEventListener(CALCULATOR_BRIEF_READY, applyBrief);
+  }, []);
   const [contactMethod, setContactMethod] = useState<ContactMethod>('telegram');
   const [phoneCountryCode, setPhoneCountryCode] = useState(DEFAULT_COUNTRY_PHONE_CODE);
   const [countrySelectOpen, setCountrySelectOpen] = useState(false);
@@ -280,8 +291,8 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
           lead_source_page: window.location.pathname,
           event_id: eventId,
           hp_trap: hpTrap,
-          page_url: window.location.href,
-          referrer: document.referrer || undefined,
+          page_url: metaBrowserContext.page_location,
+          referrer: metaBrowserContext.referrer,
           entry_path: getLeadEntryPath(metaBrowserContext.marketing_consent),
         };
 
@@ -644,7 +655,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                       <label htmlFor="contact-phone" className="block text-sm mb-2 font-medium">Телефон *</label>
                       <div className="group relative flex items-stretch gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-background/70 via-background/50 to-background/70 p-1.5 backdrop-blur-md transition-all focus-within:border-primary/50 focus-within:shadow-lg focus-within:shadow-primary/20">
                         <div className="w-[116px] shrink-0 sm:w-[220px]">
-                        <Select open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
+                        <Select name="phone_country" open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
                           <SelectTrigger
                             aria-label="Код страны"
                             className="h-10 gap-1.5 rounded-lg border-border/40 bg-background/70 px-2 text-xs font-medium backdrop-blur-sm hover:border-primary/40 focus-visible:ring-primary/25 sm:gap-2 sm:px-3 sm:text-sm"
@@ -877,14 +888,15 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     <Button
                       type="submit"
                       disabled={isSubmitting}
+                      aria-busy={isSubmitting}
                       className="w-full bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
                       size="lg"
                     >
-                      <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
+                      <span aria-hidden="true" className="pointer-events-none block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
                       {isSubmitting ? (
                         <>
-                          <Loader2 className="mr-2 w-5 h-5 animate-spin relative" />
-                          <span className="relative">Отправка...</span>
+                          <Loader2 aria-hidden="true" className="mr-2 w-5 h-5 animate-spin relative" />
+                          <span className="relative">Отправка…</span>
                         </>
                       ) : (
                         <>

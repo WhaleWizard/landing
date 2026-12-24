@@ -43,6 +43,7 @@ function Bar({ label, fact, target, format }: {
  * пустые полосы с нулями не сообщают ничего, кроме того, что ими не пользуются.
  */
 export default function TodayGoal({ password, onNavigate }: { password: string; onNavigate: () => void }) {
+  const [loadError, setLoadError] = useState(false);
   const [data, setData] = useState<GoalsResponse | null>(null);
 
   const load = useCallback(async () => {
@@ -53,14 +54,16 @@ export default function TodayGoal({ password, onNavigate }: { password: string; 
         cache: 'no-store',
       });
       const payload = await response.json().catch(() => null) as GoalsResponse | null;
-      setData(response.ok && payload?.success ? payload : null);
+      if (!response.ok || !payload?.success) throw new Error('unavailable');
+      setLoadError(false); setData(payload);
     } catch {
-      setData(null);
+      setLoadError(true); setData(null);
     }
   }, [password]);
 
   useEffect(() => { void load(); }, [load]);
 
+  if (loadError) return <section className="admin-panel adm-card today-goal" aria-label="Цель месяца"><p role="status">Не удалось загрузить цель месяца.</p><button className="admin-button" type="button" onClick={() => void load()}>Повторить</button></section>;
   if (!data?.hasGoal || !data.goal || !data.fact) return null;
 
   const { goal, fact, forecast } = data;

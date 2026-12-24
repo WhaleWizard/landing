@@ -33,6 +33,8 @@ const PROTECTED_ARTICLE_SLUG = 'kak-meta-ads-i-google-ads-sozdayut-effektivnuyu-
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
 
 interface ScheduleItem {
+  expectedStatus?: 'draft' | 'published';
+  expectedPublishedAt?: string | null;
   slug: string;
   publishedAt: string;
 }
@@ -52,7 +54,16 @@ function parseItems(value: unknown): ScheduleItem[] | null {
     const parsed = Date.parse(publishedAt);
     if (!isValidSlug(slug) || seen.has(slug) || !Number.isFinite(parsed)) return null;
     seen.add(slug);
-    items.push({ slug, publishedAt: new Date(parsed).toISOString() });
+    const item: ScheduleItem = { slug, publishedAt: new Date(parsed).toISOString() };
+    const fields = raw as Record<string, unknown>;
+    if ('expectedStatus' in fields || 'expectedPublishedAt' in fields) {
+      if ((fields.expectedStatus !== 'draft' && fields.expectedStatus !== 'published')
+        || !('expectedPublishedAt' in fields) || (fields.expectedPublishedAt !== null
+          && (typeof fields.expectedPublishedAt !== 'string' || !Number.isFinite(Date.parse(fields.expectedPublishedAt))))) return null;
+      item.expectedStatus = fields.expectedStatus;
+      item.expectedPublishedAt = fields.expectedPublishedAt as string | null;
+    }
+    items.push(item);
   }
   return items;
 }
@@ -99,11 +110,14 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
       if (scheduled.length > 0) waitUntil(persistD1ArticlesSnapshot(env));
     } else {
       const all = await fetchArticlesFromJsonBin(env);
-      const bySlug = new Map(future.map((item) => [item.slug, item.publishedAt]));
+      const bySlug = new Map(future.map((item) => [item.slug, item]));
       const next = all.map((article) => {
-        const at = bySlug.get(article.slug);
+        const item = bySlug.get(article.slug);
+        const at = item?.publishedAt;
+        if (item?.expectedStatus !== undefined && (item.expectedStatus !== (article.status || 'published')
+          || (item.expectedPublishedAt ?? null) !== (article.publishedAt ?? null))) return article;
         const reschedulable = article.slug !== PROTECTED_ARTICLE_SLUG
-          && (article.status === 'draft' || Boolean(article.publishedAt && article.publishedAt > nowIso));
+          && (article.status === 'draft' || Boolean(article.publishedAt && Date.parse(article.publishedAt) > nowMs));
         if (!at || !reschedulable) return article;
         scheduled.push(article.slug);
         return { ...article, status: 'published' as const, publishedAt: at };
@@ -115,7 +129,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
 
     if (scheduled.length > 0) {
       const siteUrl = getSiteUrl(env, request);
-      const targets = buildSeoCacheTargets(siteUrl, scheduled.slice(0, 6));
+      const targets = buildSeoCacheTargets(siteUrl, scheduled);
       waitUntil(invalidateSeoCaches(targets).then(() => undefined));
       waitUntil(purgeCloudflareEdgeCache(env, targets).then(() => undefined));
     }
@@ -123,10 +137,10 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
     return json({ success: true, scheduled, skipped, skippedPast }, { headers: noStore });
   } catch (error) {
     if (isMissingSchemaError(error)) {
-      return migrationRequiredResponse(error, '0006_articles_status.sql', 'в таблице статей нет колонки статуса или запланированной даты');
+      return migrationRequiredResponse(error, '0006_articles_status_and_versions.sql', 'в таблице статей нет колонки статуса или запланированной даты');
     }
     return json(
-      { success: false, error: error instanceof Error ? error.message : 'Failed to save schedule' },
+      { success: false, error: 'Не удалось сохранить расписание. Обновите список статей и повторите попытку.' },
       { status: 502, headers: noStore },
     );
   }

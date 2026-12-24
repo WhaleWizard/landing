@@ -134,9 +134,10 @@ export function AdminPromptProvider({ children }: { children: ReactNode }) {
               maxLength={options.maxLength}
               placeholder={options.placeholder}
               aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "admin-prompt-error" : undefined}
               onChange={(event) => { setValue(event.target.value); if (error) setError(''); }}
             />
-            {error ? <span className="admin-hint admin-state--danger" role="alert">{error}</span> : null}
+            {error ? <span id="admin-prompt-error" className="admin-hint admin-state--danger" role="alert">{error}</span> : null}
           </label>
 
           <div className="admin-confirm__actions">

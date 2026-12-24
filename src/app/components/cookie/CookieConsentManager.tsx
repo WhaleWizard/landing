@@ -1,3 +1,4 @@
+import { CONSENT_KEY } from '../../consent/consentStorage';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '../../routerInstance';
 import {
@@ -44,8 +45,8 @@ type IdleWindow = Window & {
 let pendingAnalyticsRuntime = false;
 let pendingMarketingRuntime = false;
 let cancelScheduledRuntimeLoad: (() => void) | null = null;
-const TRACKING_RUNTIME_FALLBACK_DELAY_MS = 90_000;
-const TRACKING_RUNTIME_SCROLL_IDLE_MS = 2_000;
+const TRACKING_RUNTIME_FALLBACK_DELAY_MS = 15_000;
+const TRACKING_RUNTIME_SCROLL_IDLE_MS = 800;
 const TRACKING_RUNTIME_SCROLL_INTENT_WINDOW_MS = 5_000;
 const TRACKING_RUNTIME_MIN_SCROLL_DISTANCE_PX = 48;
 
@@ -123,6 +124,9 @@ function scheduleTrackingRuntimeLoad(
     window.removeEventListener('touchstart', markScrollIntent);
     window.removeEventListener('touchmove', markScrollIntent);
     window.removeEventListener('keydown', markKeyboardScrollIntent);
+    window.removeEventListener('pagehide', run);
+    document.removeEventListener('visibilitychange', runOnExitIntent);
+    document.removeEventListener('click', runOnActionIntent, true);
     document.removeEventListener('focusin', runOnLeadIntent, true);
   };
   const run = () => loadPendingTrackingRuntimes();
@@ -140,6 +144,18 @@ function scheduleTrackingRuntimeLoad(
   const runOnLeadIntent = (event: FocusEvent) => {
     const target = event.target;
     if (target instanceof Element && target.closest('form')) run();
+  };
+  const runOnActionIntent = (event: MouseEvent) => {
+    if (!event.isTrusted) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('[data-cookie-dialog]')) return;
+    if (target.closest('a, button, summary, [role="button"], form, input, select, textarea')) {
+      run();
+    }
+  };
+  const runOnExitIntent = () => {
+    if (document.visibilityState === 'hidden') run();
   };
   const markScrollIntent = (event: Event) => {
     if (!event.isTrusted) return;
@@ -194,6 +210,9 @@ function scheduleTrackingRuntimeLoad(
   // for GA/Yandex client IDs to be available by submit, without penalising
   // ordinary scrolling with several third-party scripts.
   document.addEventListener('focusin', runOnLeadIntent, true);
+  document.addEventListener('click', runOnActionIntent, true);
+  document.addEventListener('visibilitychange', runOnExitIntent);
+  window.addEventListener('pagehide', run, { once: true });
   window.addEventListener('wheel', markScrollIntent, { passive: true });
   window.addEventListener('touchstart', markScrollIntent, { passive: true });
   window.addEventListener('touchmove', markScrollIntent, { passive: true });
@@ -223,11 +242,11 @@ function applyConsent(consent: ConsentRecord, immediateRuntimeLoad = false, prev
     const alreadyCounted = Boolean(previous && (previous.categories.analytics || previous.categories.marketing));
     trackPageView(path, {
       marketing: newMarketing,
-      analytics: newAnalytics || previous === null,
+      analytics: newAnalytics,
       countStats: !alreadyCounted,
     });
-    if (newMarketing) {
-      trackServiceViewContent(path, { marketing: true });
+    if (newAnalytics || newMarketing) {
+      trackServiceViewContent(path, { marketing: newMarketing, analytics: newAnalytics });
     }
   }
   scheduleTrackingRuntimeLoad(consent.categories, immediateRuntimeLoad);
@@ -341,6 +360,29 @@ export default function CookieConsentManager() {
     [region],
   );
 
+  useEffect(() => {
+    const syncConsent = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== CONSENT_KEY) return;
+      const previous = consentRef.current;
+      const next = loadConsent();
+      consentRef.current = next;
+      pendingAutoRegionRef.current = null;
+      setAnalytics(next?.categories.analytics === true);
+      setMarketing(next?.categories.marketing === true);
+      cancelPendingTrackingRuntimeLoad();
+      if (next) {
+        setRegion(next.region);
+        applyConsent(next, false, previous);
+        setMode('hidden');
+      } else {
+        updateConsentState({ analytics: false, marketing: false });
+        setMode('banner');
+      }
+    };
+    window.addEventListener('storage', syncConsent);
+    return () => window.removeEventListener('storage', syncConsent);
+  }, []);
+
   const applyRegionAutoRef = useRef(applyRegionAuto);
   applyRegionAutoRef.current = applyRegionAuto;
 
@@ -435,29 +477,45 @@ export default function CookieConsentManager() {
 
   useEffect(() => {
     let previousPathname = router.state.location.pathname;
-    let lastTrackedTitle = document.title;
+    let pendingPathname: string | null = null;
     let pendingRouteTimer: number | undefined;
 
-    const trackRouteWhenTitleIsReady = (pathname: string, attempt = 0) => {
-      if (router.state.location.pathname !== pathname) return;
-      if (document.title === lastTrackedTitle && attempt < 20) {
-        pendingRouteTimer = window.setTimeout(() => trackRouteWhenTitleIsReady(pathname, attempt + 1), 50);
-        return;
+    const flushPendingRoute = (pathname: string) => {
+      if (pendingRouteTimer !== undefined) {
+        window.clearTimeout(pendingRouteTimer);
+        pendingRouteTimer = undefined;
       }
-
-      lastTrackedTitle = document.title;
+      if (pendingPathname !== pathname) return;
+      pendingPathname = null;
       const consent = consentRef.current;
       if (!consent) return;
       if (!consent.categories.analytics && !consent.categories.marketing) return;
-      trackPageView(pathname, { marketing: consent.categories.marketing });
-      trackServiceViewContent(pathname, { marketing: consent.categories.marketing });
+      trackPageView(pathname, {
+        marketing: consent.categories.marketing,
+        analytics: consent.categories.analytics,
+      });
+      if (consent.categories.analytics || consent.categories.marketing) {
+        trackServiceViewContent(pathname, { marketing: consent.categories.marketing });
+      }
     };
+
+    const onSeoUpdated = () => {
+      if (pendingPathname && router.state.location.pathname === pendingPathname) {
+        flushPendingRoute(pendingPathname);
+      }
+    };
+
+    window.addEventListener('ww:seo-updated', onSeoUpdated);
 
     const unsubscribe = router.subscribe((state) => {
       const pathname = state.location.pathname;
       if (pathname === previousPathname) return;
       previousPathname = pathname;
-      if (pendingRouteTimer !== undefined) window.clearTimeout(pendingRouteTimer);
+      if (pendingRouteTimer !== undefined) {
+        window.clearTimeout(pendingRouteTimer);
+        pendingRouteTimer = undefined;
+      }
+      pendingPathname = null;
       if (isTrackingExcludedPath(pathname)) {
         cancelPendingTrackingRuntimeLoad();
         return;
@@ -465,11 +523,13 @@ export default function CookieConsentManager() {
 
       const consent = consentRef.current;
       if (consent) scheduleTrackingRuntimeLoad(consent.categories);
-      trackRouteWhenTitleIsReady(pathname);
+      pendingPathname = pathname;
+      pendingRouteTimer = window.setTimeout(() => flushPendingRoute(pathname), 250);
     });
 
     return () => {
       if (pendingRouteTimer !== undefined) window.clearTimeout(pendingRouteTimer);
+      window.removeEventListener('ww:seo-updated', onSeoUpdated);
       unsubscribe();
     };
   }, []);

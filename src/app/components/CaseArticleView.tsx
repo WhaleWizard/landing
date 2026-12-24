@@ -2,6 +2,7 @@
 // в общей блокирующей таблице стилей всего сайта. Тот же файл импортирует
 // pages/CasesPage.tsx — там лежат правила витрины .cases-*.
 // case-article.css imported in index.css for single-stylesheet SSR CRP
+import { supplementaryArticleFaq } from '../../../shared/article-faq.js';
 import { typographText } from '../utils/typography';
 import { m, useReducedMotion } from 'motion/react';
 import {
@@ -124,8 +125,8 @@ export default function CaseArticleView({
     [article.keyTakeaways],
   );
   const faqItems = useMemo(
-    () => (Array.isArray(article.faq) && article.faq.length ? article.faq : []),
-    [article.faq],
+    () => supplementaryArticleFaq(articleHtml, article.faq),
+    [articleHtml, article.faq],
   );
 
   return (

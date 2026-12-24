@@ -96,3 +96,20 @@ test('Meta Apps collection is complete and has no repeated term ids', () => {
     assert.ok(knownIds.has(termId), `Meta Apps collection references unknown term ${termId}`);
   }
 });
+
+test('lightweight FAQ glossaryTermLabels map stays in sync with marketingGlossary', async () => {
+  const labelsSource = await readFile(new URL('../src/app/data/glossaryTermLabels.ts', import.meta.url), 'utf8');
+  const compiledLabels = await transform(labelsSource, {
+    loader: 'ts',
+    format: 'cjs',
+    target: 'node20',
+  });
+  const labelsMod = { exports: {} };
+  new Function('module', 'exports', compiledLabels.code)(labelsMod, labelsMod.exports);
+  const { glossaryTermLabelById } = labelsMod.exports;
+
+  const expected = Object.fromEntries(
+    marketingGlossary.map((item) => [item.id, item.abbreviation || item.term]),
+  );
+  assert.deepEqual(glossaryTermLabelById, expected);
+});

@@ -120,16 +120,16 @@ function roundStep(value: number, factor = 100): number {
 export default function AdminUnitEconomics() {
   const [saved] = useState(readSavedScenario);
   const defaults = PRESETS[0];
-  const [targetRevenue, setTargetRevenue] = useState(() => roundStep(scenarioNumber(saved.targetRevenue, defaults.targetRevenue)));
-  const [averageCheck, setAverageCheck] = useState(() => roundStep(scenarioNumber(saved.averageCheck, defaults.averageCheck)));
+  const [targetRevenue, setTargetRevenue] = useState(() => roundStep(scenarioNumber(saved.targetRevenue, defaults.targetRevenue, 0, 10000000)));
+  const [averageCheck, setAverageCheck] = useState(() => roundStep(scenarioNumber(saved.averageCheck, defaults.averageCheck, 0, 1000000)));
   const [marginPercent, setMarginPercent] = useState(() => roundStep(scenarioNumber(saved.marginPercent, defaults.marginPercent, 5, 95), 10));
   const [leadToDealPercent, setLeadToDealPercent] = useState(() => roundStep(scenarioNumber(saved.leadToDealPercent, defaults.leadToDealPercent, 1, 90), 10));
   const [siteConvPercent, setSiteConvPercent] = useState(() => roundStep(scenarioNumber(saved.siteConvPercent, defaults.siteConvPercent, 0.5, 20), 10));
-  const [cpc, setCpc] = useState(() => roundStep(scenarioNumber(saved.cpc, defaults.cpc)));
+  const [cpc, setCpc] = useState(() => roundStep(scenarioNumber(saved.cpc, defaults.cpc, 0, 10000)));
   const [repeatPurchases, setRepeatPurchases] = useState(() => roundStep(scenarioNumber(saved.repeatPurchases, defaults.repeatPurchases, 1, 15), 10));
-  const [targetRevenueText, setTargetRevenueText] = useState(() => String(roundStep(scenarioNumber(saved.targetRevenue, defaults.targetRevenue))));
-  const [averageCheckText, setAverageCheckText] = useState(() => String(roundStep(scenarioNumber(saved.averageCheck, defaults.averageCheck))));
-  const [cpcText, setCpcText] = useState(() => String(roundStep(scenarioNumber(saved.cpc, defaults.cpc))));
+  const [targetRevenueText, setTargetRevenueText] = useState(() => String(roundStep(scenarioNumber(saved.targetRevenue, defaults.targetRevenue, 0, 10000000))));
+  const [averageCheckText, setAverageCheckText] = useState(() => String(roundStep(scenarioNumber(saved.averageCheck, defaults.averageCheck, 0, 1000000))));
+  const [cpcText, setCpcText] = useState(() => String(roundStep(scenarioNumber(saved.cpc, defaults.cpc, 0, 10000))));
   const [activePreset, setActivePreset] = useState(() => PRESETS.find((preset) => preset.id === saved.activePreset)?.id ?? defaults.id);
   const [scenarioName, setScenarioName] = useState(() => typeof saved.scenarioName === 'string' ? saved.scenarioName : 'Базовый план');
 
@@ -344,13 +344,11 @@ export default function AdminUnitEconomics() {
                   onChange={(e) => {
                     const raw = e.target.value;
                     setTargetRevenueText(raw);
-                    if (!raw.trim()) return;
                     const parsed = Number(raw);
-                    if (Number.isFinite(parsed)) {
-                      setTargetRevenue(Math.min(10000000, Math.max(0, roundStep(parsed))));
-                    }
+                    setTargetRevenue(Number.isFinite(parsed) && parsed > 0 && parsed <= 10000000 ? roundStep(parsed) : 0);
                   }}
-                  onBlur={() => updateTargetRevenue(targetRevenue)}
+                  aria-invalid={!targetRevenue}
+                  onBlur={() => { if (targetRevenue > 0) updateTargetRevenue(targetRevenue); }}
                 />
               </div>
               <input
@@ -384,13 +382,11 @@ export default function AdminUnitEconomics() {
                   onChange={(e) => {
                     const raw = e.target.value;
                     setAverageCheckText(raw);
-                    if (!raw.trim()) return;
                     const parsed = Number(raw);
-                    if (Number.isFinite(parsed)) {
-                      setAverageCheck(Math.min(1000000, Math.max(0, roundStep(parsed))));
-                    }
+                    setAverageCheck(Number.isFinite(parsed) && parsed > 0 && parsed <= 1000000 ? roundStep(parsed) : 0);
                   }}
-                  onBlur={() => updateAverageCheck(averageCheck)}
+                  aria-invalid={!averageCheck}
+                  onBlur={() => { if (averageCheck > 0) updateAverageCheck(averageCheck); }}
                 />
               </div>
               <input
@@ -490,13 +486,11 @@ export default function AdminUnitEconomics() {
                   onChange={(e) => {
                     const raw = e.target.value;
                     setCpcText(raw);
-                    if (!raw.trim()) return;
                     const parsed = Number(raw);
-                    if (Number.isFinite(parsed)) {
-                      setCpc(Math.min(10000, Math.max(0, roundStep(parsed))));
-                    }
+                    setCpc(Number.isFinite(parsed) && parsed > 0 && parsed <= 10000 ? roundStep(parsed) : 0);
                   }}
-                  onBlur={() => updateCpc(cpc)}
+                  aria-invalid={!cpc}
+                  onBlur={() => { if (cpc > 0) updateCpc(cpc); }}
                 />
               </div>
               <input
@@ -702,7 +696,7 @@ export default function AdminUnitEconomics() {
           </div>
         </div> : <div className="admin-panel adm-card" role="status">
           <h3 className="admin-card-title">Укажите параметры для расчёта</h3>
-          <p className="admin-subtitle">Выручка, средний чек и CPC должны быть положительными, проценты — больше 0 и не более 100, число покупок — не меньше 1. Расчёт появится после корректного ввода.</p>
+          <p className="admin-subtitle">Введите положительные суммы: выручка до $10 000 000, средний чек до $1 000 000 и цена клика до $10 000. Пока значение не подходит, медиаплан не рассчитывается.</p>
         </div>}
       </div>
     </div>

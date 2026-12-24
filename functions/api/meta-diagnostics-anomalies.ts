@@ -1,7 +1,9 @@
 import { CACHE_CONTROL } from '../_lib/cache';
 import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
+import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
 import { enforceRateLimit } from '../_lib/rate-limit';
+import { redactSensitiveText } from '../_lib/redact';
 import type { Env } from '../_lib/types';
 
 function getProvidedSecret(request: Request): string | undefined {
@@ -81,11 +83,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
     return json({ success: true, checked_at: new Date().toISOString(), recent_window_hours: 6, baseline_window_hours: 72, anomalies }, { headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const missingSchema = /no such table|no such column/i.test(message);
+    if (isMissingSchemaError(error)) {
+      return migrationRequiredResponse(
+        error,
+        '0002_meta_capi_diagnostics.sql',
+        'диагностика Meta CAPI (meta_capi_diagnostics) пока не развёрнута в D1',
+      );
+    }
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
     return json(
       { success: false, error: message, recent_window_hours: 6, baseline_window_hours: 72 },
-      { status: missingSchema ? 503 : 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
+      { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );
   }
 };

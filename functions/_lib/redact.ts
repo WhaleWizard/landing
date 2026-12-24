@@ -56,8 +56,12 @@ export function redactSensitiveText(value: unknown, options: RedactOptions = {})
   if (!text) return '';
 
   text = text
-    .replace(/([?&](?:access_token|token|secret|key)=)[^\s&]+/gi, '$1[скрыто]')
-    .replace(/(["']?(?:access_token|token|secret|key)["']?\s*[:=]\s*["']?)[^"',\s}]+/gi, '$1[скрыто]')
+    .replace(/(["']?(?:access_token|refresh_token|api_?key|private_key|authorization|cookie|password|passwd|pwd|token|secret|key)["']?\s*[:=]\s*)(["'])(?:\\.|(?!\2).)*\2/gi, '$1$2[скрыто]$2')
+    .replace(/(\/bot\d+:)[A-Za-z0-9_-]{12,}/gi, '$1[скрыто]')
+    .replace(/(\b(?:Bearer|OAuth)\s+)[^\s"',;}]+/gi, '$1[скрыто]')
+    .replace(/([?&](?:access_token|refresh_token|api_?key|token|secret|key|password|passwd|pwd|auth|sig|signature)=)[^\s&]+/gi, '$1[скрыто]')
+    .replace(/(\b(?:ww_admin_session|ww_preview)=)[^\s;,"']+/gi, '$1[скрыто]')
+    .replace(/(["']?(?:access_token|refresh_token|api_?key|private_key|authorization|cookie|password|passwd|pwd|token|secret|key)["']?\s*[:=]\s*["']?)[^"',\s}]+/gi, '$1[скрыто]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email скрыт]');
 
   text = hidePhones(text);

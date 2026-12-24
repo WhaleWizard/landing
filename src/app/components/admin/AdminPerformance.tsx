@@ -753,7 +753,7 @@ export default function AdminPerformance({ password }: { password: string }) {
             </button>
           ) : (
             <button type="button" className="admin-button admin-button--primary" disabled={loadingPages || rows.length === 0 || auditDisabled} onClick={() => void runAll()}>
-              <Play className="h-4 w-4" aria-hidden="true" /> Проверить все страницы
+              <Play className="h-4 w-4" aria-hidden="true" /> Проверить страницы из списка
             </button>
           )}
           <button type="button" className="admin-button admin-button--secondary" disabled={running || loadingPages || apiBlocked === 'auth'} onClick={() => void loadPages()}>

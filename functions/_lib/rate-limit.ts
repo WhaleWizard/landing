@@ -1,4 +1,5 @@
 import { getClientIp } from './http';
+import type { Env } from './types';
 
 type RateLimitProfile = {
   windowSeconds: number;
@@ -7,6 +8,9 @@ type RateLimitProfile = {
 
 const RATE_LIMIT_PROFILES: Record<string, RateLimitProfile> = {
   default: { windowSeconds: 60, maxRequests: 30 },
+  articles_uncached: { windowSeconds: 60, maxRequests: 20 },
+  // Ordinary detail reads are cheaper than the full uncached build export.
+  articles_detail: { windowSeconds: 60, maxRequests: 90 },
   pageview: { windowSeconds: 60, maxRequests: 120 },
   meta_event: { windowSeconds: 60, maxRequests: 120 },
   lead: { windowSeconds: 600, maxRequests: 20 },
@@ -56,18 +60,30 @@ export function getRateLimitProfile(scope?: string): RateLimitProfile {
     : RATE_LIMIT_PROFILES.default;
 }
 
-export async function enforceRateLimit(request: Request, scope = 'default'): Promise<Response | null> {
+export async function enforceRateLimit(request: Request, scope = 'default', env?: Pick<Env,'DB'>): Promise<Response | null> {
   const ip = getClientIp(request);
-  const cache = caches.default;
   const profile = getRateLimitProfile(scope);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const windowIndex = Math.floor(nowSeconds / profile.windowSeconds);
   const secondsUntilWindowEnd = profile.windowSeconds - (nowSeconds % profile.windowSeconds);
   const key = makeRateLimitCacheKey(scope, ip, windowIndex);
 
-  const existing = await cache.match(key);
-  const currentCount = existing ? Number(await existing.text()) || 0 : 0;
-  const nextCount = currentCount + 1;
+  let nextCount: number;
+  if (env?.DB) {
+    const subject = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${scope}|${windowIndex}|${ip}`))), b => b.toString(16).padStart(2, '0')).join('');
+    try {
+      const row = await env.DB.prepare(`INSERT INTO security_rate_windows(scope,subject,window_id,hits,expires_at) VALUES(?,?,?,1,?)
+        ON CONFLICT(scope,subject,window_id) DO UPDATE SET hits=hits+1 WHERE hits < ? RETURNING hits`)
+        .bind(scope,subject,windowIndex,nowSeconds+secondsUntilWindowEnd,profile.maxRequests).first<{hits:number}>();
+      nextCount = row ? Number(row.hits) : profile.maxRequests + 1;
+      if (nextCount === 1) await env.DB.prepare('DELETE FROM security_rate_windows WHERE rowid IN (SELECT rowid FROM security_rate_windows WHERE expires_at<=? LIMIT 16)').bind(nowSeconds).run();
+    } catch {
+      return Response.json({ error:'rate_limit_unavailable', retryable:true }, {status:503,headers:{'Cache-Control':'no-store','Retry-After':'5'}});
+    }
+  } else {
+    const existing = await caches.default.match(key);
+    nextCount = (existing ? Number(await existing.text()) || 0 : 0) + 1;
+  }
 
   if (nextCount > profile.maxRequests) {
     // `retryable` здесь не украшение, а условие приёма заявки. Формы считают
@@ -98,7 +114,7 @@ export async function enforceRateLimit(request: Request, scope = 'default'): Pro
     },
   });
 
-  await cache.put(key, counterResponse);
+  if (!env?.DB) await caches.default.put(key, counterResponse);
 
   return null;
 }

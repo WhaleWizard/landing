@@ -300,7 +300,8 @@ export default function AdminToday({
 
   // Очередь досылки — штатное состояние, у неё своя плитка; тревожит только
   // фактическая ошибка Meta или события, которые уже некуда повторять.
-  const capiOk = Boolean(capi) && capi!.failed24h === 0 && Number(health?.outboxDead || 0) === 0;
+  const capiAvailable = Boolean(capi) && !gaps.has('meta_outbox') && !gaps.has('meta_capi_diagnostics');
+  const capiOk = capiAvailable && capi!.failed24h === 0 && Number(health?.outboxDead || 0) === 0;
 
   return (
     <div className="admin-stack admin-stack--lg today">
@@ -488,7 +489,7 @@ export default function AdminToday({
                   <h3 className="admin-card-title"><Target aria-hidden="true" /> Источники</h3>
                   <span className="today-sources__period">30 дней</span>
                 </header>
-                <ul className="today-sources__list">
+                <ul className="today-sources__list" aria-label="Источники заявок, список прокручивается" tabIndex={0}>
                   {(data?.sources || []).map((row) => (
                     <li key={row.source}>
                       <span className="today-sources__name">{sourceName(row.source)}</span>
@@ -496,7 +497,7 @@ export default function AdminToday({
                       <span className="today-sources__leads" aria-label={`Заявок — ${row.leads}`}>{formatNumber(row.leads)}</span>
                       <span className="today-sources__price">
                         {row.costPerLead != null
-                          ? `${Math.round(row.costPerLead).toLocaleString('ru-RU')} ${row.currency} за заявку`
+                          ? `${row.costPerLead.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ${row.currency} за заявку`
                           : 'расход не введён'}
                       </span>
                     </li>
@@ -510,7 +511,7 @@ export default function AdminToday({
                   <h3 className="admin-card-title"><BarChart3 aria-hidden /> Топ страниц за 7 дней</h3>
                 </header>
                 {(stats.topPages || []).length === 0 ? (
-                  <p className="admin-muted">Пока нет данных — статистика начнёт собираться после деплоя.</p>
+                  <p className="admin-muted">{gaps.has('page_stats_daily') ? 'Рейтинг недоступен: статистика страниц не подключена.' : 'За последние 7 дней просмотров не было.'}</p>
                 ) : (
                   <ul className="today-rank">
                     {(stats.topPages || []).map((page, index) => (
@@ -539,7 +540,7 @@ export default function AdminToday({
                   </button>
                 </header>
                 {(stats.recentLeads || []).length === 0 ? (
-                  <p className="admin-muted">Заявок пока нет.</p>
+                  <p className="admin-muted">{gaps.has('leads') ? 'Список заявок недоступен.' : 'Заявок пока нет.'}</p>
                 ) : (
                   <ul className="today-leads">
                     {(stats.recentLeads || []).map((lead) => {
@@ -622,8 +623,8 @@ export default function AdminToday({
                   <div className={capiOk ? 'is-ok' : 'is-warn'}>
                     <Activity aria-hidden="true" />
                     <span>Meta CAPI за сутки</span>
-                    <strong>{capiOk ? 'в порядке' : 'нужна проверка'}</strong>
-                    <em>{formatNumber(capi?.sent24h ?? null)} отправлено · {formatNumber(capi?.failed24h ?? null)} {plural(Number(capi?.failed24h || 0), ['ошибка', 'ошибки', 'ошибок'])}</em>
+                    <strong>{!capiAvailable ? 'нет данных' : capiOk ? 'в порядке' : 'нужна проверка'}</strong>
+                    <em>{capiAvailable ? <>{formatNumber(capi?.sent24h ?? null)} отправлено · {formatNumber(capi?.failed24h ?? null)} {plural(Number(capi?.failed24h || 0), ['ошибка', 'ошибки', 'ошибок'])}</> : 'Проверьте источник статистики'}</em>
                   </div>
                   {/*
                     Жёлтым — только когда событие уже не ушло с первого раза

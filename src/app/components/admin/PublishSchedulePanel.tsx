@@ -1,7 +1,9 @@
+import type { ScheduleRequestItem } from '../hooks/useArticlesApi';
 import { memo, useMemo, useRef, useState } from 'react';
 import type { Article, ScheduleSaveResult } from '../hooks/useArticlesApi';
 import { AdminButton, AdminSelect } from './AdminUI';
 import { notify, useConfirm } from './AdminFeedback';
+import { searchTitleOf } from './SeoAssistant';
 import { ownerToday, ownerTomorrow, planSchedule, type ScheduledItem } from '../../utils/publishSchedule';
 import { plural, withPlural } from '../../utils/plural';
 
@@ -22,9 +24,9 @@ import { plural, withPlural } from '../../utils/plural';
 const PROTECTED_ARTICLE_SLUG = 'kak-meta-ads-i-google-ads-sozdayut-effektivnuyu-voronku-prodazh';
 const HOURS = Array.from({ length: 25 }, (_, hour) => ({ value: String(hour), label: `${String(hour).padStart(2, '0')}:00` }));
 
-function isSchedulable(article: Article, nowIso: string): boolean {
+function isSchedulable(article: Article, now: number): boolean {
   if (article.slug === PROTECTED_ARTICLE_SLUG) return false;
-  return article.status === 'draft' || Boolean(article.publishedAt && article.publishedAt > nowIso);
+  return article.status === 'draft' || Boolean(article.publishedAt && Date.parse(article.publishedAt) > now);
 }
 
 function formatLocal(item: ScheduledItem): string {
@@ -45,14 +47,18 @@ function PublishSchedulePanel({
   onSchedule,
 }: {
   articles: Article[];
-  onSchedule: (items: Array<{ slug: string; publishedAt: string }>) => Promise<ScheduleSaveResult>;
+  onSchedule: (items: ScheduleRequestItem[]) => Promise<ScheduleSaveResult>;
 }) {
   const confirmDialog = useConfirm();
   const candidates = useMemo(() => {
-    const nowIso = new Date().toISOString();
-    return articles.filter((article) => isSchedulable(article, nowIso));
+    const now = Date.now();
+    return articles.filter((article) => isSchedulable(article, now));
   }, [articles]);
-  const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set());
+  // Keep an existing date unless its current version was explicitly selected.
+  // New candidates can arrive asynchronously, so do not snapshot defaults on mount.
+  const [selection, setSelection] = useState<Map<string, boolean>>(() => new Map());
+  const selectionKey = (article: Article) => JSON.stringify([article.slug, article.status || 'published', article.publishedAt || null]);
+  const isSelected = (article: Article) => selection.get(selectionKey(article)) ?? (article.status === 'draft');
   const [startDate, setStartDate] = useState(() => ownerTomorrow());
   const [days, setDays] = useState(21);
   const [perDay, setPerDay] = useState(2);
@@ -63,17 +69,20 @@ function PublishSchedulePanel({
   const [overflow, setOverflow] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const savePending = useRef(false);
+  const previewVersions = useRef(new Map<string, Pick<ScheduleRequestItem, 'expectedStatus' | 'expectedPublishedAt'>>());
+  const currentVersions = useRef(new Map<string, string>());
+  currentVersions.current = new Map(candidates.map((article) => [article.slug, selectionKey(article)]));
+  const previewFresh = (rows: ScheduledItem[]) => rows.every(({ slug }) => {
+    const old = previewVersions.current.get(slug);
+    return !!old && currentVersions.current.get(slug) === JSON.stringify([slug, old.expectedStatus, old.expectedPublishedAt]);
+  });
 
-  const selected = candidates.filter((article) => !unchecked.has(article.slug));
+  const selected = candidates.filter(isSelected);
   const titleBySlug = useMemo(() => new Map(articles.map((article) => [article.slug, article.title])), [articles]);
 
   const resetPlan = () => { setPlan(null); setOverflow([]); };
-  const toggle = (slug: string) => {
-    setUnchecked((current) => {
-      const next = new Set(current);
-      if (next.has(slug)) next.delete(slug); else next.add(slug);
-      return next;
-    });
+  const toggle = (article: Article, checked: boolean) => {
+    setSelection((current) => new Map(current).set(selectionKey(article), checked));
     resetPlan();
   };
 
@@ -86,6 +95,7 @@ function PublishSchedulePanel({
       resetPlan();
       return;
     }
+    previewVersions.current = new Map(selected.map((a) => [a.slug, {expectedStatus: a.status || 'published', expectedPublishedAt: a.publishedAt || null}]));
     setPlan(result.items);
     setOverflow(result.overflow);
   };
@@ -107,9 +117,12 @@ function PublishSchedulePanel({
         confirmLabel: 'Запланировать',
       });
       if (!confirmed) return;
+      if (!previewFresh(plan)) {
+        resetPlan(); notify.error('Список публикаций изменился', 'Постройте план заново: прежние даты не перезаписаны.'); return;
+      }
       // Сервер принимает до двухсот за раз — больше за одну раскладку обычно не бывает.
       while (processed < plan.length) {
-        const batch = plan.slice(processed, processed + 200).map(({ slug, publishedAt }) => ({ slug, publishedAt }));
+        const batch = plan.slice(processed, processed + 200).map(({ slug, publishedAt }) => ({ slug, publishedAt, ...previewVersions.current.get(slug) }));
         const result = await onSchedule(batch);
         scheduled.push(...result.scheduled);
         skipped.push(...result.skipped);
@@ -153,24 +166,24 @@ function PublishSchedulePanel({
   return (
     <div className="space-y-3">
       <p className="admin-meta">
-        Выберите статьи и ритм — панель разложит их по дням в случайное время. Время ташкентское.
+        По умолчанию выбраны только черновики. Чтобы перенести публикацию с уже заданной датой, отметьте её отдельно или нажмите «Все». Время ташкентское.
         Безопасный темп — 2–3 статьи/день; ускорение до 4–5/день включается в разделе «Индексация и Sitemap» при индексации Google &ge; 90%.
       </p>
 
       <div className="flex items-center justify-between gap-2 text-xs">
         <span>Выбрано {selected.length} из {candidates.length}</span>
         <span className="flex gap-3">
-          <button type="button" className="text-[var(--adm-primary)]" disabled={saving} onClick={() => { setUnchecked(new Set()); resetPlan(); }}>Все</button>
-          <button type="button" className="text-[var(--adm-primary)]" disabled={saving} onClick={() => { setUnchecked(new Set(candidates.map((a) => a.slug))); resetPlan(); }}>Ни одной</button>
+          <button type="button" className="text-[var(--adm-primary)]" disabled={saving} onClick={() => { setSelection(new Map(candidates.map((a) => [selectionKey(a), true]))); resetPlan(); }}>Все</button>
+          <button type="button" className="text-[var(--adm-primary)]" disabled={saving} onClick={() => { setSelection(new Map(candidates.map((a) => [selectionKey(a), false]))); resetPlan(); }}>Ни одной</button>
         </span>
       </div>
       <div className="max-h-48 space-y-1 overflow-y-auto scrollbar-brand">
         {candidates.map((article) => {
-          const titleLen = String(article.seoTitle || article.title || '').trim().length + ' | Whale Wizard'.length;
-          const longTitle = titleLen > 65;
+          const titleLen = searchTitleOf(article).length;
+          const longTitle = titleLen > 60;
           return (
             <label key={article.slug} className="admin-field admin-field--check">
-              <input name="scheduleArticleSlug" type="checkbox" checked={!unchecked.has(article.slug)} disabled={saving} onChange={() => toggle(article.slug)} />
+              <input name="scheduleArticleSlug" type="checkbox" checked={isSelected(article)} disabled={saving} onChange={(event) => toggle(article, event.target.checked)} />
               <span className="min-w-0">
                 <span className="block truncate">{article.title || article.slug}</span>
                 <span className="admin-meta">

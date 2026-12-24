@@ -1,5 +1,6 @@
 import { json, readCappedJsonBody } from '../_lib/http';
 import { CACHE_CONTROL } from '../_lib/cache';
+import { isAllowedAdminOrigin } from '../_lib/admin-origin';
 import type { Env } from '../_lib/types';
 import { enforceRateLimit } from '../_lib/rate-limit';
 import { verifyAdminPassword, verifyDebugSecret } from '../_lib/auth';
@@ -189,7 +190,7 @@ function buildTestEvent(
     return {
       ...base,
       custom_data: {
-        engagement_reason: 'diagnostics_test',
+        engagement_type: 'diagnostics_test',
         engagement_seconds: 10,
         content_category: 'diagnostics',
       },
@@ -241,6 +242,7 @@ function buildTestEvent(
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if(!isAllowedAdminOrigin(request)) return json({success:false,error:'untrusted_origin'},{status:403});
   const rateLimited = await enforceRateLimit(request, 'meta_test_event');
   if (rateLimited) return rateLimited;
 
@@ -261,7 +263,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   // Третий допуск — голый пароль админки, и только при выключенной
   // двухфакторной защите: то же правило, что в api/admin/_middleware.ts,
   // иначе один пароль обходил бы второй фактор целиком. При недоступной D1
-  // isAdmin2faEnabled откатывается на вход по паролю, как и сама админка.
+  // неопределённое состояние защиты не разрешает доступ по одному паролю.
   // Права те же: владелец админки и так управляет трекингом. Событие уходит
   // только с test_event_code, то есть в «Тестирование событий», а не в
   // живые данные.

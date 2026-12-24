@@ -309,7 +309,7 @@ function parseNodeToBlock(node: ChildNode): ContentBlock | null {
   if (wwType === 'image' || tag === 'img' || (tag === 'figure' && node.querySelector('img'))) {
     const img = tag === 'img' ? node : node.querySelector('img');
     const caption = tag === 'figure' ? node.querySelector('figcaption') : null;
-    return { id: uid(), type: 'image', imageUrl: img?.getAttribute('src') || '', imageAlt: img?.getAttribute('alt') || caption?.textContent?.trim() || '' };
+    return { id: uid(), type: 'image', imageUrl: img?.getAttribute('src') || '', imageAlt: img?.getAttribute('alt') ?? caption?.textContent?.trim() ?? '' };
   }
   if (tag === 'h2' || tag === 'h3') {
     // Поле заголовка однострочное: даже <br> внутри ему не удержать.
@@ -673,14 +673,26 @@ const DraggableBlockItem = memo(function DraggableBlockItem({
             value={(block.items || []).map((item) => item.url).join('\n')}
             onChange={(e) => {
               const urls = e.target.value.split('\n').map((s) => s.trim()).filter(Boolean);
-              const altByUrl = new Map((block.items || []).map((item) => [item.url, item.alt]));
-              const items = urls.map((url) => ({ url, alt: altByUrl.get(url) || '' }));
+              const alts = new Map<string, string[]>();
+              for (const item of block.items || []) {
+                const list = alts.get(item.url) || [];
+                list.push(item.alt); alts.set(item.url, list);
+              }
+              const items = urls.map((url) => ({ url, alt: alts.get(url)?.shift() ?? '' }));
               onUpdate(block.id, { items });
             }}
             rows={5}
             placeholder={"https://i.ibb.co/.../image1.jpg\nhttps://i.ibb.co/.../image2.jpg"}
             className="w-full rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] px-3 py-2 text-sm resize-y"
           />
+          {(block.items || []).map((item, pos) => (
+            <label key={pos} className="admin-field">
+              <span className="admin-label">Описание изображения {pos + 1}</span>
+              <input name={'galleryAlt' + pos} value={item.alt} maxLength={300} className="admin-input"
+                placeholder="Для декоративного изображения оставьте пустым"
+                onChange={(event) => onUpdate(block.id, { items: (block.items || []).map((entry, n) => n === pos ? { ...entry, alt: event.target.value } : entry) })} />
+            </label>
+          ))}
           {onUpload && (
             <div className="admin-mobile-stack flex gap-2 items-end">
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-input-bg)] hover:bg-[var(--adm-primary)]/10 transition flex items-center gap-1">

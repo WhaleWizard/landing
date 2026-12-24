@@ -218,6 +218,13 @@ function diagnoseUrlItem(item: InventoryUrlItem): RowDiagnosis {
   };
 }
 
+// Reuse ICU formatters: each visible inventory row can render several timestamps.
+const timeZone = 'Asia/Tashkent';
+const dateFormatter = new Intl.DateTimeFormat('ru-RU', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' });
+const timeFormatter = new Intl.DateTimeFormat('ru-RU', { timeZone, hour: '2-digit', minute: '2-digit' });
+const dateTimeFormatter = new Intl.DateTimeFormat('ru-RU', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const INVENTORY_PAGE_SIZE = 50;
+
 function formatTashkentDateParts(iso: string | null | undefined): { date: string; time: string } | null {
   if (!iso) return null;
   const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(iso)
@@ -226,18 +233,7 @@ function formatTashkentDateParts(iso: string | null | undefined): { date: string
   const ts = Date.parse(normalized);
   if (!Number.isFinite(ts)) return null;
   const d = new Date(ts);
-  const date = new Intl.DateTimeFormat('ru-RU', {
-    timeZone: 'Asia/Tashkent',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(d);
-  const time = new Intl.DateTimeFormat('ru-RU', {
-    timeZone: 'Asia/Tashkent',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
-  return { date, time };
+  return { date: dateFormatter.format(d), time: timeFormatter.format(d) };
 }
 
 function formatTashkentDateTime(iso: string | null | undefined): string {
@@ -247,14 +243,7 @@ function formatTashkentDateTime(iso: string | null | undefined): string {
     : iso;
   const ts = Date.parse(normalized);
   if (!Number.isFinite(ts)) return iso;
-  return new Intl.DateTimeFormat('ru-RU', {
-    timeZone: 'Asia/Tashkent',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(ts));
+  return dateTimeFormatter.format(new Date(ts));
 }
 
 function formatGoogleCoverageLabel(
@@ -321,6 +310,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const [typeFilter, setTypeFilter] = useState('all' as TypeFilter);
   const [pageFilter, setPageFilter] = useState('all' as PageFilter);
   const [selectedUrls, setSelectedUrls] = useState([] as string[]);
+  const [inventoryPage, setInventoryPage] = useState(0);
   const [expandedUrl, setExpandedUrl] = useState(null as string | null);
   const [openingGscUrl, setOpeningGscUrl] = useState(null as string | null);
   const gscInspectLinkCacheRef = useRef(new Map<string, string>());
@@ -350,17 +340,23 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const requestSeq = useRef(0);
   const abortRef = useRef(null as AbortController | null);
 
+  // A row action also refreshes these two independent forms. Only a successful
+  // save of the matching revision may replace edits with the server's values.
+  const scheduleRevision = useRef({ edited: 0, saved: 0 });
+  const autopilotRevision = useRef({ edited: 0, saved: 0 });
   const syncFormFromSettings = useCallback((settings: IndexingSettings, autopilot?: EditorialAutopilotSnapshot | null) => {
-    setAutoEnabled(settings.autoEnabled);
-    setScheduleHour(String(settings.scheduleHour).padStart(2, '0'));
-    setScheduleMinute(String(settings.scheduleMinute).padStart(2, '0'));
-    setDailyLimit(String(settings.dailyLimit));
-    setPingIndexNow(settings.pingIndexNow);
-    setPingGscSitemap(settings.pingGscSitemap);
-    setPingBingApi(settings.pingBingApi);
-    setPingYandexApi(settings.pingYandexApi);
-    setTriggerDeployHook(settings.triggerDeployHook);
-    if (autopilot?.settings) {
+    if (scheduleRevision.current.edited === scheduleRevision.current.saved) {
+      setAutoEnabled(settings.autoEnabled);
+      setScheduleHour(String(settings.scheduleHour).padStart(2, '0'));
+      setScheduleMinute(String(settings.scheduleMinute).padStart(2, '0'));
+      setDailyLimit(String(settings.dailyLimit));
+      setPingIndexNow(settings.pingIndexNow);
+      setPingGscSitemap(settings.pingGscSitemap);
+      setPingBingApi(settings.pingBingApi);
+      setPingYandexApi(settings.pingYandexApi);
+      setTriggerDeployHook(settings.triggerDeployHook);
+    }
+    if (autopilot?.settings && autopilotRevision.current.edited === autopilotRevision.current.saved) {
       setApEnabled(autopilot.settings.autopilotEnabled);
       setApMinPerDay(String(autopilot.settings.minPerDay));
       setApBoostPerDay(String(autopilot.settings.boostPerDay));
@@ -432,9 +428,14 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   const openUrlInGsc = useCallback(async (targetUrl: string) => {
     const fallbackUrl = buildGscPropertyUrl(data?.config.gscProperty || '');
     // Копируем URL без await, чтобы window.open ниже выполнился строго синхронно внутри клика.
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(targetUrl).catch(() => undefined);
-    }
+    const copied = navigator.clipboard?.writeText(targetUrl).then(() => true, () => false) ?? Promise.resolve(false);
+    const explainManualInspection = async () => {
+      if (await copied) {
+        notify.info('Ссылка страницы скопирована в буфер', 'Вставьте её в строку проверки URL в Google Search Console.');
+      } else {
+        notify.info('Вставьте адрес вручную в Search Console', targetUrl);
+      }
+    };
 
     const cached = gscInspectLinkCacheRef.current.get(targetUrl);
     if (cached && isSafeGscConsoleLink(cached)) {
@@ -468,10 +469,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
 
     if (!data?.config.gscConfigured) {
       navigatePopup(fallbackUrl);
-      notify.info(
-        'Ссылка страницы скопирована в буфер',
-        'Вставьте Ctrl+V в верхнюю строку проверки Google Search Console и нажмите Enter.',
-      );
+      void explainManualInspection();
       return;
     }
 
@@ -488,6 +486,7 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
       });
       const json = await res.json().catch(() => null) as {
         success?: boolean;
+        status?: string;
         inspected?: Array<{ url?: string; inspectionResultLink?: string }>;
       } | null;
 
@@ -501,16 +500,10 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
       }
 
       navigatePopup(fallbackUrl);
-      notify.info(
-        'Ссылка страницы скопирована в буфер',
-        'Вставьте Ctrl+V в верхнюю строку проверки Google Search Console и нажмите Enter.',
-      );
+      void explainManualInspection();
     } catch {
       navigatePopup(fallbackUrl);
-      notify.info(
-        'Ссылка страницы скопирована в буфер',
-        'Вставьте Ctrl+V в верхнюю строку проверки Google Search Console и нажмите Enter.',
-      );
+      void explainManualInspection();
     } finally {
       setOpeningGscUrl((prev) => (prev === targetUrl ? null : prev));
     }
@@ -520,7 +513,11 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
     action: string,
     payload: Record<string, unknown> = {},
     successTitle?: string,
+    fromSelection = false,
   ) => {
+    const revision = action === 'save_settings' ? scheduleRevision.current
+      : action === 'save_autopilot' ? autopilotRevision.current : null;
+    const submittedRevision = revision?.edited;
     setBusyAction(action);
     setLastHint(null);
     try {
@@ -540,6 +537,10 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
         hint?: string;
         migration?: string;
         preview?: AutopilotPreviewState;
+        status?: string;
+        urls?: string[];
+        acceptedUrls?: string[];
+        inspected?: Array<{ url: string; ok: boolean }>;
       } | null;
 
       if (res.status === 503 && json?.migration) {
@@ -567,13 +568,24 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
         return;
       }
 
+      if (revision && submittedRevision !== undefined) revision.saved = submittedRevision;
       if (action === 'apply_autopilot_schedule') {
         setApPreview(null);
       }
 
+      if (json?.status === 'partial' || json?.status === 'error') {
+        notify.error(json.status === 'partial' ? 'Выполнено частично' : 'Операция не завершена', json.summary || json.hint);
+        await loadData(false);
+        return;
+      }
       notify.success(successTitle || json?.summary || 'Готово');
-      if (action === 'send_indexnow' || action === 'inspect_google' || action === 'run_daily_now' || action === 'refresh_and_submit') {
-        setSelectedUrls([]);
+      if (fromSelection && Array.isArray(payload.urls)) {
+        // A Google batch covers at most 15 pages. Keep everything outside this request
+        // (and individually failed inspections) selected for the next batch.
+        const confirmed = new Set(json.inspected?.filter((row) => row.ok).map((row) => row.url)
+          ?? json.acceptedUrls ?? json.urls ?? []);
+        const processed = new Set(payload.urls.filter((url) => confirmed.has(url)));
+        setSelectedUrls((previous) => previous.filter((url) => !processed.has(url)));
       }
       await loadData(action === 'submit_gsc_sitemap' || action === 'run_daily_now');
     } catch (err) {
@@ -668,6 +680,10 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
     });
   }, [data?.items, typeFilter, pageFilter, searchQuery]);
 
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / INVENTORY_PAGE_SIZE));
+  const page = Math.min(inventoryPage, pageCount - 1);
+  const pageStart = page * INVENTORY_PAGE_SIZE;
+  const visibleItems = filteredItems.slice(pageStart, pageStart + INVENTORY_PAGE_SIZE);
   const selectedSet = useMemo(() => new Set(selectedUrls), [selectedUrls]);
 
   const toggleSelect = (url: string) => {
@@ -675,13 +691,13 @@ export default function AdminIndexing({ password }: AdminIndexingProps) {
   };
 
   const toggleSelectVisible = () => {
-    const visibleUrls = filteredItems.slice(0, 50).map((item) => item.url);
+    const visibleUrls = visibleItems.map((item) => item.url);
     const allSelected = visibleUrls.length > 0 && visibleUrls.every((url) => selectedSet.has(url));
     if (allSelected) {
       const visibleSet = new Set(visibleUrls);
       setSelectedUrls((prev) => prev.filter((url) => !visibleSet.has(url)));
     } else {
-      setSelectedUrls((prev) => Array.from(new Set([...prev, ...visibleUrls])).slice(0, 100));
+      setSelectedUrls((prev) => Array.from(new Set([...prev, ...visibleUrls])));
     }
   };
 
@@ -1138,7 +1154,7 @@ export default {
               </div>
             </div>
 
-            <form className="admin-card admin-idx-panel" onSubmit={handleSaveSettings}>
+            <form className="admin-card admin-idx-panel" onSubmit={handleSaveSettings} onChangeCapture={() => { scheduleRevision.current.edited++; }}>
               <div className="admin-idx-panel__head">
                 <div>
                   <h3 className="admin-idx-panel__title">Автоиндексация в&nbsp;конце дня</h3>
@@ -1165,7 +1181,7 @@ export default {
                   aria-checked={autoEnabled}
                   aria-label="Автоматически запускать индексацию раз в сутки после выхода статей"
                   className="admin-idx-switch"
-                  onClick={() => setAutoEnabled((prev) => !prev)}
+                  onClick={() => { scheduleRevision.current.edited++; setAutoEnabled((prev) => !prev); }}
                 >
                   <span className="admin-idx-switch__thumb" aria-hidden="true" />
                 </button>
@@ -1338,7 +1354,7 @@ export default {
                 ctaLabel: busyAction === 'inspect_google' ? 'Проверка…' : `Починить (${Math.min(10, errCount)})`,
                 primary: true,
                 secondaryLabel: 'Показать',
-                onSecondary: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('google_errors'); },
+                onSecondary: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('google_errors'); setInventoryPage(0); },
                 onCta: () => void runAction('inspect_google', { mode: 'errors', limit: 10 }),
               });
             }
@@ -1350,7 +1366,7 @@ export default {
                 title: 'Просканированы, не в\u00A0индексе',
                 desc: 'Google заходил, но пока не включил страницы в\u00A0выдачу',
                 ctaLabel: 'Показать в\u00A0таблице',
-                onCta: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('google_crawled'); },
+                onCta: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('google_crawled'); setInventoryPage(0); },
               });
             }
             if (orphanCount > 0) {
@@ -1361,7 +1377,7 @@ export default {
                 title: 'Без перелинковки',
                 desc: 'Нет входящих ссылок из\u00A0других опубликованных статей (0\u00A0вх.)',
                 ctaLabel: 'Открыть список',
-                onCta: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('no_links'); },
+                onCta: () => { setActiveTab('pages'); setTypeFilter('all'); setPageFilter('no_links'); setInventoryPage(0); },
               });
             }
             if (staleCount > 0) {
@@ -1541,7 +1557,7 @@ export default {
                   </div>
                 )}
 
-                <form className="admin-idx-autopilot__form" onSubmit={handleSaveAutopilot}>
+                <form className="admin-idx-autopilot__form" onSubmit={handleSaveAutopilot} onChangeCapture={() => { autopilotRevision.current.edited++; setApPreview(null); }}>
                   <div className="admin-idx-autopilot__toggles">
                     <label className={`admin-idx-channel${apEnabled ? ' is-checked' : ''}`} htmlFor="admin-ap-enabled">
                       <span className="admin-idx-channel__left">
@@ -1633,6 +1649,7 @@ export default {
                     </label>
                   </div>
 
+                  <p className="admin-hint">Сначала сохраните настройки, затем проверьте предпросмотр. Только после этого можно применить темп.</p>
                   <div className="admin-idx-autopilot__actions">
                     <button
                       type="submit"
@@ -1644,7 +1661,7 @@ export default {
                     <button
                       type="button"
                       className="admin-button admin-button--secondary"
-                      disabled={Boolean(busyAction) || qr.activeQueueCount === 0}
+                      disabled={Boolean(busyAction) || qr.activeQueueCount === 0 || autopilotRevision.current.edited !== autopilotRevision.current.saved}
                       onClick={() => void runAction('preview_autopilot_schedule')}
                     >
                       {busyAction === 'preview_autopilot_schedule' ? 'Считаю…' : 'Предпросмотр раскладки'}
@@ -1652,7 +1669,7 @@ export default {
                     <button
                       type="button"
                       className="admin-button admin-button--secondary"
-                      disabled={Boolean(busyAction) || qr.activeQueueCount === 0}
+                      disabled={Boolean(busyAction) || qr.activeQueueCount === 0 || !apPreview || autopilotRevision.current.edited !== autopilotRevision.current.saved}
                       onClick={() => void runAction('apply_autopilot_schedule')}
                     >
                       {busyAction === 'apply_autopilot_schedule' ? 'Пересчитываю…' : 'Применить темп к очереди сейчас'}
@@ -1706,11 +1723,9 @@ export default {
           })()}
 
           {/* Переключатель вкладок */}
-          <div className="admin-segmented admin-idx-tabs" role="tablist" aria-label="Разделы индексации">
+          <div className="admin-segmented admin-idx-tabs" role="group" aria-label="Разделы индексации">
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === 'pages'}
               aria-pressed={activeTab === 'pages'}
               onClick={() => setActiveTab('pages')}
             >
@@ -1720,8 +1735,6 @@ export default {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === 'connections'}
               aria-pressed={activeTab === 'connections'}
               onClick={() => setActiveTab('connections')}
             >
@@ -1730,8 +1743,6 @@ export default {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === 'runs'}
               aria-pressed={activeTab === 'runs'}
               onClick={() => setActiveTab('runs')}
             >
@@ -1757,14 +1768,14 @@ export default {
                         className="admin-input admin-gsc-search-input"
                         placeholder="Поиск по заголовку, URL или статусу Google…"
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(e) => { setSearchQuery(e.target.value); setInventoryPage(0); }}
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           className="admin-gsc-search-clear"
                           aria-label="Очистить поиск"
-                          onClick={() => setSearchQuery('')}
+                          onClick={() => { setSearchQuery(''); setInventoryPage(0); }}
                         >
                           <X size={13} aria-hidden="true" />
                         </button>
@@ -1782,7 +1793,7 @@ export default {
                           key={key}
                           type="button"
                           aria-pressed={typeFilter === key}
-                          onClick={() => setTypeFilter(key)}
+                          onClick={() => { setTypeFilter(key); setInventoryPage(0); }}
                         >
                           {label}
                         </button>
@@ -1790,7 +1801,7 @@ export default {
                     </div>
                   </div>
                   <span className="admin-meta admin-idx-count-meta">
-                    Показано: {Math.min(120, filteredItems.length)} из&nbsp;{filteredItems.length}
+                    Показано: {visibleItems.length ? `${pageStart + 1}–${pageStart + visibleItems.length}` : '0'} из&nbsp;{filteredItems.length}
                   </span>
                 </div>
 
@@ -1825,7 +1836,8 @@ export default {
                       key={key}
                       type="button"
                       className={`admin-pill ${pageFilter === key ? 'admin-pill--active' : ''}${key === 'google_errors' ? ' admin-pill--danger' : ''}`}
-                      onClick={() => setPageFilter(key as PageFilter)}
+                      aria-pressed={pageFilter === key}
+                      onClick={() => { setPageFilter(key as PageFilter); setInventoryPage(0); }}
                     >
                       {label}
                     </button>
@@ -1849,16 +1861,16 @@ export default {
                       type="button"
                       className="admin-button admin-button--primary admin-button--compact"
                       disabled={Boolean(busyAction)}
-                      onClick={() => void runAction('send_indexnow', { urls: selectedUrls })}
+                      onClick={() => void runAction('send_indexnow', { urls: selectedUrls.slice(0, 200) }, undefined, true)}
                     >
                       <Send size={13} aria-hidden="true" />
-                      <span>Отправить в&nbsp;IndexNow</span>
+                      <span>Отправить в&nbsp;IndexNow{selectedUrls.length > 200 ? ' (до 200)' : ''}</span>
                     </button>
                     <button
                       type="button"
                       className="admin-button admin-button--secondary admin-button--compact"
                       disabled={Boolean(busyAction)}
-                      onClick={() => void runAction('inspect_google', { urls: selectedUrls.slice(0, 15) })}
+                      onClick={() => void runAction('inspect_google', { urls: selectedUrls.slice(0, 15) }, undefined, true)}
                     >
                       <Search size={13} aria-hidden="true" />
                       <span>Проверить в&nbsp;Google (до&nbsp;15)</span>
@@ -1868,9 +1880,9 @@ export default {
                         type="button"
                         className="admin-button admin-button--secondary admin-button--compact"
                         disabled={Boolean(busyAction)}
-                        onClick={() => void runAction('send_bing', { urls: selectedUrls })}
+                        onClick={() => void runAction('send_bing', { urls: selectedUrls.slice(0, 200) }, undefined, true)}
                       >
-                        <span>Bing API</span>
+                        <span>Bing API{selectedUrls.length > 200 ? ' (до 200)' : ''}</span>
                       </button>
                     )}
                     {data.config.yandexConfigured && (
@@ -1878,19 +1890,19 @@ export default {
                         type="button"
                         className="admin-button admin-button--secondary admin-button--compact"
                         disabled={Boolean(busyAction)}
-                        onClick={() => void runAction('send_yandex', { urls: selectedUrls.slice(0, 10) })}
+                        onClick={() => void runAction('send_yandex', { urls: selectedUrls.slice(0, 10) }, undefined, true)}
                       >
-                        <span>Яндекс API</span>
+                        <span>Яндекс API (до 10)</span>
                       </button>
                     )}
                     <button
                       type="button"
                       className="admin-button admin-button--secondary admin-button--compact"
                       disabled={Boolean(busyAction)}
-                      onClick={() => void runAction('refresh_and_submit', { urls: selectedUrls.slice(0, 50) })}
+                      onClick={() => void runAction('refresh_and_submit', { urls: selectedUrls.slice(0, 50) }, undefined, true)}
                     >
                       <RefreshCw size={13} aria-hidden="true" />
-                      <span>Кэш + все каналы</span>
+                      <span>Кэш + все каналы (до 50)</span>
                     </button>
                     <button
                       type="button"
@@ -1903,6 +1915,11 @@ export default {
                 </div>
               )}
 
+              {visibleItems.length > 0 && <label className="admin-idx-mobile-select-page">
+                <input type="checkbox" checked={visibleItems.every((item) => selectedSet.has(item.url))}
+                  ref={(input) => { if (input) input.indeterminate = visibleItems.some((item) => selectedSet.has(item.url)) && !visibleItems.every((item) => selectedSet.has(item.url)); }}
+                  onChange={toggleSelectVisible} /> Выбрать все на странице
+              </label>}
               <div className="admin-gsc-table-scroll">
                 <table className="admin-gsc-table admin-idx-table">
                   <thead>
@@ -1914,9 +1931,10 @@ export default {
                           type="checkbox"
                           aria-label="Выбрать видимые страницы"
                           checked={
-                            filteredItems.length > 0
-                            && filteredItems.slice(0, 50).every((item) => selectedSet.has(item.url))
+                            visibleItems.length > 0
+                            && visibleItems.every((item) => selectedSet.has(item.url))
                           }
+                          ref={(input) => { if (input) input.indeterminate = !input.checked && visibleItems.some((item) => selectedSet.has(item.url)); }}
                           onChange={toggleSelectVisible}
                         />
                       </th>
@@ -1937,7 +1955,7 @@ export default {
                               type="button"
                               className="admin-button admin-button--secondary admin-button--compact"
                               style={{ marginLeft: 12 }}
-                              onClick={() => { setPageFilter('all'); setTypeFilter('all'); setSearchQuery(''); }}
+                              onClick={() => { setPageFilter('all'); setTypeFilter('all'); setSearchQuery(''); setInventoryPage(0); }}
                             >
                               Сбросить фильтры
                             </button>
@@ -1945,7 +1963,7 @@ export default {
                         </td>
                       </tr>
                     ) : (
-                      filteredItems.slice(0, 120).map((item) => {
+                      visibleItems.map((item) => {
                         const googleBadge = formatGoogleCoverageLabel(
                           item.state?.googleCoverageState,
                           item.state?.googleVerdict,
@@ -2201,10 +2219,12 @@ export default {
                   </tbody>
                 </table>
               </div>
-              {filteredItems.length > 120 && (
-                <p className="admin-meta" style={{ padding: '12px 18px', margin: 0 }}>
-                  Показаны первые 120 из {filteredItems.length} страниц. Уточните поиск или фильтр, чтобы увидеть конкретный адрес.
-                </p>
+              {pageCount > 1 && (
+                <nav className="admin-row-actions" aria-label="Страницы реестра" style={{ padding: '12px 18px', flexWrap: 'wrap' }}>
+                  <button type="button" className="admin-button admin-button--quiet admin-button--compact" aria-label="Предыдущая страница" disabled={page === 0} onClick={() => setInventoryPage(page - 1)}>Назад</button>
+                  <span className="admin-meta" role="status">Страница {page + 1} из {pageCount}</span>
+                  <button type="button" className="admin-button admin-button--quiet admin-button--compact" aria-label="Следующая страница" disabled={page + 1 >= pageCount} onClick={() => setInventoryPage(page + 1)}>Далее</button>
+                </nav>
               )}
             </div>
           )}

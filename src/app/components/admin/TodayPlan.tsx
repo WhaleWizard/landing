@@ -1,3 +1,4 @@
+import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { ArrowRight, Check, Flame, ListChecks, Plus, Sparkles, X } from 'lucide-react';
 import { createId } from './plannerModel';
@@ -78,6 +79,7 @@ export default function TodayPlan({
 }) {
   const [items, setItems] = useState<PlanTask[]>(tasks);
   const [draft, setDraft] = useState('');
+  useWorkspaceGuard(Boolean(draft.trim()));
   const [saving, setSaving] = useState(false);
   const savePending = useRef(false);
   const [error, setError] = useState('');

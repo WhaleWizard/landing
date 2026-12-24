@@ -467,7 +467,7 @@ const sections: LegalSection[] = [
       <>
         <p>
         19.1. До обращения в суд, арбитраж, третейский суд, банк, платёжную систему или к иному посреднику Заказчик обязан
-        направить Исполнителю письменную претензию на email <a href="mailto:white@whalewzrd.com">white@whalewzrd.com</a>
+        направить Исполнителю письменную претензию на email <a href="mailto:white@whalewzrd.com">white@whalewzrd.com</a>{' '}
         или в Telegram <a href="https://t.me/white_rsh">@white_rsh</a> и предоставить Исполнителю не менее 10 рабочих дней
         для ответа и урегулирования вопроса.
       </p>

@@ -424,4 +424,18 @@ export const MIGRATION_SIGNATURES: readonly MigrationSignature[] = [
     indexes: ['idx_editorial_autopilot_log_created'],
     triggers: [],
   },
+  {
+    file: '0051_admin_security_state.sql',
+    tables: ['admin_sessions', 'security_rate_windows'],
+    columns: {},
+    indexes: ['idx_admin_sessions_expiry', 'idx_security_rate_expiry'],
+    triggers: ['ww_sessions_after_2fa_enable', 'ww_sessions_after_2fa_replace', 'ww_sessions_after_2fa_disable'],
+  },
+  {
+    file: '0052_article_internal_id_index.sql',
+    tables: [],
+    columns: {},
+    indexes: ['idx_articles_internal_id'],
+    triggers: [],
+  },
 ];

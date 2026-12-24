@@ -147,19 +147,18 @@ function cfText(value: unknown): string | undefined {
  * при включённом в зоне правиле «Add visitor location headers». По умолчанию
  * его нет, и ключи `ct`/`st` в Meta уходили пустыми у каждого настоящего
  * события — при том, что «Тестовое событие» брало те же поля из `request.cf`
- * и показывало владельцу, будто всё передаётся. Заголовок остаётся первым
- * (на localhost его подставляет прокси), `request.cf` — запасной источник: он
- * есть у каждого запроса и от настроек зоны не зависит. Хеширование и
+ * и показывало владельцу, будто всё передаётся. Сначала используем метаданные Worker, затем стандартные заголовки Cloudflare.
+ * Хеширование и
  * согласие живут в точках отправки и здесь не меняются; страну по-прежнему
  * даёт `detectCountryCode` со своей фильтрацией XX/T1.
  */
 export function extractRequestContext(request: Request, pageUrl?: string) {
   const cf = (request as Request & { cf?: Record<string, unknown> }).cf || {};
   const country = detectCountryCode(request);
-  const city = request.headers.get('CF-IPCity') || request.headers.get('X-City') || cfText(cf.city);
-  const region = request.headers.get('CF-Region') || request.headers.get('X-Region') || cfText(cf.region);
-  const regionCode = request.headers.get('CF-Region-Code') || request.headers.get('X-Region-Code') || cfText(cf.regionCode);
-  const timezone = request.headers.get('CF-Timezone') || cfText(cf.timezone);
+  const city = cfText(cf.city) || request.headers.get('CF-IPCity') || undefined;
+  const region = cfText(cf.region) || request.headers.get('CF-Region') || undefined;
+  const regionCode = cfText(cf.regionCode) || request.headers.get('CF-Region-Code') || undefined;
+  const timezone = cfText(cf.timezone) || request.headers.get('CF-Timezone') || undefined;
   const language = request.headers.get('Accept-Language')?.split(',')[0]?.trim() || undefined;
   const platform = request.headers.get('Sec-CH-UA-Platform')?.replaceAll('"', '') || undefined;
   // Заголовок Sec-CH-UA-Mobile присылает только Chromium; для Safari и Firefox

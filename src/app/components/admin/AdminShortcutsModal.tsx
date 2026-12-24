@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Keyboard, X } from 'lucide-react';
 
@@ -45,6 +45,9 @@ export function useAdminKeyboardShortcuts(onToggleShortcuts: () => void) {
     const handleKeyDown = (event: KeyboardEvent) => {
       // Игнорируем ввод внутри текстовых полей, редактора и выпадающих списков
       const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || event.repeat) return;
+      const dialog = target?.closest('[role="dialog"], [role="alertdialog"]');
+      if (dialog && !dialog.classList.contains('admin-shortcuts-modal__content')) return;
       if (
         target &&
         (target.tagName === 'INPUT' ||
@@ -73,11 +76,29 @@ interface AdminShortcutsModalProps {
 }
 
 export default function AdminShortcutsModal({ open, onOpenChange }: AdminShortcutsModalProps) {
+  const previousFocus = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="admin-cmdk__overlay" />
-        <Dialog.Content className="admin-shortcuts-modal__content" aria-describedby={undefined}>
+        <Dialog.Content
+          className="admin-shortcuts-modal__content"
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            // Hotkeys don't have a Radix trigger. A menu/palette item also unmounts after selection.
+            const previous = previousFocus.current;
+            const target = previous?.isConnected && previous !== document.body
+              ? previous
+              : document.querySelector<HTMLElement>('.orbit-all');
+            if (target) {
+              event.preventDefault();
+              target.focus({ preventScroll: true });
+            }
+          }}
+        >
           <div className="admin-shortcuts-modal__header">
             <div className="flex items-center gap-2.5">
               <div className="admin-shortcuts-modal__icon">

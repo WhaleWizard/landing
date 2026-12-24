@@ -18,11 +18,11 @@ const footerListClass = 'space-y-2 text-sm font-semibold text-muted-foreground';
 // минимум 24 px. Отступ добавлен внутрь ссылки и тут же скомпенсирован
 // отрицательным внешним отступом — расстояние между строками и вся вёрстка
 // остаются прежними, увеличивается только площадь, которая ловит палец.
-const footerLinkClass = 'font-semibold hover:text-primary transition-colors inline-block py-1.5 -my-1.5 sm:py-[3px] sm:-my-[3px]';
+const footerLinkClass = 'font-semibold hover:text-primary transition-colors inline-flex items-center min-h-11 sm:min-h-0 sm:py-[3px] sm:-my-[3px]';
 const footerContactLinkClass =
-  'flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary transition-colors group';
+  'flex min-h-11 sm:min-h-0 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary transition-colors group';
 const footerLegalLinkClass =
-  'inline-flex min-h-6 sm:h-5 py-1 -my-1 sm:py-0 sm:my-0 items-center text-sm font-semibold leading-none hover:text-primary transition-colors relative group';
+  'inline-flex min-h-11 sm:min-h-0 sm:h-5 py-1 sm:py-0 items-center text-sm font-semibold leading-none hover:text-primary transition-colors relative group';
 
 function FooterServiceLabel({ label, icon }: { label: string; icon: ReactNode }) {
   return (
@@ -124,9 +124,9 @@ function Footer() {
           <div className={`footer-reveal min-w-0 space-y-4 ${hasEntered ? 'is-visible' : ''}`}>
             <div className="flex items-center gap-1">
               <WhaleMark size={52} animated />
-              <h2 className="text-2xl font-bold bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
+              <p className="text-2xl font-bold bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
                 Whale Wizard
-              </h2>
+              </p>
             </div>
             <p className="text-pretty text-sm text-muted-foreground">
               Performance-маркетинг в Google&nbsp;Ads и Meta&nbsp;Ads: от настройки аналитики до оптимизации по продажам.
@@ -142,10 +142,10 @@ function Footer() {
             id="footer-services"
             className={`footer-reveal min-w-0 footer-reveal-delay-1 ${hasEntered ? 'is-visible' : ''}`}
           >
-            <h3 className={footerHeadingClass}>
+            <h2 className={footerHeadingClass}>
               Услуги
               <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
-            </h3>
+            </h2>
 
             <ul className={footerListClass}>
               {!isHiddenInNav('/meta-ads') && (
@@ -188,10 +188,10 @@ function Footer() {
 
           {/* Company */}
           <div className={`footer-reveal min-w-0 footer-reveal-delay-2 ${hasEntered ? 'is-visible' : ''}`}>
-            <h3 className={footerHeadingClass}>
+            <h2 className={footerHeadingClass}>
               Разделы
               <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
-            </h3>
+            </h2>
 
             <ul className={footerListClass}>
               {visible.about && <li>
@@ -264,10 +264,10 @@ function Footer() {
 
           {/* Contact */}
           <div className={`footer-reveal min-w-0 footer-reveal-delay-3 ${hasEntered ? 'is-visible' : ''}`}>
-            <h3 className={footerHeadingClass}>
+            <h2 className={footerHeadingClass}>
               Контакты
               <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
-            </h3>
+            </h2>
 
             <ul className="space-y-3">
               <li>
@@ -297,6 +297,10 @@ function Footer() {
                   Telegram
                 </a>
               </li>
+              <li><a href="https://instagram.com/whalewzrd" target="_blank" rel="noopener noreferrer" onClick={() => trackContact('social', 'footer', {platform: 'instagram'})} className={footerContactLinkClass}>
+                <span aria-hidden="true" className="w-8 h-8 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center"><PlatformMark platform="instagram" tone={platformTone} size={16} /></span>
+                Instagram
+              </a></li>
             </ul>
           </div>
         </div>

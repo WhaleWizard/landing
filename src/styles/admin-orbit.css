@@ -49,7 +49,9 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
   --adm-surface-hover: #e9eaf4;
   --adm-text-primary: #171a30;
   --adm-text-secondary: #414a63;
-  --adm-text-tertiary: #535e77;
+  --adm-text-tertiary: #46516a;
+  --adm-success: #056348;
+  --adm-danger: #a5123a;
   --adm-border-subtle: #dfe3ee;
   --adm-border-strong: #c2c8db;
   --adm-primary: #5742c9;
@@ -72,6 +74,30 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
   --adm-topbar-height: 72px;
   --adm-header-whale-size: 42px;
 }
+/* Use readable foregrounds on nested tinted controls in the light palette.
+   Keep the brighter colors for chart lines, fills and large marks. */
+.admin-root[data-theme='light'] .admin-launchpad-template-card.active {
+  background: color-mix(in srgb, var(--adm-info) 10%, var(--adm-surface-elevated));
+}
+.admin-root[data-theme='light'] .admin-launchpad-template-card.active .admin-launchpad-tmpl-target {
+  color: #193d91;
+  background: #dce6fc;
+}
+.admin-root[data-theme='light'] .admin-unit-econ-preset-chip.active .admin-unit-econ-preset-badge {
+  background: #d5eae3;
+  color: #084e3d;
+}
+.admin-root[data-theme='light'] .adm-channel-tag.is-romi { color: var(--adm-success); }
+.admin-root[data-theme='light'] .adm-channel-tag.is-cpl { color: var(--adm-info); }
+.admin-root[data-theme] .adm-trend-panel__switch button.is-active .adm-trend-panel__total {
+  color: var(--adm-text-primary);
+}
+.admin-root[data-theme='light'] :where(
+  [class~="text-[var(--adm-fg)]/40"], [class~="text-[var(--adm-fg)]/45"],
+  [class~="text-[var(--adm-fg)]/50"], [class~="text-[var(--adm-fg)]/52"],
+  [class~="text-[var(--adm-fg)]/55"], [class~="text-[var(--adm-fg)]/58"]
+) { color: var(--adm-text-tertiary); }
+
 /* Остальные разделы уже имеют свои пары цветов в admin-theme.css. */
 .admin-root[data-theme='dark'] .admin-app[data-section='projects'] { --adm-sec-1: #5867ff; --adm-sec-2: #15b8d3; }
 .admin-root[data-theme='dark'] .admin-app[data-section='seo'] { --adm-sec-1: #5170fb; --adm-sec-2: #19bb97; }
@@ -301,7 +327,7 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
   from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)); }
 }
 @media (max-width: 1340px) {
-  .admin-root .admin-topbar__actions .admin-button:is([aria-label="Обновить данные"], [aria-label="Открыть сайт"]) { display: none; }
+  .admin-root .admin-topbar__actions .admin-button:is([data-toolbar-action="refresh"], [aria-label="Открыть сайт"]) { display: none; }
 }
 @media (max-width: 1200px) {
   .admin-root .admin-topbar .admin-topbar__brand-copy { display: none; }
@@ -605,4 +631,18 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
 @media (max-width: 560px) {
   .admin-root .report__list li { gap: 6px; }
   .admin-root .admin-content .admin-stack--lg { gap: 14px; }
+}
+
+.orbit-directory { scroll-padding-block-start: 62px; }
+.orbit-directory .orbit-directory__head { z-index: 2; background: var(--adm-surface-elevated); }
+.admin-cmdk__search .admin-cmdk-close { display: inline-grid; place-items: center; width: 44px; height: 44px; flex:none; border:0; background:transparent; color:inherit; }
+.admin-cmdk__item .admin-cmdk__label { white-space: normal; overflow-wrap:anywhere; }
+.admin-root .admin-content #admin-launchpad-search { width:100%; flex:1 1 auto; min-width:0; border:0; box-shadow:none; background:transparent; }
+@media (max-width: 640px), (pointer: coarse) {
+  .orbit-directory .orbit-directory__head .orbit-close { min-width:44px; min-height:44px; }
+  .admin-select-content .admin-select-item { min-height:44px; }
+  .admin-root .orbit-subnav button { min-height:44px; }
+}
+@media (max-height: 400px) {
+  .admin-confirm__card .admin-confirm__actions { position:sticky; bottom:0; z-index:1; background:var(--adm-surface-elevated); }
 }

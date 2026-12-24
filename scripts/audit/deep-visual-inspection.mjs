@@ -1,48 +1,13 @@
-import http from 'node:http';
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
 const dist = path.resolve('dist');
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]);
-  if (p === '/') p = '/index.html';
-  let fp = path.join(dist, p);
-  if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
-  if (!fs.existsSync(fp)) {
-    if (!path.extname(p)) fp = path.join(dist, 'index.html');
-    else {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('404');
-      return;
-    }
-  }
 
-  const ext = path.extname(fp).toLowerCase();
-  const mimes = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'application/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.json': 'application/json; charset=utf-8',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-    '.svg': 'image/svg+xml',
-    '.woff2': 'font/woff2',
-    '.ico': 'image/x-icon'
-  };
-
-  try {
-    const data = fs.readFileSync(fp);
-    res.writeHead(200, { 'Content-Type': mimes[ext] || 'application/octet-stream' });
-    res.end(data);
-  } catch (e) {
-    res.writeHead(500);
-    res.end(e.message);
-  }
-});
 
 async function main() {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const server = await startStaticServer(dist);
   const port = server.address().port;
   const baseUrl = `http://127.0.0.1:${port}`;
   console.log(`Deep Visual Inspection Suite listening on ${baseUrl}`);

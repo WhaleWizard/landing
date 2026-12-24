@@ -290,6 +290,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
   const body = rawBody as IndexingPostBody;
 
+  if (body.urls !== undefined && (!Array.isArray(body.urls) || body.urls.some((url) => typeof url !== 'string'))) {
+    return json({ success: false, error: 'Неверный список выбранных URL.' }, { status: 400, headers: noStore });
+  }
   const action = String(body.action || '').trim();
 
   try {
@@ -358,7 +361,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const defaultLimit = explicit.length > 0 ? 15 : 10;
       const requestedLimit = Math.min(15, Math.max(1, Math.trunc(Number(body.limit) || defaultLimit)));
       const inspectMode = body.mode === 'errors' || body.mode === 'unchecked' ? body.mode : 'all';
-      const targets = explicit.length > 0
+      const targets = body.urls !== undefined
         ? explicit
         : selectUrlsForGoogleInspection(inventory.items, requestedLimit, inspectMode);
       const targetUrls = targets.map((item) => item.url);
@@ -414,7 +417,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       ]);
       const requestedLimit = Math.min(200, Math.max(1, Math.trunc(Number(body.limit) || settings.dailyLimit)));
       const explicit = parseUrlSelection(body.urls, inventory.items, 200);
-      const targets = explicit.length > 0
+      const targets = body.urls !== undefined
         ? explicit
         : selectPrioritizedPendingUrls(inventory.items, requestedLimit, 'indexnow');
 
@@ -456,7 +459,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         collectIndexableInventory(env, request, waitUntil),
       ]);
       const explicit = parseUrlSelection(body.urls, inventory.items, 200);
-      const targets = explicit.length > 0
+      const targets = body.urls !== undefined
         ? explicit
         : selectPrioritizedPendingUrls(inventory.items, Math.min(200, Number(body.limit) || settings.dailyLimit), 'bing');
       if (targets.length === 0) {
@@ -489,7 +492,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         collectIndexableInventory(env, request, waitUntil),
       ]);
       const explicit = parseUrlSelection(body.urls, inventory.items, 10);
-      const targets = explicit.length > 0
+      const targets = body.urls !== undefined
         ? explicit
         : selectPrioritizedPendingUrls(inventory.items, Math.min(10, Number(body.limit) || settings.dailyLimit), 'yandex');
       if (targets.length === 0) {
@@ -551,7 +554,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         collectIndexableInventory(env, request, waitUntil),
       ]);
       const explicit = parseUrlSelection(body.urls, inventory.items, 50);
-      const targets = explicit.length > 0
+      const targets = body.urls !== undefined
         ? explicit
         : inventory.items.filter((item) => item.needsIndexNow || item.staleAfterUpdate).slice(0, settings.dailyLimit);
       if (targets.length === 0) {
@@ -567,13 +570,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const summaryParts: string[] = [
         `Кэш обновлён (${cache.globalPurgeOk ? 'локально и глобально' : 'на узле'})`,
       ];
-      let hasSuccess = true;
-      let hasFailure = false;
+      let hasSuccess = cache.invalidatedCount > 0 || cache.globalPurgeOk;
+      let hasFailure = cache.globalPurgeAttempted && !cache.globalPurgeOk;
 
       if (settings.pingIndexNow) {
         const inowRes = await submitToIndexNow(env, inventory.siteUrl, targetUrls);
         await persistUrlChannelResults(env.DB, 'indexnow', targets, inowRes.ok, inowRes.error);
         if (inowRes.ok) {
+          hasSuccess = true;
           summaryParts.push(`IndexNow: ${inowRes.acceptedCount}`);
         } else {
           hasFailure = true;
@@ -587,6 +591,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
           await persistUrlChannelResults(env.DB, 'bing', targets, bingRes.ok, bingRes.error);
         }
         if (bingRes.ok) {
+          hasSuccess = true;
           summaryParts.push(`Bing: ${bingRes.acceptedCount}`);
         } else if (bingRes.configured) {
           hasFailure = true;
@@ -605,6 +610,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
           if (failed.length > 0) await persistUrlChannelResults(env.DB, 'yandex', failed, false, yaRes.error);
         }
         if (yaRes.ok) {
+          hasSuccess = true;
+          if (yaRes.failedCount > 0) hasFailure = true;
           summaryParts.push(`Яндекс: ${yaRes.acceptedCount}`);
         } else if (yaRes.configured) {
           hasFailure = true;
@@ -615,6 +622,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       if (settings.pingGscSitemap && (env.GSC_SERVICE_ACCOUNT_JSON || env.GOOGLE_SEARCH_CONSOLE_KEY)) {
         const gscRes = await submitGscSitemap(env, inventory.siteUrl);
         if (gscRes.ok) {
+          hasSuccess = true;
           summaryParts.push('Sitemap отправлен в Google');
         } else {
           hasFailure = true;
@@ -626,12 +634,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       await recordIndexingRun(env.DB, {
         triggerSource: 'manual',
         channel: 'refresh',
-        status: hasSuccess && !hasFailure ? 'ok' : hasFailure ? 'partial' : 'error',
+        status: !hasSuccess ? 'error' : hasFailure ? 'partial' : 'ok',
         urls: targetUrls,
         summary,
         details: { cache },
       });
-      return json({ success: true, summary, urls: targetUrls, cache }, { headers: noStore });
+      const ok = hasSuccess && !hasFailure;
+      return json({ success: ok, status: ok ? 'ok' : hasSuccess ? 'partial' : 'error', partial: hasSuccess && hasFailure, summary, ...(!ok ? { error: summary } : {}), urls: targetUrls, cache }, {
+        status: ok ? 200 : hasSuccess ? 207 : 502, headers: noStore,
+      });
     }
 
     if (action === 'save_autopilot') {
@@ -668,6 +679,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const evaluation = evaluateEditorialAutopilot(inventory.items, settings);
       const queue = await inspectActiveQueueReadiness(env.DB, inventory.allArticles);
       const plan = buildAutopilotReschedulePlan(queue.activeItems, evaluation.effectiveMode, settings);
+      const capacityBlocked = 'capacityBlocked' in plan && plan.capacityBlocked === true;
+      const unchangedSlugs = 'unchangedSlugs' in plan && Array.isArray(plan.unchangedSlugs) ? plan.unchangedSlugs : [];
       return json({
         success: true,
         migrationRequired,
@@ -678,9 +691,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
           targetPerDay: evaluation.targetPerDay,
           plannedCount: plan.items.length,
           blockedSlugs: plan.blockedSlugs,
+          capacityBlocked,
+          unchangedSlugs,
           items: plan.items.slice(0, 40),
         },
-        summary: `Предпросмотр готов: к пересчёту ${plan.items.length} ст.${plan.blockedSlugs.length ? `, удержано SEO-фильтром: ${plan.blockedSlugs.length}` : ''}.`,
+        summary: capacityBlocked ? 'При заданном дневном лимите очередь не помещается в расписание. Текущие даты и темп сохранены.' : `Предпросмотр готов: к пересчёту ${plan.items.length} ст.${plan.blockedSlugs.length ? `, удержано SEO-фильтром: ${plan.blockedSlugs.length}` : ''}.`,
       }, { headers: noStore });
     }
 

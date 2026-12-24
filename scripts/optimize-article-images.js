@@ -212,7 +212,9 @@ export async function optimizeArticleImages({ log = console } = {}) {
 }
 
 const isDirectRun = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-if (isDirectRun) {
+if (isDirectRun && process.env.WW_OFFLINE_QA === '1') {
+  console.log('[article-images] Offline QA: using committed variants; leaving manifests and image files unchanged.');
+} else if (isDirectRun) {
   optimizeArticleImages().catch((error) => {
     // Картинки не должны останавливать выкладку сайта: без них страницы
     // работают на оригиналах, как раньше.

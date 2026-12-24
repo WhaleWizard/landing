@@ -1,3 +1,4 @@
+import { withPlural } from '../../utils/plural';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -192,14 +193,14 @@ function BoardCard<T extends BoardLead>({
           ) : lead.next_action_at ? (
             <span><Clock3 aria-hidden="true" /> {formatDate(lead.next_action_at)}</span>
           ) : (
-            <span className="is-idle">нет следующего шага</span>
+            !['won','lost','archived'].includes(lead.pipeline_stage) ? <span className="is-idle">нет следующего шага</span> : null
           )}
           {stale.isStale ? (
-            <span className="crm-card__stale" title={`Сделка без движения ${stale.days} дн.`}>
-              зависла {stale.days}д
+            <span className="crm-card__stale" title={`Нет связи ${stale.days} дн. и не запланирован будущий шаг`}>
+              без связи {stale.days}д
             </span>
           ) : null}
-          {Number(lead.open_tasks_count || 0) ? <span>{lead.open_tasks_count} задач</span> : null}
+          {Number(lead.open_tasks_count || 0) ? <span>{withPlural(Number(lead.open_tasks_count), ['задача', 'задачи', 'задач'])}</span> : null}
           {lead.lead_score ? <span className="crm-card__score">{lead.lead_score}</span> : null}
         </span>
         {lead.crm_tags?.length ? (
@@ -269,7 +270,7 @@ function BoardColumn<T extends BoardLead>({
     <section
       ref={ref}
       className={`crm-column${isOver && canDrop ? ' is-over' : ''}`}
-      aria-label={`${stage.label}: ${total} сделок`}
+      aria-label={`${stage.label}: ${withPlural(total, ['сделка', 'сделки', 'сделок'])}`}
     >
       <header className="crm-column__head">
         <div className="crm-column__title">

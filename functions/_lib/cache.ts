@@ -35,6 +35,6 @@ export async function putCache(request: Request, response: Response): Promise<vo
   await caches.default.put(request, response.clone());
 }
 
-export async function deleteCacheByUrl(url: string): Promise<void> {
-  await caches.default.delete(new Request(url));
+export async function deleteCacheByUrl(url: string): Promise<boolean> {
+  return caches.default.delete(new Request(url));
 }

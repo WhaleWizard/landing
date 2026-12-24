@@ -1,61 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import ts from 'typescript';
 
-/**
- * Ловит компоненты, которые используются в разметке, но не импортированы.
- *
- * Такая ошибка не видна ни сборке (Vite не резолвит идентификаторы), ни
- * типам (корневого tsconfig в проекте нет), и проявляется только в браузере
- * как ReferenceError с белым экраном раздела. Ровно так в админке падал
- * раздел «Заявки» из-за незаимпортированной иконки.
- */
-
-const DIRECTORIES = ['src/app/components/admin', 'src/app/pages'];
-
-// Встроенные типы и дженерики выглядят как JSX, но ими не являются.
-const BUILTIN_PREFIXES = /^(HTML|SVG|Element|Node|Event|Blob|File|Response|Request|Promise|Map|Set|Array|Record|Partial|Omit|Pick|T$)/;
-
-function collectFiles() {
-  const files = [];
-  for (const directory of DIRECTORIES) {
-    for (const name of readdirSync(directory)) {
-      if (name.endsWith('.tsx')) files.push(join(directory, name));
-    }
-  }
-  return files;
+// Resolve component names in their actual lexical scope. A lightweight, no-emit
+// program only needs the selected TSX inputs: typecheck:app checks exports/types.
+const ROOTS = ['src/app/components', 'src/app/pages'];
+function collectFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    return entry.isDirectory() ? collectFiles(path) : entry.isFile() && entry.name.endsWith('.tsx') ? [path] : [];
+  });
 }
 
-function resolvableNames(source) {
-  const names = new Set();
-  for (const match of source.matchAll(/import\s+(?:type\s+)?([\s\S]*?)\s+from\s+['"]/g)) {
-    for (const part of match[1].replace(/[{}]/g, ',').split(',')) {
-      const clean = part.trim().split(/\s+as\s+/).pop()?.trim();
-      if (clean) names.add(clean);
-    }
-  }
-  for (const match of source.matchAll(/(?:function|const|class|let|var)\s+([A-Z][A-Za-z0-9_]*)/g)) names.add(match[1]);
-  for (const match of source.matchAll(/(?:interface|type)\s+([A-Za-z0-9_]+)/g)) names.add(match[1]);
-  // Переименованные пропсы вида `{ icon: Icon }` тоже доступны в разметке.
-  for (const match of source.matchAll(/:\s*([A-Z][A-Za-z0-9_]*)\s*[,}]/g)) names.add(match[1]);
-  return names;
-}
-
-test('every component used in admin markup is imported or defined', () => {
+function missingBindings(files, virtualSources = {}) {
+  const options = { jsx: ts.JsxEmit.Preserve, noResolve: true, noLib: true, types: [], noEmit: true };
+  const host = ts.createCompilerHost(options);
+  const getSource = host.getSourceFile.bind(host);
+  host.getSourceFile = (file, ...args) => {
+    const source = virtualSources[resolve(file)];
+    return source === undefined ? getSource(file, ...args) : ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  };
+  const program = ts.createProgram(files, options, host);
+  const checker = program.getTypeChecker();
   const failures = [];
-
-  for (const file of collectFiles()) {
-    const source = readFileSync(file, 'utf8');
-    const available = resolvableNames(source);
-
-    for (const match of source.matchAll(/<([A-Z][A-Za-z0-9_]*)(?:[\s/>]|\.)/g)) {
-      const name = match[1];
-      if (BUILTIN_PREFIXES.test(name)) continue;
-      if (available.has(name)) continue;
-      failures.push(`${file}: <${name}> используется, но нигде не объявлен`);
+  for (const file of files) {
+    const sf = program.getSourceFile(file);
+    assert.ok(sf, 'Unreadable TSX: ' + file);
+    function visit(node) {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        let root = node.tagName;
+        while (ts.isPropertyAccessExpression(root)) root = root.expression;
+        // Lowercase intrinsic names (div, svg, custom elements) are not variables.
+        if (ts.isIdentifier(root) && (root !== node.tagName || /^[A-Z_$]/.test(root.text))) {
+          const symbol = checker.resolveName(root.text, root, ts.SymbolFlags.Value, true);
+          const typeOnly = symbol?.declarations?.some((d) => ts.isTypeOnlyImportOrExportDeclaration(d));
+          if (!symbol || typeOnly) failures.push({ file, line: 1 + sf.getLineAndCharacterOfPosition(root.getStart(sf)).line, name: root.text });
+        }
+      }
+      ts.forEachChild(node, visit);
     }
+    visit(sf);
   }
+  return failures;
+}
 
-  assert.deepEqual(failures, [], `\n${failures.join('\n')}`);
+test('every component used in page and recursively nested shared/admin markup has a value in scope', () => {
+  const files = ROOTS.flatMap(collectFiles);
+  assert.ok(files.some((file) => /[\\/]admin[\\/].+[\\/].+\.tsx$/i.test(file)), 'No nested admin TSX checked');
+  const failures = missingBindings(files);
+  assert.deepEqual(failures, [], failures.map((x) => x.file + ':' + x.line + ' <' + x.name + '>').join('\n'));
+});
+
+test('JSX scope regression: imported aliases, members, typed props, shadowed names and generics', () => {
+  const file = resolve('fixture-jsx-scope.tsx');
+  const source = [
+    "import { Check as Tick } from 'demo'; import * as set from 'icons'; import type { Badge } from 'types';",
+    'interface Phantom {}',
+    'function row({icon: Icon}) { const Local = Icon; return <><Tick/><Icon/><Local/><set.Check/><div/></>; }',
+    'function other() { return <><Missing/><Local/><Badge/><Phantom/></>; }',
+    "const generic = factory<NotAComponent>(); const text = '<NotJsx>';",
+  ].join('\n');
+  assert.deepEqual(missingBindings([file], { [file]: source }).map(({ name }) => name), ['Missing', 'Local', 'Badge', 'Phantom']);
 });

@@ -476,3 +476,30 @@
   from { opacity: 0; transform: scaleY(.78); }
   to { opacity: 1; transform: scaleY(1); }
 }
+
+/* На телефоне сумма в сумах не должна выходить за края карточки,
+   а полный источник и URL доступны без наведения мышью. */
+.admin-root .report { container: monthly-report / inline-size; }
+.admin-root .report .adm-tile__value { white-space: normal; overflow-wrap: anywhere; }
+.admin-root .report__list li > span { white-space: normal; overflow-wrap: anywhere; }
+@container monthly-report (max-width: 560px) {
+  .admin-root .report > .adm-tiles--money { grid-template-columns: minmax(0, 1fr); }
+  .admin-root .report__list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-root .report__list li > em { grid-column: 1 / -1; }
+  .admin-root .report__list li > em:empty { display: none; }
+}
+
+.admin-root .admin-gsc-actions { flex-wrap:wrap; max-width:100%; min-width:0; }
+.admin-root .admin-gsc-growth-layout { grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); }
+.admin-root :is(.admin-gsc-growth-section,.admin-gsc-cards-stack,.admin-gsc-cann-card,.admin-gsc-cann-page-row,.admin-gsc-cann-query-row) { min-width:0; }
+.admin-root :is(.admin-gsc-cann-query,.admin-gsc-cann-url,.admin-gsc-cann-page-stats) { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+.admin-root .admin-gsc-cann-page-row, .admin-root .admin-gsc-cann-query-row { flex-wrap:wrap; }
+.admin-root .admin-idx-mobile-select-page { display:none; }
+@media (max-width: 767px) {
+  .admin-root .admin-content .admin-gsc-actions { display:flex; width:100%; gap:6px; align-items:stretch; }
+  .admin-root .admin-gsc-actions > * { flex:1 1 auto; min-width:0; }
+  .admin-root .admin-idx-mobile-select-page { display:inline-flex; min-height:44px; align-items:center; gap:10px; }
+  .admin-root .admin-content .admin-idx-hero-actions,
+  .admin-root .admin-content .admin-idx-action-grid { display:flex; flex-wrap:wrap; min-width:0; }
+  .admin-root .admin-content :is(.admin-idx-hero-actions,.admin-idx-action-grid) > .admin-button { flex:1 1 9rem; min-width:0; white-space:normal; height:auto; min-height:44px; }
+}

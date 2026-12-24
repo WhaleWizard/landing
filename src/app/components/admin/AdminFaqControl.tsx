@@ -1,3 +1,4 @@
+import { formatAdminTimestamp } from '../../utils/adminTimestamp';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Plus, RefreshCw, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import { FAQ_CATEGORIES, FAQ_SEO, faqs, type FaqItem } from '../../pages/FAQPage';
@@ -347,7 +348,7 @@ export default function AdminFaqControl({ password, onRegisterLeaveGuard }: {
           </section>
           <section className="admin-card p-4 sm:p-5">
             <p className="admin-eyebrow">История</p><h3 className="admin-card-title">Последние версии</h3>
-            <div className="admin-version-list mt-3">{versions.map((row) => <div key={row.id}><div><strong>{row.source === 'published' ? 'Публикация' : 'Черновик'}</strong><span>{new Date(`${row.created_at.replace(' ', 'T')}Z`).toLocaleString('ru-RU')}</span></div><button type="button" className="admin-icon-button" aria-label="Восстановить версию FAQ" title={isDirty ? 'Сначала сохраните или отмените изменения' : 'Восстановить в черновик'} disabled={loading || isDirty} onClick={() => void restore(row.id)}><RotateCcw aria-hidden="true" /></button></div>)}</div>
+            <div className="admin-version-list mt-3">{versions.map((row) => <div key={row.id}><div><strong>{row.source === 'published' ? 'Публикация' : 'Черновик'}</strong><span>{formatAdminTimestamp(row.created_at)}</span></div><button type="button" className="admin-icon-button" aria-label="Восстановить версию FAQ" title={isDirty ? 'Сначала сохраните или отмените изменения' : 'Восстановить в черновик'} disabled={loading || isDirty} onClick={() => void restore(row.id)}><RotateCcw aria-hidden="true" /></button></div>)}</div>
             {versions.length === 0 && <p className="admin-muted mt-3">Версии появятся после сохранения.</p>}
           </section>
           <div className="admin-notice admin-notice--warning">Посетители видят опубликованные вопросы сразу. Версия страницы для поисковиков обновляется при следующей сборке сайта.</div>

@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const http = require('http');
+const { startStaticServer } = require('../test-helpers/local-static-server.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,23 +12,7 @@ async function test() {
   });
 
   // Start simple static server for dist
-  const server = http.createServer((req, res) => {
-    let filePath = path.join('dist', req.url.split('?')[0]);
-    if (filePath.endsWith(path.sep) || fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(filePath, 'index.html');
-    }
-    if (!fs.existsSync(filePath)) {
-      res.statusCode = 404;
-      res.end('Not found');
-      return;
-    }
-    const ext = path.extname(filePath);
-    const mime = ext === '.html' ? 'text/html' : ext === '.css' ? 'text/css' : ext === '.js' ? 'application/javascript' : ext === '.webp' ? 'image/webp' : 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': mime });
-    res.end(fs.readFileSync(filePath));
-  });
-
-  await new Promise(r => server.listen(0, r));
+  const server = await startStaticServer(path.resolve('dist'));
   const port = server.address().port;
 
   await page.goto(`http://localhost:${port}/consult/`, { waitUntil: 'networkidle' });

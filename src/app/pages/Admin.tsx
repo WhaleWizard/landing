@@ -1,3 +1,4 @@
+import type { ScheduleRequestItem } from '../components/hooks/useArticlesApi';
 // Стили админки живут здесь, а не в глобальном index.css: иначе их 74 КБ
 // попадают в блокирующую рендер таблицу стилей каждой публичной страницы.
 //
@@ -901,6 +902,7 @@ function AdminThemeProvider({ children, writing = false }: { children: React.Rea
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || (e.target instanceof Element && e.target.closest('[role="dialog"], [role="alertdialog"]'))) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'BracketLeft' || e.key === '[')) {
         e.preventDefault();
         toggleVisibility();
@@ -1668,6 +1670,26 @@ export default function Admin() {
     } catch { /* noop */ }
   }, []);
 
+  // Header, command palette and directory all refresh the same publication list.
+  // Deduplicate repeated clicks and surface failures instead of dropping a rejected promise.
+  const refreshingPublications = useRef(false);
+  const [isRefreshingPublications, setIsRefreshingPublications] = useState(false);
+  const refreshPublications = useCallback(async () => {
+    if (refreshingPublications.current) return;
+    refreshingPublications.current = true;
+    setIsRefreshingPublications(true);
+    try {
+      await forceRefreshAdminArticles(password);
+      await refreshHealth();
+      notify.success('Публикации обновлены');
+    } catch {
+      notify.error('Не удалось обновить публикации', 'Проверьте соединение и попробуйте ещё раз.');
+    } finally {
+      refreshingPublications.current = false;
+      setIsRefreshingPublications(false);
+    }
+  }, [forceRefreshAdminArticles, password, refreshHealth]);
+
   useEffect(() => {
     if (!isAuthenticated) return;
     void refreshHealth();
@@ -2106,7 +2128,7 @@ export default function Admin() {
   }, [applyFeatured, featuredSlugs]);
 
   const schedulePlan = useCallback(
-    (items: Array<{ slug: string; publishedAt: string }>) => scheduleArticles(items, password),
+    (items: ScheduleRequestItem[]) => scheduleArticles(items, password),
     [password, scheduleArticles],
   );
 
@@ -2126,6 +2148,17 @@ export default function Admin() {
   const currentNavKey: AdminNavKey = adminView === 'articles'
     ? (adminSectionFilter === 'cases' ? 'cases' : 'articles')
     : adminView;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const sidebar = document.getElementById('admin-sidebar');
+      const active = sidebar?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!sidebar || !active || !sidebar.clientHeight) return;
+      const box = sidebar.getBoundingClientRect(), row = active.getBoundingClientRect();
+      if (row.bottom > box.bottom - 8) sidebar.scrollTop += row.bottom - box.bottom + 8;
+      else if (row.top < box.top + 8) sidebar.scrollTop -= box.top - row.top + 8;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [currentNavKey]);
   // Разделы сгруппированы по смыслу: одиннадцать пунктов подряд читаются
   // как список без приоритетов, а группами глаз находит нужное сразу.
   //
@@ -2447,10 +2480,10 @@ export default function Admin() {
         },
         {
           id: 'refresh',
-          label: 'Обновить данные',
+          label: 'Обновить публикации',
           keywords: ['перезагрузить', 'обновить', 'refresh'],
           icon: <RefreshCw />,
-          run: () => { void (async () => { await forceRefreshAdminArticles(password); await refreshHealth(); })(); },
+          run: () => { void refreshPublications(); },
         },
         {
           id: 'open-site',
@@ -2725,7 +2758,7 @@ export default function Admin() {
                   <div className="orbit-directory__foot">
                     <Dialog.Close asChild><button type="button" onClick={openSite}><ExternalLink aria-hidden />На сайт</button></Dialog.Close>
                     <Dialog.Close asChild><button type="button" onClick={() => setShortcutsOpen(true)}><Keyboard aria-hidden />Клавиши</button></Dialog.Close>
-                    <Dialog.Close asChild><button type="button" onClick={() => { void forceRefreshAdminArticles(password).then(refreshHealth).catch(() => notify.error('Не удалось обновить публикации')); }}><RefreshCw aria-hidden />Обновить</button></Dialog.Close>
+                    <Dialog.Close asChild><button type="button" disabled={isRefreshingPublications} onClick={() => { void refreshPublications(); }}><RefreshCw aria-hidden />Обновить публикации</button></Dialog.Close>
                     <Dialog.Close asChild><button type="button" onClick={signOut}><LogOut aria-hidden />Выйти</button></Dialog.Close>
                   </div>
                 </Dialog.Content>
@@ -2756,12 +2789,15 @@ export default function Admin() {
               </button>
               <button
                 type="button"
-                onClick={async () => { await forceRefreshAdminArticles(password); await refreshHealth(); }}
+                onClick={() => { void refreshPublications(); }}
+                disabled={isRefreshingPublications}
+                aria-busy={isRefreshingPublications}
+                data-toolbar-action="refresh"
                 className="admin-button admin-button--quiet"
-                aria-label="Обновить данные"
-                title={`Источник контента: ${sourceLabel}`}
+                aria-label="Обновить публикации"
+                title={`Обновить публикации. Источник контента: ${sourceLabel}`}
               >
-                <RefreshCw aria-hidden="true" /> <span className="admin-topbar__label">Обновить данные</span>
+                <RefreshCw aria-hidden="true" /> <span className="admin-topbar__label">Обновить публикации</span>
               </button>
               <AdminThemeToggleButton />
               <button type="button" onClick={openSite} aria-label="Открыть сайт" className="admin-button admin-button--quiet" title="Открыть сайт">

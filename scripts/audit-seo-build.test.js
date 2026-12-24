@@ -4,6 +4,12 @@ import { readFileSync, existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { transform } from 'esbuild';
 
+const articleFaq = await import('../shared/article-faq.js');
+const manifest = await compile('src/app/data/articleImageManifest.generated.ts');
+const variants = await compile('src/app/utils/imageVariants.ts');
+const articleImages = await compile('src/app/utils/articleImages.ts', (id) =>
+  id.endsWith('articleImageManifest.generated') ? manifest : variants);
+
 async function compile(relativePath, resolve = () => ({})) {
   const source = await readFile(new URL(`../${relativePath}`, import.meta.url), 'utf8');
   const compiled = await transform(source, { loader: 'ts', format: 'cjs', target: 'node20' });
@@ -15,12 +21,16 @@ async function compile(relativePath, resolve = () => ({})) {
 const botUtils = await compile('src/app/utils/isBotUserAgent.ts');
 const articleLinks = await compile('src/app/data/articleServiceLink.ts');
 const casesOverview = await compile('src/app/data/casesOverview.ts');
+const articleDates = await import('../shared/article-modified.mjs');
 const seoLib = await compile('functions/_lib/seo.ts', (id) => {
+  if (id.endsWith('article-modified.mjs')) return articleDates;
   if (id.includes('sanitize')) {
     return { sanitizeArticleHtml: (html) => html };
   }
   if (id.endsWith('articleServiceLink')) return articleLinks;
   if (id.endsWith('casesOverview')) return casesOverview;
+  if (id.endsWith('article-faq.js')) return articleFaq;
+  if (id.endsWith('articleImages')) return articleImages;
   return {};
 });
 const { correctLegacyArticleSeo } = await compile('functions/_lib/article-seo-legacy.ts');
@@ -288,4 +298,12 @@ test('SEO Phase 2A: article service link falls back by category and /cases/ bot 
   assert.ok(casesHtml.includes('href="/meta-apps/"'), '/cases/ overview must link to /meta-apps/');
   assert.ok(casesHtml.includes('href="/online-schools/"'), '/cases/ overview must link to /online-schools/');
   assert.ok(casesHtml.includes('Казахстане'), '/cases/ overview must cover target geographies');
+});
+
+test('MP01-030: modified metadata agrees on publication floor, invalid dates and Tashkent day', async () => {
+  const { effectiveArticleModified: modified } = await import('../shared/article-modified.mjs');
+  assert.equal(modified({ publishedAt:'2026-12-24', updatedAt:'2026-11-02' }), '2026-12-24');
+  assert.equal(modified({ date:'11.10.2026', updatedAt:'2026-12-23T20:01:00Z' }), '2026-12-24');
+  assert.equal(modified({ publishedAt:'2026-12-24', updatedAt:'2026-99-99' }), '2026-12-24');
+  assert.equal(modified({ date:'30.02.2026', updatedAt:'bad'}), null);
 });

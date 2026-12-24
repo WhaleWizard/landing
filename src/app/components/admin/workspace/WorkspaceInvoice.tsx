@@ -45,6 +45,7 @@ export default function WorkspaceInvoice({
   const client = data.clients.find((c) => c.id === invoice.client_id),
     work = data.work.find((w) => w.id === invoice.work_id),
     reminder = data.tasks.find((t) => t.invoice_id === invoice.id && !t.done);
+  const canRecord = invoice.status === "issued" && amount !== null && amount > 0 && amount <= invoiceOutstanding(invoice) && Boolean(day) && day <= data.today;
   return (
     <div className="ws-invoice-detail">
       <div className="ws-heading">
@@ -101,7 +102,7 @@ export default function WorkspaceInvoice({
       <WorkspacePanel
         title="Поступления"
         action={
-          invoice.status === "issued" ? (
+          invoice.status === "issued" && mode === "view" ? (
             <AdminButton
               tone="primary"
               disabled={busy}
@@ -123,6 +124,7 @@ export default function WorkspaceInvoice({
             className="ws-form"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (!canRecord || busy) return;
               if (
                 await mutate(
                   {
@@ -179,9 +181,7 @@ export default function WorkspaceInvoice({
               <AdminButton
                 type="submit"
                 tone="primary"
-                disabled={
-                  busy || !amount || amount > invoiceOutstanding(invoice)
-                }
+                disabled={busy || !canRecord}
               >
                 Записать полученную оплату
               </AdminButton>
@@ -209,7 +209,7 @@ export default function WorkspaceInvoice({
                     {p.voided_at ? ` · отменено: ${p.void_reason}` : ""}
                   </span>
                 </div>
-                {!p.voided_at && (
+                {!p.voided_at && mode === "view" && (
                   <AdminButton
                     compact
                     tone="quiet"
@@ -244,7 +244,7 @@ export default function WorkspaceInvoice({
           )}
         </div>
       </WorkspacePanel>
-      <div className="ws-toolbar">
+      {mode === "view" && <div className="ws-toolbar">
         {invoiceOutstanding(invoice) > 0 && (
           <AdminButton
             disabled={busy}
@@ -283,7 +283,7 @@ export default function WorkspaceInvoice({
             Отметить выставленным
           </AdminButton>
         )}
-      </div>
+      </div>}
       {mode === "reminder" && (
         <WorkspacePanel title="Напоминание владельцу">
           <form

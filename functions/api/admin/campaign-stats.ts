@@ -1,3 +1,4 @@
+import { parseMoney } from '../../_lib/money';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { classifyChannel } from '../../../shared/marketing-channel';
 import { CACHE_CONTROL } from '../../_lib/cache';
@@ -181,6 +182,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
   const leadGroups = new Map<string, LeadGroup>();
 
+  let winStatusKnown = false;
   if (hasLeadsTable) {
     try {
       const leadCols = await getLeadColumns(env.DB);
@@ -188,6 +190,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       const hasQuality = leadCols.has('quality');
       const hasPipeline = leadCols.has('pipeline_stage');
       const hasStatus = leadCols.has('status');
+      winStatusKnown = hasPipeline || hasStatus;
       const hasDealValue = leadCols.has('deal_value');
       const currencyExpr = leadCols.has('deal_currency') ? "UPPER(TRIM(COALESCE(deal_currency, '')))" : "''";
       const hasUtmSource = leadCols.has('utm_source');
@@ -309,16 +312,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   // таблица — «расхода нет». Записи кампании главнее: двойного счёта нет.
   try {
     if (await tableExists(env.DB, 'ad_spend')) {
-      const recordKeys = new Set(aggregateMap.keys());
+      // Manual spend is a fallback for a campaign *day*, not for the entire period.
+      const recordDays = new Set(records.map(r => JSON.stringify([
+        r.utm_source.toLowerCase().trim(), r.utm_campaign.toLowerCase().trim(), r.date,
+      ])));
       const spendRows = await env.DB.prepare(
-        `SELECT LOWER(TRIM(source)) AS source, LOWER(TRIM(campaign)) AS campaign, currency, SUM(amount) AS amount
+        `SELECT LOWER(TRIM(source)) AS source, LOWER(TRIM(campaign)) AS campaign, day, currency, SUM(amount) AS amount
          FROM ad_spend
          WHERE day BETWEEN DATE('now', ?, '-' || ? || ' days') AND DATE('now', ?)
-         GROUP BY 1, 2, 3`,
-      ).bind(localModifier, days - 1, localModifier).all<{ source: string; campaign: string; currency: string; amount: number }>();
+         GROUP BY 1, 2, 3, 4`,
+      ).bind(localModifier, days - 1, localModifier).all<{ source: string; campaign: string; day: string; currency: string; amount: number }>();
       for (const row of spendRows.results || []) {
         const key = JSON.stringify([row.source || '', row.campaign || '']);
-        if (recordKeys.has(key)) continue;
+        if (recordDays.has(JSON.stringify([row.source || '', row.campaign || '', row.day]))) continue;
         const existing = aggregateMap.get(key) || {
           key,
           utm_source: row.source || '—',
@@ -338,7 +344,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       }
     }
   } catch {
-    // Без ручных расходов раздел показывает свои записи, как раньше.
+    return json({ success: false, error: 'Не удалось прочитать ручные расходы кампаний' }, { status: 503, headers: noStore });
   }
 
   // Merge leads data
@@ -387,13 +393,20 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const cpl = item.leads > 0 && spend !== null ? round(spend / item.leads) : null;
     const cpq = item.qualified > 0 && spend !== null ? round(spend / item.qualified) : null;
     const cac = item.won > 0 && spend !== null ? round(spend / item.won) : null;
-    const romi = spend !== null && spend > 0 && item.revenue !== null && currency === item.revenueCurrency
-      ? round(((item.revenue - spend) / spend) * 100) : null;
+    // No wins in an available leads ledger is a known zero. A missing ledger,
+    // an unpriced win or unlike currencies must never be presented as zero revenue.
+    const knownZero = winStatusKnown && item.won === 0;
+    const revenue = knownZero ? 0 : item.revenue;
+    const revenueCurrency = knownZero ? currency : item.revenueCurrency;
+    const romi = spend !== null && spend > 0 && revenue !== null && currency === revenueCurrency
+      ? round(((revenue - spend) / spend) * 100) : null;
 
     return {
       ...item,
       spendUnknown: spendUnknown.has(item.key),
       revenueIncomplete: revenueIncomplete.has(item.key),
+      revenue,
+      revenueCurrency,
       spend,
       currency,
       ctr,
@@ -427,7 +440,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const spendCurrencies = new Set([...spendCurrenciesByCampaign.values()].flatMap((values) => [...values]));
   const revenueCurrencies = new Set([...leadGroups.values()].flatMap((group) => [...group.revenueCurrencies]));
   const currency = singleCurrency(spendCurrencies);
-  const revenueCurrency = singleCurrency(revenueCurrencies);
+  const revenueCurrency = winStatusKnown && totalWon === 0 ? currency : singleCurrency(revenueCurrencies);
   const hasUnknownSpend = campaigns.some((c) => c.spendUnknown);
   const hasIncompleteRevenue = campaigns.some((c) => c.revenueIncomplete || (c.won > 0 && c.revenue === null));
   const hasAllClickSpend = campaigns.every((c) => !c.clicks || c.spend !== null);
@@ -537,10 +550,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const clicks = body.clicks ?? 0;
     // Пустое поле расхода — «не введён», а не 0 (DA-69, миграция 0048).
     const spendProvided = body.spend !== null && body.spend !== undefined && String(body.spend).trim() !== '';
-    const spend = spendProvided ? Number(body.spend) : 0;
+    const numberFormat = typeof body.spend === 'number' || (typeof body.spend === 'string' && /^[\d\s.,]+$/.test(body.spend));
+    const spend = !spendProvided ? 0 : numberFormat ? parseMoney(body.spend) : null;
     const currency = String(body.currency || 'USD').trim().toUpperCase();
     if (!Number.isSafeInteger(impressions) || impressions < 0 || !Number.isSafeInteger(clicks) || clicks < 0
-      || !Number.isFinite(spend) || spend < 0 || !/^[A-Z]{3}$/.test(currency)) {
+      || spend === null || !/^[A-Z]{3}$/.test(currency)) {
       return json({ success: false, error: 'Проверьте показы, клики, расход и код валюты' }, { status: 400, headers: noStore });
     }
     const notes = String(body.notes || '').slice(0, 500);

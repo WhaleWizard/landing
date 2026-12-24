@@ -41,7 +41,6 @@ Set these environment variables in Cloudflare Pages project settings:
 - `VITE_GA_MEASUREMENT_ID` (optional override, defaults to `G-ZV18R9DLVC`)
 - `VITE_YANDEX_METRIKA_ID` (optional override, defaults to `108699980`)
 - `VITE_META_PIXEL_ID` (optional, Meta Pixel ID for client build)
-- `VITE_TIKTOK_PIXEL_ID` (optional, TikTok Pixel ID for client build)
 - `META_CAPI_ACCESS_TOKEN` (secret; server-side Meta Conversions API)
 - `META_CAPI_API_VERSION` (currently `v25.0`)
 - `META_CAPI_DEBUG_SECRET` (secret; protects diagnostics and manual outbox processing)
@@ -108,3 +107,9 @@ Local checks and the admin diagnostics prove what the application attempted and 
 Admin uploads are stored in the `BUCKET` R2 binding and served through `R2_PUBLIC_HOST`. Uploads are limited to 15 MB and allow only common image/document formats: JPEG, PNG, WebP, GIF, AVIF, PDF, ZIP, DOCX, XLSX, and PPTX. SVG, HTML, JavaScript, XML, and unknown MIME types are intentionally blocked to reduce phishing and XSS risk.
 
 The admin password is sent in the request body/header, not in the URL query string.
+
+### Local reproducible checks
+
+Use the Node range and exact pnpm version declared in `package.json`; install with `pnpm install --frozen-lockfile`. For an offline checkout with a populated pnpm store, append `--offline`. `npm run check` now uses this checkout's TypeScript. The complete migration history is the numbered SQL files in [migrations/](migrations/); earlier migration descriptions in this document are historical, not an instruction to stop at 0019. Never apply production migrations as part of a local check.
+
+A full release requires verifying current, authoritative content, not an offline seed: after a strict fresh build run `npm run verify:release-content`. It checks every alias destination and internal article link. The small versioned seed used by local tests is intentionally incomplete; it cannot certify a live catalogue or a production release.

@@ -6,6 +6,7 @@ export function useWorkspace(password: string) {
   const [data, setData] = useState<WorkspaceData | null>(null),
     [error, setError] = useState(""),
     [migration, setMigration] = useState(""),
+    [historyIncomplete, setHistoryIncomplete] = useState(false),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
   const pending = useRef(new Map<string, string>()),
@@ -37,6 +38,7 @@ export function useWorkspace(password: string) {
       }
       if (alive.current && current === generation.current) {
         setData(p);
+        setHistoryIncomplete(Array.isArray(p.truncated) && p.truncated.length > 0);
         setError("");
         setMigration("");
       }
@@ -99,6 +101,6 @@ export function useWorkspace(password: string) {
     },
     [password, load],
   );
-  return { data, error, migration, loading, busy: busy || loading || Boolean(error), load, mutate };
+  return { data, error, migration, historyIncomplete, loading, busy: busy || loading || Boolean(error), load, mutate };
 }
 export type WorkspaceStore = ReturnType<typeof useWorkspace>;

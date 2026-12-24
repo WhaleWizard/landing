@@ -50,6 +50,30 @@ test('F-015 & F-057: country dialing options and national phone prefix normaliza
   assert.equal(phone.buildFullPhone('+90', '0532 123 45 67'), '+905321234567');
   assert.equal(phone.buildFullPhone('+39', '06 1234 5678'), '+390612345678');
   assert.equal(phone.buildFullPhone('+380', '380501234567'), '+380501234567');
+  // Audit v3 F-MP01-011: target CIS, MENA, EU, and NANP duplicate-dial & trunk-0 normalization
+  assert.equal(phone.buildFullPhone('+998', '998 90 123 45 67'), '+998901234567');
+  assert.equal(phone.buildFullPhone('+994', '050 123 45 67'), '+994501234567');
+  assert.equal(phone.buildFullPhone('+374', '091 123456'), '+37491123456');
+  assert.equal(phone.buildFullPhone('+996', '0555 123 456'), '+996555123456');
+  assert.equal(phone.buildFullPhone('+373', '069 123 456'), '+37369123456');
+  assert.equal(phone.buildFullPhone('+971', '050 123 4567'), '+971501234567');
+  assert.equal(phone.buildFullPhone('+972', '054-123-4567'), '+972541234567');
+  assert.equal(phone.buildFullPhone('+48', '48 501 234 567'), '+48501234567');
+  assert.equal(phone.buildFullPhone('+420', '420 777 123 456'), '+420777123456');
+  assert.equal(phone.buildFullPhone('+1', '1 (415) 555-0199'), '+14155550199');
+});
+
+test('Audit v3 F-MP01-010 & F-MP01-014: LandingForm SSR hydration safety and classifyChannel organic priority', async () => {
+  const landingCode = readFileSync('src/app/components/LandingForm.tsx', 'utf8');
+  assert.ok(!landingCode.includes('window.matchMedia'), 'LandingForm must not read window.matchMedia in initial render');
+  assert.ok(landingCode.includes('useTouchDevice()'), 'LandingForm must use hydration-safe useTouchDevice()');
+
+  const channel = await compile('shared/marketing-channel.ts');
+  assert.equal(channel.classifyChannel('google', 'organic', ''), 'organic');
+  assert.equal(channel.classifyChannel('facebook', 'organic', ''), 'organic');
+  assert.equal(channel.classifyChannel('google', 'cpc', 'brand'), 'google');
+  assert.equal(channel.classifyChannel('youtube', 'video', 'demand_gen'), 'google');
+  assert.equal(channel.classifyChannel('threads', 'paid', 'awareness'), 'meta');
 });
 
 test('F-005 & F-016: lead retry queue preserves items when token is missing and schedules retries', () => {

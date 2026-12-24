@@ -91,6 +91,9 @@ function readPrefs(): Preferences {
     return defaults;
   }
 }
+function HistoryWarning({ store }: { store: WorkspaceStore }) {
+  return store.historyIncomplete ? <p className="admin-notice" role="status">Показана только часть истории; итоги по историческим данным могут быть неполными.</p> : null;
+}
 function EmptyState({ store }: { store: WorkspaceStore }) {
   return (
     <AdminBlank
@@ -290,22 +293,11 @@ export default function AdminWorkspace({
           )}
         </div>
       </div>
+      <HistoryWarning store={store} />
       {store.error && (
         <p className="admin-hint" role="alert">
           {store.error}
         </p>
-      )}
-      {form && (
-        <WorkspaceForms
-          key={JSON.stringify(form)}
-          form={form}
-          data={data}
-          store={store}
-          onClose={() => setForm(null)}
-          onSaved={(r) => {
-            if (form.kind === "work" && r.id) open(Number(r.id));
-          }}
-        />
       )}
       {work && (
         <div className="ws-tabs">
@@ -325,6 +317,18 @@ export default function AdminWorkspace({
             </button>
           ))}
         </div>
+      )}
+      {form && (
+        <WorkspaceForms
+          key={JSON.stringify(form)}
+          form={form}
+          data={data}
+          store={store}
+          onClose={() => setForm(null)}
+          onSaved={(r) => {
+            if (form.kind === "work" && r.id) open(Number(r.id));
+          }}
+        />
       )}
       {invoice ? (
         <WorkspaceInvoice
@@ -406,6 +410,7 @@ export default function AdminWorkspace({
                   <input
                     id="admin-ws-compact"
                     name="workspaceCompact"
+                    checked={prefs.compact}
                     type="checkbox"
                     onChange={(e) => changePrefs({ compact: e.target.checked })}
                   />
@@ -421,6 +426,7 @@ export default function AdminWorkspace({
                     <input
                       id={`admin-ws-col-${key}`}
                       name={`workspaceCol_${key}`}
+                      checked={prefs.columns.includes(key)}
                       type="checkbox"
                       onChange={(e) =>
                         changePrefs({
@@ -1020,6 +1026,7 @@ export function WorkspaceClient({
     invoice = invoices.find((i) => i.id === invoiceId);
   return (
     <div className="ws-root ws-stack">
+      <HistoryWarning store={store} />
       {store.error && <div className="admin-notice" role="alert">{store.error} <AdminButton onClick={()=>void store.load()}>Обновить данные</AdminButton></div>}
       <div className="ws-heading">
         <div>

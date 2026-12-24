@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { build } from 'esbuild';
 import { D1Database, freshDatabase } from './test-helpers/d1-memory.js';
 import {
@@ -388,7 +388,7 @@ test('DA-74: сбой записи оригинала убирает уже за
 
 test('DA-81: повтор той же загрузки после потерянного ответа не даёт второй комплект', async () => {
   const bucket = new FakeBucket();
-  const id = 'a'.repeat(32);
+  const id = createHash('sha256').update(sampleBytesForMime('image/webp',64)).digest('hex').slice(0,32);
   const first = await callUpload(bucket, uploadForm({ width: 1536, height: 1024, variants: fullSet(1536), extra: { upload_id: id } }));
   const again = await callUpload(bucket, uploadForm({ width: 1536, height: 1024, variants: fullSet(1536), extra: { upload_id: id } }));
   assert.equal(first.status, 200);
@@ -397,7 +397,8 @@ test('DA-81: повтор той же загрузки после потерян
   assert.equal(again.payload.idempotent, true);
   assert.equal(bucket.objects.size, 5, 'один оригинал и четыре копии');
   const other = await callUpload(bucket, uploadForm({ width: 1536, height: 1024, variants: fullSet(1536), extra: { upload_id: 'b'.repeat(32) } }));
-  assert.notEqual(other.payload.key, first.payload.key, 'другой файл — отдельная загрузка');
+  assert.equal(other.status, 400, 'сервер проверяет присланный отпечаток перед записью');
+  assert.equal(bucket.objects.size,5);
 });
 
 test('DA-75: картинку без полного набора копий не переносят, адрес не меняется', async () => {

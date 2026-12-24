@@ -355,10 +355,18 @@ export default function AdminAttribution({ password, onNavigate }: {
         )}
       </div>
 
-      <div className="admin-crm-chips adm-attribution__tabs mb-2" role="tablist" aria-label="Разделы атрибуции">
+      <div className="admin-crm-chips adm-attribution__tabs mb-2" role="tablist" aria-label="Разделы атрибуции" onKeyDown={(event) => {
+        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]'));
+        const i = tabs.indexOf(event.target as HTMLButtonElement);
+        if (i < 0) return;
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : event.key === 'ArrowRight' ? (i+1)%tabs.length : event.key === 'ArrowLeft' ? (i+tabs.length-1)%tabs.length : -1;
+        if (next < 0) return;
+        event.preventDefault(); tabs[next].focus(); tabs[next].click();
+      }}>
         <button
           type="button"
           role="tab"
+          tabIndex={subTab === 'funnel' ? 0 : -1}
           aria-selected={subTab === 'funnel'}
           className={`admin-crm-chip ${subTab === 'funnel' ? 'is-active is-primary' : ''}`}
           onClick={() => setSubTab('funnel')}
@@ -369,6 +377,7 @@ export default function AdminAttribution({ password, onNavigate }: {
         <button
           type="button"
           role="tab"
+          tabIndex={subTab === 'campaigns' ? 0 : -1}
           aria-selected={subTab === 'campaigns'}
           className={`admin-crm-chip ${subTab === 'campaigns' ? 'is-active is-primary' : ''}`}
           onClick={() => setSubTab('campaigns')}
@@ -379,6 +388,7 @@ export default function AdminAttribution({ password, onNavigate }: {
         <button
           type="button"
           role="tab"
+          tabIndex={subTab === 'utm_builder' ? 0 : -1}
           aria-selected={subTab === 'utm_builder'}
           className={`admin-crm-chip ${subTab === 'utm_builder' ? 'is-active is-primary' : ''}`}
           onClick={() => setSubTab('utm_builder')}

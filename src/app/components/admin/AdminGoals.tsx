@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { AdminBlank, AdminSectionSkeleton, notify } from './AdminFeedback';
 import { AdminDecimalInput } from './AdminUI';
+import { confirmWorkspaceLeave, useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { formatMoney, formatNumber, formatPercent } from './AttributionCharts';
 
 interface Goal {
@@ -284,6 +285,12 @@ export default function AdminGoals({ password }: { password: string }) {
 
   const visible = data?.period === period ? data : null;
   const goal = visible?.goal;
+  // После обновления сервера объекты могут отличаться ссылками даже при тех же значениях.
+  const dirty = Boolean(draft && goal && (['leads_target', 'qualified_target', 'revenue_target', 'spend_cap'] as const).some(key => draft[key] !== goal[key]));
+  useWorkspaceGuard(dirty || saving);
+  const changeMonth = async (delta: number) => {
+    if (!savePending.current && await confirmWorkspaceLeave(dirty)) setPeriod(current => shiftPeriod(current, delta));
+  };
   const fact = visible?.fact;
   const currency = goal?.currency || 'USD';
   const money = useCallback((value: number | null) => formatMoney(value, currency), [currency]);
@@ -312,7 +319,7 @@ export default function AdminGoals({ password }: { password: string }) {
           </p>
         </div>
         <div className="goals__period">
-          <button type="button" className="admin-button admin-button--icon" aria-label="Предыдущий месяц" disabled={saving} onClick={() => setPeriod((value) => shiftPeriod(value, -1))}>
+          <button type="button" className="admin-button admin-button--icon" aria-label="Предыдущий месяц" disabled={saving} onClick={() => { void changeMonth(-1); }}>
             <ChevronLeft aria-hidden="true" />
           </button>
           <span className="goals__period-label">{periodLabel(period)}</span>
@@ -321,7 +328,7 @@ export default function AdminGoals({ password }: { password: string }) {
             className="admin-button admin-button--icon"
             aria-label="Следующий месяц"
             disabled={saving || period >= currentPeriod(data?.today)}
-            onClick={() => setPeriod((value) => shiftPeriod(value, 1))}
+            onClick={() => { void changeMonth(1); }}
           >
             <ChevronRight aria-hidden="true" />
           </button>
@@ -481,7 +488,7 @@ export default function AdminGoals({ password }: { password: string }) {
                 <h3 className="admin-card-title">Как шли месяцы</h3>
                 <p className="admin-hint">План и факт рядом: видно траекторию, а не один месяц.</p>
               </header>
-              <div className="adm-table-scroll">
+              <div className="adm-table-scroll" role="region" aria-label="История целей по месяцам" tabIndex={0}>
                 <table className="adm-data-table goals__table">
                   <thead>
                     <tr>

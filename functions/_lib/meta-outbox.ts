@@ -125,7 +125,7 @@ export function getOutboxRetryDelaySeconds(attempts: number): number {
 
 // payload_json — это готовое тело запроса к Graph API ({ data: [event] }),
 // чтобы повторная отправка не требовала контекста исходного HTTP-запроса.
-export async function enqueueMetaEvent(env: Env, input: { id: string; event_name: string; event_id: string; payload_json: string }): Promise<EnqueueMetaEventResult> {
+export async function enqueueMetaEvent(env: Env, input: { id: string; event_name: string; event_id: string; payload_json: string; retryDeadLetter?: boolean }): Promise<EnqueueMetaEventResult> {
   if (!env.DB) return { durable: false, inserted: true };
   try {
     const result = await env.DB.prepare(
@@ -142,8 +142,8 @@ export async function enqueueMetaEvent(env: Env, input: { id: string; event_name
          created_at=strftime('%s','now'),
          updated_at=strftime('%s','now'),
          sent_at=NULL
-       WHERE meta_outbox.status='dead_letter'`
-    ).bind(input.id, input.event_name, input.event_id, input.payload_json).run() as { meta?: { changes?: number } };
+       WHERE meta_outbox.status='dead_letter' AND ? = 1`
+    ).bind(input.id, input.event_name, input.event_id, input.payload_json, input.retryDeadLetter === false ? 0 : 1).run() as { meta?: { changes?: number } };
     const state = await getMetaOutboxEvent(env, input.id);
     return {
       durable: true,

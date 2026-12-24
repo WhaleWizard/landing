@@ -86,6 +86,7 @@ export function startWebVitals(): void {
   if (Math.random() >= SAMPLE_RATE) return;
 
   const path = pagePath();
+  if (/^\/(?:admin|api)(?:\/|$)/i.test(path)) return;
   let largestPaint = 0;
   let maxSessionWindowScore = 0;
   let currentSessionWindowScore = 0;
@@ -174,6 +175,7 @@ export function startWebVitals(): void {
     document.removeEventListener?.('visibilitychange', onVisibilityChange);
     window.removeEventListener?.('pagehide', flush);
     window.removeEventListener?.('popstate', flush);
+    window.removeEventListener?.('ww:seo-updated', onRouteMetadata);
     for (const observer of observers) {
       try { observer?.disconnect(); } catch { /* уже отключён */ }
     }
@@ -203,4 +205,7 @@ export function startWebVitals(): void {
   document.addEventListener('visibilitychange', onVisibilityChange, { once: false });
   window.addEventListener('pagehide', flush, { once: true });
   window.addEventListener('popstate', flush, { once: true });
+  // These are document-navigation metrics, not synthetic soft-navigation CWV.
+  const onRouteMetadata = () => { if (pagePath() !== path) flush(); };
+  window.addEventListener('ww:seo-updated', onRouteMetadata);
 }

@@ -1,7 +1,8 @@
 import { m } from 'motion/react';
 import { ArrowDown, Sparkles } from 'lucide-react';
 import { Button } from './ui/button';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useRef } from 'react';
+import { useAmbientVisibility } from './hooks/useAmbientVisibility';
 import { useScrollTo } from './hooks/useScrollTo';
 import { useSiteSection } from '../hooks/useServiceContent';
 import { useLandingVisibility } from '../hooks/useLandingVisibility';
@@ -32,6 +33,8 @@ export const defaultCallToActionContent: CallToActionContent = {
 
 function CallToAction({ content: contentProp = defaultCallToActionContent, contentKey = null }: { content?: CallToActionContent; contentKey?: string | null }) {
   const content = useSiteSection(contentKey, 'callToAction', contentProp);
+  const sectionRef = useRef<HTMLElement>(null);
+  useAmbientVisibility(sectionRef);
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 14 });
   const { scrollToWhenReady } = useScrollTo();
   const { contact } = useLandingVisibility();
@@ -41,7 +44,7 @@ function CallToAction({ content: contentProp = defaultCallToActionContent, conte
   }, [scrollToWhenReady]);
 
   return (
-    <section className="relative py-12 md:py-16 overflow-hidden">
+    <section ref={sectionRef} className="relative py-12 md:py-16 overflow-hidden">
       {/* Background Gradient */}
       <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-accent/5 to-secondary/5" />
       
@@ -57,7 +60,7 @@ function CallToAction({ content: contentProp = defaultCallToActionContent, conte
         >
           {/* Animated Border Glow */}
           {/* Пульсация — на обёртке, размытие — на неподвижном пятне внутри: размытие рисуется один раз, а не на каждом кадре прокрутки (рывки на iPhone). Вид тот же. */}
-          <div className="absolute inset-0 animate-pulse">
+          <div className="absolute inset-0 animate-pulse ww-ambient-motion">
             <div className="h-full w-full rounded-2xl md:rounded-3xl bg-gradient-to-r from-primary via-accent to-secondary opacity-20 blur-xl" />
           </div>
           
@@ -68,9 +71,9 @@ function CallToAction({ content: contentProp = defaultCallToActionContent, conte
                 <Sparkles className="w-4 h-4 text-primary" />
                 <span className="text-xs md:text-sm text-primary-text font-semibold">{content.badge}</span>
               </div>
-              <h3 ref={titleRef} style={managedTitleStyle(content.typography)} className={`text-balance text-xl md:text-2xl lg:text-[1.75rem] font-bold leading-tight tracking-[-0.01em] ${managedTitleClasses(content.typography, 'cta')}`}>
+              <h2 ref={titleRef} style={managedTitleStyle(content.typography)} className={`text-balance text-xl md:text-2xl lg:text-[1.75rem] font-bold leading-tight tracking-[-0.01em] ${managedTitleClasses(content.typography, 'cta')}`}>
                 {content.title}
-              </h3>
+              </h2>
               <p style={managedBodyStyle(content.typography)} className={`mx-auto md:mx-0 max-w-none md:max-w-[60ch] text-pretty text-[12.5px] min-[390px]:text-[13px] sm:text-sm md:text-base text-muted-foreground leading-relaxed ${managedBodyClasses(content.typography)}`}>
                 {content.description}
               </p>

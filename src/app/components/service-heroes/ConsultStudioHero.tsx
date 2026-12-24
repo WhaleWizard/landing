@@ -21,9 +21,10 @@ type ConsultStudioHeroProps = {
   content: HeroContent;
   /** Первый экран уже лежит в HTML сборки: эффекты заголовка не проигрываются заново. */
   settledEntrance?: boolean;
+  secondaryTarget?: 'services' | 'cases';
 };
 
-function ConsultStudioHero({ content, settledEntrance: _settledEntrance = false }: ConsultStudioHeroProps) {
+function ConsultStudioHero({ content, secondaryTarget = 'services', settledEntrance: _settledEntrance = false }: ConsultStudioHeroProps) {
   const { scrollToWhenReady } = useScrollTo();
   const visible = useLandingVisibility();
   // Все поясняющие строки, а не только первая (DA-153); заголовок не бывает
@@ -34,7 +35,7 @@ function ConsultStudioHero({ content, settledEntrance: _settledEntrance = false 
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 17 });
   const titleAnimation = content.titleAnimation || {};
 
-  const scrollTo = (elementId: 'contact' | 'cases') => {
+  const scrollTo = (elementId: 'contact' | 'services' | 'cases') => {
     scrollToWhenReady(elementId, { offset: 88, attempts: 20, intervalMs: 80 });
   };
 
@@ -126,7 +127,7 @@ function ConsultStudioHero({ content, settledEntrance: _settledEntrance = false 
             ))}
           </div>
 
-          {(visible.contact || visible.cases) && <div className="consult-studio-hero__actions">
+          {(visible.contact || visible[secondaryTarget]) && <div className="consult-studio-hero__actions">
             {/* Ссылки, а не кнопки (DA-36): до запуска React у кнопки нет
                 обработчика, и первый тап ничего не делал. Ссылка ведёт к форме
                 сама, а после запуска — с той же плавной прокруткой, что раньше. */}
@@ -140,13 +141,13 @@ function ConsultStudioHero({ content, settledEntrance: _settledEntrance = false 
                 <ArrowRight aria-hidden="true" />
               </a>
             </Button>}
-            {visible.cases && <Button
+            {visible[secondaryTarget] && <Button
               size="lg"
               variant="outline"
               asChild
               className="consult-studio-hero__secondary"
             >
-              <a href="#cases" onClick={(event) => { event.preventDefault(); scrollTo('cases'); }}>
+              <a href={`#${secondaryTarget}`} onClick={(event) => { event.preventDefault(); scrollTo(secondaryTarget); }}>
                 {content.secondaryButton}
               </a>
             </Button>}

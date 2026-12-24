@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import {
   ArrowRight,
@@ -16,6 +16,7 @@ import Navbar from '../components/Navbar';
 import SEO from '../components/SEO';
 import ThanksCosmicScene from '../components/ThanksCosmicScene';
 import { PlatformMark } from '../components/brand/PlatformMark';
+import { useAmbientVisibility } from '../components/hooks/useAmbientVisibility';
 import { useScrollTo } from '../components/hooks/useScrollTo';
 import { readLeadContext, type LeadContactChannel, type LeadServiceSlug } from '../utils/leadContext';
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
@@ -102,6 +103,10 @@ export default function ThankYou() {
   // Контекст читается один раз при монтировании: он уже лежит в хранилище к
   // моменту перехода, а перечитывать его на каждый рендер незачем.
   const [context] = useState(() => readLeadContext());
+  const heroCardRef = useRef<HTMLDivElement>(null);
+  const stepsPanelRef = useRef<HTMLDivElement>(null);
+  useAmbientVisibility(heroCardRef, { rootMargin: '120px 0px' });
+  useAmbientVisibility(stepsPanelRef, { rootMargin: '120px 0px' });
   const { scrollTo } = useScrollTo();
   const location = useLocation();
   const linkState = withReturnTo(location);
@@ -169,6 +174,7 @@ export default function ThankYou() {
 
           <div className="relative mx-auto w-full max-w-7xl px-5 sm:px-6">
             <m.div
+              ref={heroCardRef}
               initial={{ opacity: 0, y: 26 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
@@ -256,7 +262,7 @@ export default function ThankYou() {
                 </p>
               </m.div>
 
-              <div className="ths-panel">
+              <div ref={stepsPanelRef} className="ths-panel">
                 <ol className="ths-line">
                   {steps.map((step, i) => (
                     <m.li

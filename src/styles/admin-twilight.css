@@ -43,7 +43,7 @@ body[data-admin-theme='dark'],
   --g-focus: linear-gradient(132deg, #2c225b, #191c49 55%, #141e47);
   --g-line: linear-gradient(90deg, #d358ff, #8870ff, #27eaff);
   --g-nav: linear-gradient(128deg, #b453fa, #7140ff 43%, #386bf6 82%, #40c9fe);
-  --g-action: linear-gradient(115deg, #9744fa 2%, #6b38f8 31%, #3770ff 68%, #1ddcff 108%);
+  --g-action: linear-gradient(115deg, #7f32d5 2%, #5833d5 31%, #305dbe 68%, #13749b 108%);
   --g-secondary: #18204a99;
   --g-highlight: #aa9cff;
   --g-done: #5df4d2;

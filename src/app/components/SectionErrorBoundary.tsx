@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { resetRetryableLazyComponents } from '../utils/memoizedImport';
 
 export type SectionErrorBoundaryProps = {
   children: ReactNode;
@@ -60,6 +61,7 @@ class SectionErrorBoundary extends Component<
   };
 
   retry = (): void => {
+    resetRetryableLazyComponents();
     this.setState((prev) => ({
       hasError: false,
       error: undefined,

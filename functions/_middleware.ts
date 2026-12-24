@@ -162,19 +162,25 @@ function withSecurityHeaders(response: Response, request: Request, previewActive
   }
 
   const isRestrictedFrame = STRICT_FRAME_ANCESTORS_PATHS.test(url.pathname);
+  const allowEditorFrame = /^\/admin\/content-preview\/?$/.test(url.pathname);
+  const denyFrame = isRestrictedFrame && !allowEditorFrame;
+  // A private document download must not inherit the interactive site CSP.
+  const contractDownload = /^\/api\/admin\/contract-document\/?$/.test(url.pathname);
   const csp = buildCsp();
   headers.set('X-Content-Type-Options', 'nosniff');
   if (isRestrictedFrame || !isYandexMetrikaReferer(request.headers.get('Referer'))) {
-    headers.set('X-Frame-Options', 'SAMEORIGIN');
+    headers.set('X-Frame-Options', denyFrame ? 'DENY' : 'SAMEORIGIN');
   } else {
     headers.delete('X-Frame-Options');
   }
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Referrer-Policy', contractDownload ? 'no-referrer' : 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   headers.set(
     'Content-Security-Policy',
-    isRestrictedFrame ? csp.replace(/frame-ancestors [^;]+/, "frame-ancestors 'self'") : csp,
+    contractDownload
+      ? "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox"
+      : isRestrictedFrame ? csp.replace(/frame-ancestors [^;]+/, denyFrame ? "frame-ancestors 'none'" : "frame-ancestors 'self'") : csp,
   );
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
 

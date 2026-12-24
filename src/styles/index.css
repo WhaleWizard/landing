@@ -923,3 +923,21 @@ input[type='number']::-webkit-outer-spin-button {
   background: rgba(255, 255, 255, 0.045);
   border-color: rgba(255, 255, 255, 0.12);
 }
+
+/* The consent manager follows the route content. On phones keep its settings
+   available in normal flow instead of covering a CTA or a data card. */
+@media (max-width: 639px) {
+  [data-cookie-settings-trigger] {
+    position: relative;
+    inset: auto;
+    display: flex;
+    width: max-content;
+    gap: .5rem;
+    margin: .75rem auto max(.75rem, env(safe-area-inset-bottom));
+    padding-inline: .85rem;
+  }
+  [data-cookie-settings-trigger] .sr-only {
+    position: static; width: auto; height: auto; margin: 0;
+    overflow: visible; clip: auto; white-space: normal;
+  }
+}

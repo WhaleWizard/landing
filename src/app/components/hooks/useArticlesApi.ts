@@ -393,10 +393,11 @@ export const saveArticle = async (article: Article, password: string, options: S
 };
 
 /** Расписание: статус и дата выхода, текст статей не трогается. */
+export type ScheduleRequestItem = { slug: string; publishedAt: string; expectedStatus?: 'draft' | 'published'; expectedPublishedAt?: string | null };
 export type ScheduleSaveResult = { scheduled: string[]; skipped: string[]; skippedPast?: string[] };
 
 export const saveSchedule = async (
-  items: Array<{ slug: string; publishedAt: string }>,
+  items: ScheduleRequestItem[],
   password: string,
 ): Promise<ScheduleSaveResult> => {
   const res = await fetch(API_ROUTES.adminArticlesSchedule, {

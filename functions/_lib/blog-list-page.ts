@@ -1,3 +1,4 @@
+import { catalogTokens, matchesCatalogQuery } from '../../shared/catalog-search';
 import { BLOG_SECTIONS, normalizeTopicId, sectionOfArticle } from '../../src/app/data/blogSections';
 import { BLOG_PAGE_SIZE, blogArticleOrder, blogArticleTimestamp, parseBlogPage } from '../../src/app/utils/blogListing';
 import { articleCollectionCacheControl, CACHE_CONTROL, matchCache, putCache } from './cache';
@@ -24,14 +25,6 @@ function htmlResponse(html: string, status: number, cacheControl: string): Respo
   });
 }
 
-function normalizeTokens(value = ''): string[] {
-  return String(value)
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-    .split(/\s+/)
-    .filter((token) => token.length > 2);
-}
 
 function articleReadMinutes(article: Article): number {
   const match = String(article.readTime || '').match(/\d+/);
@@ -112,7 +105,9 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
     const page = parseBlogPage(requestUrl.searchParams.get('page'));
     const hasSearch = rawSearch.length > 0;
     const isNonDefaultSort = sort !== 'new';
-    const cacheKey = hasSearch ? null : buildCatalogCacheKey(requestUrl, sectionPath, rawTopic, sort, page);
+    // Only canonical first pages are finite, known invalidation targets.
+    // Arbitrary filters and pagination must not outlive a withdrawal or lock.
+    const cacheKey = hasSearch || rawTopic || isNonDefaultSort || page > 1 ? null : buildCatalogCacheKey(requestUrl, sectionPath, rawTopic, sort, page);
 
     if (cacheKey) {
       try {
@@ -138,12 +133,12 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
       const activeTopicRule = rawTopic ? BLOG_SECTIONS.find((item) => item.id === rawTopic) || null : null;
       const activeTopic = activeTopicRule ? activeTopicRule.id : '';
 
-      const queryTokens = normalizeTokens(rawSearch);
+      const queryTokens = catalogTokens(rawSearch);
       const filtered = scoped
         .filter((article) => {
           if (activeTopicRule && sectionOfArticle(article)?.id !== activeTopicRule.id) return false;
           if (queryTokens.length === 0) return true;
-          const haystack = normalizeTokens([
+          const haystack = catalogTokens([
             article.title,
             article.description,
             article.category,
@@ -151,7 +146,7 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
             Array.isArray(article.tags) ? article.tags.join(' ') : '',
             article.summary || '',
           ].join(' '));
-          return queryTokens.every((token) => haystack.some((word) => word.startsWith(token)));
+          return matchesCatalogQuery(queryTokens, haystack);
         })
         .sort((a, b) => {
           if (sort === 'short') return articleReadMinutes(a) - articleReadMinutes(b);
@@ -179,7 +174,7 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
         isSearchNoIndex: hasSearch || isNonDefaultSort || outOfBounds,
       });
 
-      const cacheControl = hasSearch || outOfBounds
+      const cacheControl = !cacheKey || outOfBounds
         ? CACHE_CONTROL.noStore
         : articleCollectionCacheControl(CACHE_CONTROL.botArticle, allArticles, now.getTime());
       const response = htmlResponse(html, outOfBounds ? 404 : 200, cacheControl);
@@ -189,7 +184,9 @@ export function createBlogListHandler(sectionPath: SectionPath): PagesFunction<E
       }
       return response;
     } catch {
-      return next();
+      return new Response('Temporarily unavailable', { status: 503, headers: {
+        'Cache-Control': CACHE_CONTROL.noStore, 'Retry-After': '60', Vary: 'User-Agent',
+      } });
     }
   };
 }

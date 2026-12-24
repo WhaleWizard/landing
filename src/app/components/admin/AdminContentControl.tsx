@@ -1,5 +1,7 @@
+import { formatAdminTimestamp } from '../../utils/adminTimestamp';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
+import { useDialogFocus, useDialogScrollLock } from '../hooks/useDialogFocus';
 import AdminOverlay from './AdminOverlay';
 import { withPlural } from '../../utils/plural';
 import {
@@ -40,11 +42,13 @@ import { mergeContent } from '../../hooks/useServiceContent';
 import {
   BODY_SAFE_CONTENT_FONTS,
   CONTENT_FONT_OPTIONS,
+  getContentFontCatalogEntry,
+  type ContentFont,
+} from '../../utils/contentFontCatalog';
+import {
   DEFAULT_CONTENT_TYPOGRAPHY,
   fontFamilyForContent,
-  getContentFontDefinition,
   normalizeContentTypography,
-  type ContentFont,
   type ContentFontId,
   type ContentTypography,
   type TypographySize,
@@ -803,7 +807,7 @@ function FontPicker({
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const [category, setCategory] = useState<keyof typeof FONT_CATEGORY_LABELS>('all');
-  const selected = getContentFontDefinition(value);
+  const selected = getContentFontCatalogEntry(value);
   const source = role === 'body' ? BODY_SAFE_CONTENT_FONTS : CONTENT_FONT_OPTIONS;
   const normalizedSearch = searchValue.trim().toLocaleLowerCase('ru');
   const options = source.filter((font) => (
@@ -908,7 +912,7 @@ function TitleLineStyleControls({
 }) {
   const effectValue = line.effect ?? 'inherit';
   const lineEffect = line.effect ?? blockEffect;
-  const blockFontLabel = blockFont === 'auto' ? '' : getContentFontDefinition(blockFont).label;
+  const blockFontLabel = blockFont === 'auto' ? '' : getContentFontCatalogEntry(blockFont).label;
 
   return (
     <div className="admin-line-style">
@@ -1029,7 +1033,7 @@ function TypographyControls({
       : variant === 'contact'
         ? { mobile: 32, desktop: 44 }
         : { mobile: 32, desktop: 44 };
-  const selectedTitleFont = getContentFontDefinition(normalized.titleFont);
+  const selectedTitleFont = getContentFontCatalogEntry(normalized.titleFont);
   const weightOptions = [
     { value: 'auto', label: 'Как в дизайне' },
     ...(normalized.titleFont === 'auto'
@@ -1388,14 +1392,8 @@ export function AdminContentDiffModal({
   changedSections: Set<EditorSection>;
   onRevertSection: (sec: EditorSection) => void;
 }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, onClose]);
+  const dialogRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
+  useDialogScrollLock(isOpen);
 
   if (!isOpen) return null;
 
@@ -1414,14 +1412,14 @@ export function AdminContentDiffModal({
 
   return (
     <AdminOverlay><div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl border border-[var(--adm-border)] bg-[var(--adm-card)] shadow-2xl overflow-hidden text-[var(--adm-fg)]">
+      <div role="dialog" aria-modal="true" aria-labelledby="admin-content-diff-title" ref={dialogRef} tabIndex={-1} className="relative w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl border border-[var(--adm-border)] bg-[var(--adm-card)] shadow-2xl overflow-hidden text-[var(--adm-fg)]">
         <div className="flex items-center justify-between border-b border-[var(--adm-border)] px-5 py-4 bg-[var(--adm-surface-subtle)]">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[var(--adm-primary)]/15 text-[var(--adm-primary)]">
               <GitCompare className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-base leading-tight">Сравнение изменений: {pageLabel}</h3>
+              <h3 id="admin-content-diff-title" className="font-semibold text-base leading-tight">Сравнение изменений: {pageLabel}</h3>
               <p className="text-xs text-[var(--adm-fg)]/60 mt-0.5">
                 {diffs.length > 0 ? `Изменено блоков: ${diffs.length}` : layoutChanged ? 'Изменено расположение блоков' : 'Все блоки совпадают с сохранённой версией'}
               </p>
@@ -1450,7 +1448,7 @@ export function AdminContentDiffModal({
           ) : (
             diffs.map((d) => (
               <div key={d.section} className="rounded-xl border border-[var(--adm-border)] bg-[var(--adm-surface-subtle)] overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--adm-border)] bg-[var(--adm-card)]">
+                <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 border-b border-[var(--adm-border)] bg-[var(--adm-card)]">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-sm">{d.label}</span>
                     <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-medium">
@@ -2074,7 +2072,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
             <span className="admin-state admin-state--warning">
               Не сохранено: {[...changedSections].map((value) => SECTION_LABELS[value]).concat(layoutChanged ? ['Порядок и видимость'] : []).join(', ')}
             </span>
-          ) : <span className="admin-state">{isHydrated ? 'Редактор синхронизирован' : 'Редактор пока недоступен'}</span>}
+          ) : <span className="admin-state">{isHydrated ? 'Нет локальных изменений' : 'Редактор пока недоступен'}</span>}
           {buildState.status === 'requested' && buildState.pagePath === pageMeta.path ? (
             <span
               className="admin-state"
@@ -2610,7 +2608,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
         </section>
 
         <aside className="admin-stack admin-content-aside">
-          <section className="admin-card"><div className="admin-section-header admin-section-header--compact"><div><p className="admin-eyebrow">История</p><h3 className="admin-card-title">Последние версии</h3></div></div>{versions.length === 0 ? <p className="admin-muted">Версии появятся после первого сохранения.</p> : <div className="admin-version-list">{versions.map((version) => <div key={version.id}><div><strong>{version.source === 'published' ? 'Публикация' : 'Черновик'}</strong><span>{new Date(`${version.created_at.replace(' ', 'T')}Z`).toLocaleString('ru-RU')}</span></div><button type="button" className="admin-icon-button" title="Восстановить в черновик" aria-label="Восстановить эту версию в черновик" disabled={loading || isDirty} onClick={() => void restore(version.id)}><RotateCcw aria-hidden="true" /></button></div>)}</div>}</section>
+          <section className="admin-card"><div className="admin-section-header admin-section-header--compact"><div><p className="admin-eyebrow">История</p><h3 className="admin-card-title">Последние версии</h3></div></div>{versions.length === 0 ? <p className="admin-muted">Версии появятся после первого сохранения.</p> : <div className="admin-version-list">{versions.map((version) => <div key={version.id}><div><strong>{version.source === 'published' ? 'Публикация' : 'Черновик'}</strong><span>{formatAdminTimestamp(version.created_at)}</span></div><button type="button" className="admin-icon-button" title="Восстановить в черновик" aria-label="Восстановить эту версию в черновик" disabled={loading || isDirty} onClick={() => void restore(version.id)}><RotateCcw aria-hidden="true" /></button></div>)}</div>}</section>
           <div className="admin-notice admin-notice--warning">Опубликованный текст посетители видят сразу или в течение пары минут. Версии страниц для поисковиков обновляются при сборке сайта — админка запускает её сама, если в Cloudflare настроен Deploy Hook.</div>
         </aside>
       </div>

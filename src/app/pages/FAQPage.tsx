@@ -1,6 +1,7 @@
+import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { typographText } from '../utils/typography';
 import '../../styles/faq-page.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { ArrowRight, Plus, Search, Sparkles } from 'lucide-react';
@@ -9,7 +10,7 @@ import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
 import SEO from '../components/SEO';
 import { trackFaqOpen } from '../consent/consent';
-import { glossaryTermById } from '../data/marketingGlossary';
+import { glossaryTermLabelById } from '../data/glossaryTermLabels';
 import useFaqContent from '../hooks/useFaqContent';
 import { hasGeneratedFirstScreen, isInitialEntry } from '../utils/firstScreen';
 import { preferredScrollBehavior } from '../utils/motionPreference';
@@ -421,9 +422,9 @@ const faqSeeds: FaqSeed[] = [
   {
     category: 'Консультация',
     question: 'В каких случаях консультация полезнее полноценного ведения?',
-    answer: 'Когда таргетологу нужно разобрать один конкретный вопрос по офферу, кейсам, поиску клиентов или продаже проекта.',
+    answer: 'Когда у бизнеса или специалиста один конкретный вопрос: почему заявки не доходят до оплаты, как проверить рекламу или что изменить в предложении.',
     details: [
-      'Подходит для разбора позиционирования, портфолио, первого сообщения, переписки с клиентом или аргументации цены.',
+      'У онлайн-школы это может быть путь от регистрации на вебинар до оплаты, у приложения — от установки до покупки. Специалист может принести кейс, переписку с клиентом или вопросы о цене.',
       'Если вопрос требует внедрения, после разговора будет понятно, какой объём работы действительно нужен.',
       'Если задач много, до созвона выбираем одну главную, чтобы не получить поверхностный разговор обо всём.',
     ],
@@ -507,6 +508,7 @@ export const faqs: FaqItem[] = faqSeeds.map((item) => ({
 }));
 
 export default function FAQPage() {
+  const hidden = useIsPathHiddenInNav();
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -514,6 +516,7 @@ export default function FAQPage() {
   // иначе в серверной разметке текст стоял бы с opacity:0 до JavaScript.
   const settledEntrance = isInitialEntry(location.key) || hasGeneratedFirstScreen(location.pathname, location.key);
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [selectedCategory, setSelectedCategory] = useState<'all' | FaqCategory>('all');
   const defaultSeo = useMemo(() => ({
     title: FAQ_SEO.title,
@@ -531,7 +534,7 @@ export default function FAQPage() {
   const filteredFaqs = useMemo(() => {
     // Неразрывный пробел в тексте (типографика при выводе) — для поиска
     // обычный: «meta ads» находит «Meta Ads».
-    const q = query.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+    const q = deferredQuery.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
     return liveFaqs.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
       if (!q) return true;
@@ -543,7 +546,7 @@ export default function FAQPage() {
         ...(item.relatedTermIds || []),
       ].join(' ').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').includes(q);
     });
-  }, [liveFaqs, query, selectedCategory]);
+  }, [deferredQuery, liveFaqs, selectedCategory]);
 
   const groupedFaqs = useMemo(() => FAQ_CATEGORIES
     .map((category) => ({
@@ -775,16 +778,16 @@ export default function FAQPage() {
                           ))}
                         </div>
 
-                        {faq.relatedTermIds?.length ? (
+                        {!hidden('/marketing-glossary/') && faq.relatedTermIds?.length ? (
                           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4 text-xs">
                             <span className="text-[#9ca3af]">Термины:</span>
                             {faq.relatedTermIds.map((termId) => (
                               <Link
                                 key={termId}
                                 to={`/marketing-glossary/#term-${termId}`}
-                                className="rounded-md border border-[rgba(167,139,250,0.28)] bg-[rgba(139,92,246,0.08)] px-2 py-1 text-[#c4b5fd] hover:border-primary/60 hover:text-white"
+                                className="inline-flex min-h-11 items-center sm:min-h-0 rounded-md border border-[rgba(167,139,250,0.28)] bg-[rgba(139,92,246,0.08)] px-2 py-1 text-[#c4b5fd] hover:border-primary/60 hover:text-white"
                               >
-                                {glossaryTermById[termId]?.abbreviation || glossaryTermById[termId]?.term || termId}
+                                {glossaryTermLabelById[termId] || termId}
                               </Link>
                             ))}
                           </div>
@@ -822,7 +825,7 @@ export default function FAQPage() {
             className="mt-12"
           >
             <div className="rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/10 via-accent/5 to-secondary/10 p-6 md:p-8 text-center">
-              <h3 className="text-xl md:text-2xl font-bold text-pretty">Не нашли вопрос про свой проект?</h3>
+              <h2 className="text-xl md:text-2xl font-bold text-pretty">Не нашли вопрос про свой проект?</h2>
               <p className="text-muted-foreground mt-2 mb-5 text-pretty">
                 Коротко расскажите о&nbsp;проекте&nbsp;— подскажу, с&nbsp;чего разумнее начать и&nbsp;какие данные понадобятся.
               </p>

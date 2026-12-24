@@ -151,7 +151,7 @@ export function parseNumberInput(value: string, kind: NumberInputKind = 'amount'
 
 const safeDivide = (numerator: number, denominator: number) => (
   Number.isFinite(numerator) && Number.isFinite(denominator) && denominator > 0
-    ? numerator / denominator
+    ? finiteOrNull(numerator / denominator)
     : null
 );
 

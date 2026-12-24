@@ -727,6 +727,7 @@ export default function AdminLaunchpad() {
           <Search className="h-4 w-4 text-slate-400" />
           <input
             id="admin-launchpad-search"
+            className="admin-launchpad-search-input"
             name="launchpadSearch"
             type="text"
             aria-label="Поиск по чек-листу"
@@ -893,7 +894,7 @@ export default function AdminLaunchpad() {
 
             <form onSubmit={handleAddCustomItem} className="admin-launchpad-modal-form">
               <div className="admin-form-group">
-                <label className="admin-label">Название пункта *</label>
+                <label className="admin-label" htmlFor="admin-launchpad-item-title">Название пункта *</label>
                 <input
                   id="admin-launchpad-item-title"
                   name="launchpadItemTitle"
@@ -906,7 +907,7 @@ export default function AdminLaunchpad() {
               </div>
 
               <div className="admin-form-group">
-                <label className="admin-label">Описание и критерий готовности</label>
+                <label className="admin-label" htmlFor="admin-launchpad-item-desc">Описание и критерий готовности</label>
                 <textarea
                   id="admin-launchpad-item-desc"
                   name="launchpadItemDesc"
@@ -920,7 +921,7 @@ export default function AdminLaunchpad() {
 
               <div className="admin-form-row">
                 <div className="admin-form-group flex-1">
-                  <label className="admin-label">Категория</label>
+                  <label className="admin-label" htmlFor="admin-launchpad-item-category">Категория</label>
                   <select
                     id="admin-launchpad-item-category"
                     name="launchpadItemCategory"
@@ -936,7 +937,7 @@ export default function AdminLaunchpad() {
                 </div>
 
                 <div className="admin-form-group flex-1">
-                  <label className="admin-label">Приоритет</label>
+                  <label className="admin-label" htmlFor="admin-launchpad-item-priority">Приоритет</label>
                   <select
                     id="admin-launchpad-item-priority"
                     name="launchpadItemPriority"

@@ -37,7 +37,10 @@ export function shouldUseD1Articles(env: Env): boolean {
 
 export function isPublishedArticle(article: Article, nowIso = new Date().toISOString()): boolean {
   if (article.status === 'draft') return false;
-  if (article.publishedAt && article.publishedAt > nowIso) return false;
+  if (article.publishedAt) {
+    const at = Date.parse(article.publishedAt);
+    if (!Number.isFinite(at) || at > Date.parse(nowIso)) return false;
+  }
   return true;
 }
 
@@ -142,6 +145,14 @@ function listUniqueSnapshotSecrets(values: Array<string | undefined>): string[] 
   return result;
 }
 
+// The media bucket can have an r2.dev/custom public domain. A secret object
+// name and Cache-Control are not access controls. Only the private binding may
+// receive unpublished drafts or future posts. Legacy public read is retained
+// until operators migrate/retire old objects; no public URL is ever returned.
+function snapshotArticlesForStorage(env: Env, articles: Article[], now: number): Article[] {
+  return env.PRIVATE_DOCUMENTS && env.PRIVATE_DOCUMENTS !== env.BUCKET ? articles : articles.filter(a => isPublishedArticle(a, new Date(now).toISOString()));
+}
+
 function getPrimaryD1SnapshotSecret(env: Env): string {
   return String(env.D1_SNAPSHOT_KEY_SECRET || env.ADMIN_PASSWORD || '').trim();
 }
@@ -156,13 +167,14 @@ async function deriveD1SnapshotKey(capabilitySecret: string): Promise<string> {
 
 async function getD1SnapshotKey(env: Env): Promise<string | null> {
   const capabilitySecret = getPrimaryD1SnapshotSecret(env);
-  if (!env.BUCKET || !capabilitySecret) return null;
+  if (!(env.PRIVATE_DOCUMENTS || env.BUCKET) || !capabilitySecret) return null;
   return deriveD1SnapshotKey(capabilitySecret);
 }
 
 async function readD1Snapshot(env: Env): Promise<Article[] | null> {
   try {
-    if (!env.BUCKET) return null;
+    const bucket = env.PRIVATE_DOCUMENTS || env.BUCKET;
+    if (!bucket) return null;
     const secrets = listUniqueSnapshotSecrets([
       env.D1_SNAPSHOT_KEY_SECRET,
       env.D1_SNAPSHOT_KEY_SECRET_PREVIOUS,
@@ -173,7 +185,7 @@ async function readD1Snapshot(env: Env): Promise<Article[] | null> {
     let object: R2ObjectBody | null = null;
     for (const secret of secrets) {
       const candidateKey = await deriveD1SnapshotKey(secret);
-      object = await env.BUCKET.get(candidateKey);
+      object = await bucket.get(candidateKey);
       if (object) break;
     }
     if (!object) return null;
@@ -183,7 +195,7 @@ async function readD1Snapshot(env: Env): Promise<Article[] | null> {
     if (articles === null) {
       console.error('[articles] Ignoring an invalid D1 R2 snapshot.');
     }
-    return articles;
+    return articles && snapshotArticlesForStorage(env, articles, Date.now());
   } catch {
     console.error('[articles] Failed to read the D1 R2 snapshot.');
     return null;
@@ -200,7 +212,8 @@ async function readD1Snapshot(env: Env): Promise<Article[] | null> {
  */
 async function writeD1Snapshot(env: Env, serializedSnapshot: string, readAtMs: number): Promise<void> {
   const key = await getD1SnapshotKey(env);
-  if (!key) return;
+  const bucket = env.PRIVATE_DOCUMENTS || env.BUCKET;
+  if (!key || !bucket) return;
 
   const options = {
     httpMetadata: {
@@ -213,17 +226,17 @@ async function writeD1Snapshot(env: Env, serializedSnapshot: string, readAtMs: n
       readAt: String(readAtMs),
     },
   };
-  if (typeof env.BUCKET.head !== 'function') {
-    await env.BUCKET.put(key, serializedSnapshot, options);
+  if (typeof bucket.head !== 'function') {
+    await bucket.put(key, serializedSnapshot, options);
     return;
   }
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const current = await env.BUCKET.head(key);
+    const current = await bucket.head(key);
     const currentReadAt = Number(current?.customMetadata?.readAt || 0);
     if (current && currentReadAt > readAtMs) return;
-    const written = await env.BUCKET.put(key, serializedSnapshot, current
+    const written = await bucket.put(key, serializedSnapshot, current
       ? { ...options, onlyIf: { etagMatches: current.etag } }
-      : options);
+      : { ...options, onlyIf: { etagDoesNotMatch: '*' } });
     // `null` — условие не выполнилось: кто-то записал между head и put.
     if (written !== null) return;
   }
@@ -234,16 +247,17 @@ export function scheduleD1ArticlesSnapshot(
   articles: Article[],
   waitUntil?: ArticlesWaitUntil,
 ): void {
-  if (!waitUntil || !env.BUCKET || !getPrimaryD1SnapshotSecret(env)) return;
+  if (!waitUntil || !(env.PRIVATE_DOCUMENTS || env.BUCKET) || !getPrimaryD1SnapshotSecret(env)) return;
 
   // Статьи только что прочитаны вызывающим: это и есть момент чтения базы.
   const readAtMs = Date.now();
+  const rows = snapshotArticlesForStorage(env, articles, readAtMs);
   const payload: D1SnapshotPayload = {
     version: 1,
     source: 'd1',
     savedAt: new Date(readAtMs).toISOString(),
-    total: articles.length,
-    articles,
+    total: rows.length,
+    articles: rows,
   };
   // Serialize before yielding so later sorting/mutation in a caller cannot alter the snapshot.
   const serializedSnapshot = JSON.stringify(payload);
@@ -260,17 +274,18 @@ export function scheduleD1ArticlesSnapshot(
  * читается заново, но в фоне через waitUntil, а не на пути ответа админке.
  */
 export async function persistD1ArticlesSnapshot(env: Env): Promise<void> {
-  if (!env.BUCKET || !getPrimaryD1SnapshotSecret(env)) return;
+  if (!(env.PRIVATE_DOCUMENTS || env.BUCKET) || !getPrimaryD1SnapshotSecret(env)) return;
   try {
     // Время берётся до чтения: снимок не новее того, что было в базе тогда.
     const readAtMs = Date.now();
     const articles = await fetchArticlesFromD1(env);
+    const rows = snapshotArticlesForStorage(env, articles, readAtMs);
     const payload: D1SnapshotPayload = {
       version: 1,
       source: 'd1',
       savedAt: new Date(readAtMs).toISOString(),
-      total: articles.length,
-      articles,
+      total: rows.length,
+      articles: rows,
     };
     await writeD1Snapshot(env, JSON.stringify(payload), readAtMs);
   } catch {

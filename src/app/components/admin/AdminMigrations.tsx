@@ -124,7 +124,7 @@ function MigrationCard({ row, password, isNext }: { row: MigrationRow; password:
         <div className="admin-mig-card__missing">
           <p className="admin-mig-card__note">
             {row.state === 'partial'
-              ? `Выполнена не до конца: на месте ${row.found} из ${row.checked}. Применить можно повторно — команды написаны так, чтобы это было безопасно.`
+              ? `Выполнена не до конца: на месте ${row.found} из ${row.checked}. Не запускайте весь SQL повторно. Сверьте схему с резервной копией и примените только отсутствующие изменения.`
               : `Не применена: ни одного из ${row.checked} изменений схемы нет.`}
           </p>
           <ul>

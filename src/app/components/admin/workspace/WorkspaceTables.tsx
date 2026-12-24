@@ -12,7 +12,7 @@ import {
 import { AdminButton } from "../AdminUI";
 import type { WorkspaceStore } from "./useWorkspace";
 import { date, money, InvoiceStatus } from "./WorkspaceUI";
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import WorkspaceForms from './WorkspaceForms';
 import { useWorkspaceNavigation } from './useWorkspaceGuard';
 
@@ -27,6 +27,8 @@ export function InvoiceTable({
   onOpen: (id: number) => void;
   onNavigate?: (t: WorkspaceTarget) => void;
 }) {
+  const clientsById = useMemo(() => new Map(data.clients.map((c) => [c.id, c])), [data.clients]);
+  const workById = useMemo(() => new Map(data.work.map((w) => [w.id, w])), [data.work]);
   return (
     <div
       className="adm-table-scroll ws-table"
@@ -48,8 +50,8 @@ export function InvoiceTable({
         </thead>
         <tbody>
           {invoices.map((i) => {
-            const c = data.clients.find((c) => c.id === i.client_id),
-              w = data.work.find((w) => w.id === i.work_id);
+            const c = clientsById.get(i.client_id ?? -1),
+              w = workById.get(i.work_id ?? -1);
             return (
               <tr key={i.id}>
                 <td>

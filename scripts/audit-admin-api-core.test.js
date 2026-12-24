@@ -237,7 +237,10 @@ test('F-090: сбой Cache API не превращает отказы в пот
   };
   t.after(() => { globalThis.caches = originalCaches; telegram.restore(); });
 
-  const { call } = await authHarness();
+  const { sqlite, call } = await authHarness();
+  const window = Math.floor(Date.now()/900000);
+  const subject = createHash('sha256').update(`admin_login|${window}|203.0.113.7`).digest('hex');
+  sqlite.prepare('INSERT INTO security_rate_windows VALUES (?,?,?,?,?)').run('admin_login',subject,window,15,(window+1)*900);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     assert.equal((await call({ action: 'login', password: 'wrong' })).status, 429);
   }
@@ -801,7 +804,9 @@ test('F-084/F-094: тестовое событие принимает сесси
   const passwordOnly = await metaTestEventCall(env, { 'X-Admin-Password': ADMIN_PASSWORD });
   assert.equal(passwordOnly.status, 401, 'при включённой защите один пароль не проходит');
   assert.match(passwordOnly.payload.error, /сесси/i, 'ошибка говорит про сессию, а не про секрет');
-  assert.equal((await metaTestEventCall(env, cookie)).status, 400, 'сессия проходит и при включённой защите');
+  assert.equal((await metaTestEventCall(env, cookie)).status, 401, 'включение защиты отзывает прежнюю сессию');
+  const current = await session.createAdminSessionToken(env, Date.now(), true);
+  assert.equal((await metaTestEventCall(env, {Cookie:`ww_admin_session=${current}`})).status, 400, 'сессия после повторного входа работает');
 });
 
 // ─── Сессия админки через 12 часов (api/admin/_middleware) ──────────────────
@@ -1240,14 +1245,14 @@ test('F-086: тестовое событие берёт город и регио
   assert.ok(fromCf.userData.st?.startsWith(sha256Prefix('tk')), `st — код региона: ${fromCf.userData.st}`);
   assert.equal(fromCf.userData.country, undefined, 'страна — только из CF-IPCountry, как у настоящих событий');
 
-  // Заголовки Cloudflare важнее request.cf — тот же приоритет, что у настоящих точек.
+  // Метаданные платформы важнее входящих заголовков, как в рабочем обработчике.
   const fromHeaders = await metaTestEventWithGeo(env, {
     headers: { ...password, 'CF-IPCity': 'Berlin', 'CF-Region-Code': 'BE', 'CF-IPCountry': 'DE' },
     cf: { city: 'Hamburg', region: 'Hamburg', regionCode: 'HH' },
   });
   assert.equal(fromHeaders.status, 200, JSON.stringify(fromHeaders.payload));
-  assert.ok(fromHeaders.userData.ct?.startsWith(sha256Prefix('berlin')), 'ct из заголовка');
-  assert.ok(fromHeaders.userData.st?.startsWith(sha256Prefix('be')), 'st из заголовка кода региона');
+  assert.ok(fromHeaders.userData.ct?.startsWith(sha256Prefix('hamburg')), 'ct из request.cf');
+  assert.ok(fromHeaders.userData.st?.startsWith(sha256Prefix('hh')), 'st из request.cf');
   assert.ok(fromHeaders.userData.country?.startsWith(sha256Prefix('de')), 'страна из CF-IPCountry');
 
   // Только регион без кода — берётся регион; совсем без местоположения ct/st не выдумываются.
@@ -1687,7 +1692,7 @@ test('SEC-03: totp_secret шифруется в D1 через AES-256-GCM и п�
     prepare: (sql) => ({
       bind: (...args) => {
         boundSecret = args[0];
-        return { run: async () => ({}) };
+        return { run: async () => ({meta:{changes:1}}) };
       },
       first: async () => ({
         totp_secret: boundSecret || 'LEGACYPLAINBASE32SECRET',

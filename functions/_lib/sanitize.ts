@@ -129,6 +129,18 @@ function sanitizeInlineStyle(value: string): string {
   return safeDeclarations.join(';');
 }
 
+const SVG_PAINT_ATTR = new Set(['fill', 'stroke', 'stop-color']);
+
+function isSafeSvgPaint(attrName: string, value: string): boolean {
+  const trimmed = value.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!trimmed || trimmed.length > 120) return false;
+  if (attrName !== 'stop-color') {
+    const localRef = trimmed.match(/^url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)$/i);
+    if (localRef) return isSafeElementId(localRef[2] || '');
+  }
+  return !UNSAFE_CSS_VALUE.test(trimmed);
+}
+
 function isAllowedUri(value: string): boolean {
   // DOMPurify нормализует адрес тем же способом: управляющие символы внутри
   // `java\tscript:` не должны обходить проверку.
@@ -183,6 +195,10 @@ function sanitizeAttributes(element: Element): void {
       const cleanStyle = sanitizeInlineStyle(value);
       if (!cleanStyle) element.removeAttribute(attribute.name);
       else element.setAttribute(attribute.name, cleanStyle);
+      continue;
+    }
+    if (SVG_PAINT_ATTR.has(name)) {
+      if (!isSafeSvgPaint(name, value)) element.removeAttribute(attribute.name);
     }
   }
 

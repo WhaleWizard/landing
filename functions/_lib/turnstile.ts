@@ -37,17 +37,43 @@ export type TurnstileFailureReason =
   | 'verification_unavailable';
 
 export function isTurnstileConfigured(env: Env): boolean {
-  return Boolean(String(env.TURNSTILE_SECRET_KEY || '').trim());
+  return env.TURNSTILE_REQUIRED === 'true' || Boolean(String(env.TURNSTILE_SECRET_KEY || '').trim());
 }
 
 interface SiteverifyResponse {
   success?: boolean;
+  hostname?: string;
   'error-codes'?: string[];
+}
+
+function isAllowedTurnstileHostname(returnedHostname: string, request: Request, env: Env): boolean {
+  const actual = returnedHostname.trim().toLowerCase();
+  if (!actual) return false;
+  const allowed = new Set<string>();
+  try {
+    const reqHost = new URL(request.url).hostname.toLowerCase();
+    if (reqHost) allowed.add(reqHost);
+    if (reqHost === 'whalewzrd.com' || reqHost === 'www.whalewzrd.com') {
+      allowed.add('whalewzrd.com');
+      allowed.add('www.whalewzrd.com');
+    }
+  } catch {
+    // Ignore malformed request URL fallback.
+  }
+  try {
+    if (env.SITE_URL) {
+      const siteHost = new URL(env.SITE_URL).hostname.toLowerCase();
+      if (siteHost) allowed.add(siteHost);
+    }
+  } catch {
+    // Ignore malformed SITE_URL.
+  }
+  return allowed.has(actual);
 }
 
 export async function verifyTurnstileToken(env: Env, token: string, request: Request): Promise<TurnstileResult> {
   const secret = String(env.TURNSTILE_SECRET_KEY || '').trim();
-  if (!secret) return { ok: true };
+  if (!secret) return env.TURNSTILE_REQUIRED === 'true' ? { ok: false, reason: 'verification_unavailable' } : { ok: true };
 
   const normalizedToken = String(token || '').trim();
   if (!normalizedToken || normalizedToken.length > MAX_TOKEN_LENGTH) {
@@ -73,7 +99,13 @@ export async function verifyTurnstileToken(env: Env, token: string, request: Req
     }
 
     const result = await response.json() as SiteverifyResponse;
-    if (result.success === true) return { ok: true };
+    if (result.success === true) {
+      if (typeof result.hostname !== 'string' || !isAllowedTurnstileHostname(result.hostname, request, env)) {
+        console.warn('[Turnstile] Несовпадение hostname токена:', result.hostname);
+        return { ok: false, reason: 'invalid_token' };
+      }
+      return { ok: true };
+    }
 
     console.warn('[Turnstile] Токен отклонён:', result['error-codes']);
     return { ok: false, reason: 'invalid_token' };

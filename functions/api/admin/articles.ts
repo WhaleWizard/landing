@@ -284,7 +284,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
   }
   if (payload.articles.length > MAX_ARTICLES) {
     return json(
-      { success: false, error: `Too many articles. Limit is ${MAX_ARTICLES}` },
+      { success: false, error: `Полная замена списка ограничена ${MAX_ARTICLES} статьями. Сохраняйте отдельные статьи без замены всего каталога.` },
       {
         status: 400,
         headers: { 'Cache-Control': CACHE_CONTROL.noStore },
@@ -372,7 +372,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
     const removedSlugs = existing
       .filter((article) => !updated.some((item) => item.slug === article.slug))
       .map((article) => article.slug);
-    const purgeSlugs = Array.from(new Set([...changedSlugs, ...removedSlugs])).slice(0, 6);
+    const purgeSlugs = Array.from(new Set([...changedSlugs, ...removedSlugs]));
     const siteUrl = getSiteUrl(env, request);
     const cacheTargets = buildSeoCacheTargets(siteUrl, purgeSlugs);
 
@@ -396,6 +396,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, waitUntil
         invalidatedPathsCount: invalidationReport.successful.length,
         invalidationTargetsCount: invalidationReport.targets.length,
         invalidationFailedCount: invalidationReport.failed.length,
+        invalidationSkippedCount: invalidationReport.skipped.length,
+        invalidationAbsentCount: invalidationReport.absent.length,
       },
       {
         headers: {
@@ -671,6 +673,8 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, waitUnt
         invalidatedPathsCount: invalidationReport.successful.length,
         invalidationTargetsCount: invalidationReport.targets.length,
         invalidationFailedCount: invalidationReport.failed.length,
+        invalidationSkippedCount: invalidationReport.skipped.length,
+        invalidationAbsentCount: invalidationReport.absent.length,
       },
       { headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );

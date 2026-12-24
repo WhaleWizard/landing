@@ -118,6 +118,7 @@ declare interface R2Bucket {
 // HTMLRewriter отдаёт оболочке SPA мета-теги конкретной статьи потоком,
 // не собирая HTML в памяти воркера.
 declare interface HTMLRewriterElement {
+  removeAttribute(name: string): HTMLRewriterElement;
   setAttribute(name: string, value: string): HTMLRewriterElement;
   getAttribute(name: string): string | null;
   setInnerContent(content: string, options?: { html?: boolean }): HTMLRewriterElement;

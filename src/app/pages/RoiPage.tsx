@@ -1,4 +1,4 @@
-import CalculatorSeoGuide from '../components/CalculatorSeoGuide';
+import CalculatorSeoGuide, { calculatorFaqSchema } from '../components/CalculatorSeoGuide';
 import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -9,6 +9,7 @@ export default function RoiPage() {
   return (
     <>
       <SEO
+        jsonLd={calculatorFaqSchema('roi')}
         title="Калькулятор ROI, ROMI и ROAS рекламы"
         description="Калькулятор ROI, ROMI и ROAS рекламы: рассчитайте окупаемость и точку безубыточности с учётом ведения, креативов, сервисов, налогов и комиссий — по своим цифрам, а не по средним по рынку."
         url="/roi-calculator/"

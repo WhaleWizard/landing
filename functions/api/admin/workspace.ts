@@ -71,17 +71,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         )
         .all(),
       db.prepare("SELECT * FROM client_work_resources ORDER BY id DESC").all(),
-      db.prepare("SELECT * FROM client_work_months ORDER BY month DESC LIMIT 1000").all(),
+      db.prepare("SELECT * FROM client_work_months ORDER BY month DESC,work_id DESC LIMIT 1001").all(),
       db
         .prepare(
-          "SELECT * FROM client_work_activity ORDER BY id DESC LIMIT 300",
+          "SELECT * FROM client_work_activity ORDER BY id DESC LIMIT 301",
         )
         .all(),
       db.prepare("SELECT * FROM client_access ORDER BY id").all(),
       db
         .prepare("SELECT * FROM client_notes ORDER BY pinned DESC,id DESC")
         .all(),
-      db.prepare("SELECT * FROM client_months ORDER BY month DESC LIMIT 1000").all(),
+      db.prepare("SELECT * FROM client_months ORDER BY month DESC,client_id DESC LIMIT 1001").all(),
       db
         .prepare(
           // Задачи сделки из корзины в карточке клиента не показываются — то же
@@ -90,34 +90,47 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           "SELECT t.id,t.lead_id,t.title,t.status,t.due_at FROM crm_tasks t JOIN clients c ON c.lead_id=t.lead_id JOIN leads l ON l.id=t.lead_id AND l.deleted_at IS NULL ORDER BY t.id DESC",
         )
         .all(),
-      db.prepare('SELECT * FROM time_entries WHERE day >= ? ORDER BY day DESC,id DESC LIMIT 1000').bind(historySince).all(),
+      db.prepare('SELECT * FROM time_entries WHERE day >= ? ORDER BY day DESC,id DESC LIMIT 1001').bind(historySince).all(),
     ]);
+    if (!Array.isArray(months.results) || !Array.isArray(activity.results)
+      || !Array.isArray(commonMonths.results) || !Array.isArray(times.results)
+      || [clients, work, tasks, resources, access, notes, crmTasks].some(result => !Array.isArray(result.results))) {
+      return json({ success: false, error: 'Проекты загрузились не полностью. Обновите раздел.' }, { status: 503, headers });
+    }
+    // One extra row distinguishes a real truncation from exactly filling the visible window.
+    const truncated: string[] = [];
+    if (months.results.length > 1000) truncated.push('months');
+    if (activity.results.length > 300) truncated.push('activity');
+    if (commonMonths.results.length > 1000) truncated.push('common.months');
+    if (times.results.length > 1000) truncated.push('times');
     return json(
       {
         success: true,
         today,
+        historySince,
+        truncated,
         clients: clients.results,
         work: work.results,
         invoices,
         tasks: tasks.results,
         resources: resources.results,
-        months: months.results,
-        activity: activity.results,
-        times: times.results,
+        months: months.results.slice(0, 1000),
+        activity: activity.results.slice(0, 300),
+        times: times.results.slice(0, 1000),
         common: {
           access: access.results,
           notes: notes.results,
-          months: commonMonths.results,
+          months: commonMonths.results.slice(0, 1000),
           crmTasks: crmTasks.results,
         },
       },
       { headers },
     );
-  } catch (e) {
+  } catch {
     return json(
       {
         success: false,
-        error: e instanceof Error ? e.message : "Не удалось загрузить проекты",
+        error: "Не удалось загрузить проекты",
       },
       { status: 500, headers },
     );
@@ -173,7 +186,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         success: false,
         error: known
           ? "Запись конфликтует с текущими оплатами или связями. Обновите данные."
-          : message,
+          : e instanceof WorkspaceError && e.status < 500 ? message : 'Не удалось сохранить изменения проекта.',
       },
       {
         status: e instanceof WorkspaceError ? e.status : known ? 409 : 500,

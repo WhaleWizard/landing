@@ -1083,3 +1083,17 @@ test('Орбита: все разделы доступны из общего м�
   assert.match(field, /value=\{day\}/);
   assert.match(field, /max=\{data.today\}/);
 });
+
+test('authored campaign destinations keep their own partner query/fragment without weakening canonical URLs', async () => {
+  const compiled = await build(ssrBuildOptions({stdin:{contents:`
+    export {resolveCampaignDestination} from './src/app/components/admin/AdminUtmBuilder';
+    export {toCanonicalUrl} from './src/app/components/SEO';
+  `,resolveDir:process.cwd(),loader:'ts'},format:'cjs',write:false}));
+  const mod={exports:{}};
+  new Function('require','module','exports',compiled.outputFiles[0].text)(require,mod,mod.exports);
+  const {resolveCampaignDestination: buildLink,toCanonicalUrl}=mod.exports;
+  assert.equal(buildLink('/consult?ref=partner&utm_content=old#form'),'https://www.whalewzrd.com/consult/?ref=partner&utm_content=old#form');
+  assert.equal(buildLink('/blog/sample/?src=campaign#section'),'https://www.whalewzrd.com/blog/sample?src=campaign#section');
+  assert.equal(toCanonicalUrl('/consult?ref=partner#form'),'https://www.whalewzrd.com/consult/');
+  for (const input of ['https://external.example.test/a','//external.example.test','mailto:demo@example.test','/path\\\\invalid','']) assert.equal(buildLink(input),'');
+});

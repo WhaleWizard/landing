@@ -258,6 +258,27 @@ function toHealthMonth(row: {
   };
 }
 
+type ProjectHealthRow = { month: string; report_sent_at: string | null; spend: number | null; leads: number | null; currency: string | null };
+
+function effectiveHealthMonths(legacy: HealthMonth[], projects: ProjectHealthRow[]): HealthMonth[] {
+  const groups = new Map<string, ProjectHealthRow[]>();
+  for (const row of projects) {
+    const group = groups.get(row.month);
+    if (group) group.push(row); else groups.set(row.month, [row]);
+  }
+  const merged = new Map(legacy.map(month => [month.month, month]));
+  for (const [month, group] of groups) {
+    const currencies = new Set(group.map(row => String(row.currency || '').trim().toUpperCase()));
+    const currency = currencies.size === 1 ? [...currencies][0] : '';
+    const paired = Boolean(currency) && group.every(row => row.spend !== null && row.leads !== null);
+    const spend = group.reduce((sum, row) => sum + (row.spend ?? 0), 0);
+    const leads = group.reduce((sum, row) => sum + (row.leads ?? 0), 0);
+    merged.set(month, { month, reported: group.some(row => Boolean(row.report_sent_at)),
+      currency, cpl: paired && leads > 0 ? spend / leads : null });
+  }
+  return [...merged.values()].sort((a,b) => b.month.localeCompare(a.month));
+}
+
 /**
  * Светофор по одному клиенту. Ожидает месяцы новыми вперёд.
  *
@@ -305,9 +326,25 @@ async function listClients(env: Env, todayIso: string, params?: URLSearchParams)
     monthsByClient.set(row.client_id, list);
   }
 
+  const projectsByClient = new Map<number, ProjectHealthRow[]>();
+  const workByClient = new Map<number, WorkSummaryRow[]>();
+  if (work !== null) {
+    for (const item of work) {
+      const group = workByClient.get(item.client_id);
+      if (group) group.push(item); else workByClient.set(item.client_id, [item]);
+    }
+    const projectMonths = await db.prepare(
+      `SELECT w.client_id, m.month, m.report_sent_at, m.spend, m.leads, m.currency
+       FROM client_work_months m JOIN client_work w ON w.id=m.work_id WHERE w.status != 'cancelled'`
+    ).all<ProjectHealthRow & { client_id: number }>();
+    for (const item of projectMonths.results || []) {
+      const group = projectsByClient.get(item.client_id);
+      if (group) group.push(item); else projectsByClient.set(item.client_id, [item]);
+    }
+  }
   const clients = (clientRows.results || []).map((client) => {
-    const months = monthsByClient.get(client.id) || [];
-    const clientWork = work?.filter(w=>w.client_id===client.id);
+    const months = effectiveHealthMonths(monthsByClient.get(client.id) || [], projectsByClient.get(client.id) || []);
+    const clientWork = workByClient.get(client.id);
     const { health, reasons, lastReportMonth } = healthOf(client, months, todayIso,clientWork);
     return {
       ...client,
@@ -512,6 +549,7 @@ async function getClient(env: Env, id: number, todayIso: string): Promise<Respon
   }>;
   const work = await readClientWorkSummary(db, todayIso);
   let workspaceMonths = monthRows;
+  let projectHealth: ProjectHealthRow[] = [];
   if (work !== null) {
     const workMonthRows = await db.prepare(
       `SELECT m.month, m.spend, m.currency, m.leads, m.sales, m.revenue, m.report_url, m.report_sent_at, m.note
@@ -520,9 +558,10 @@ async function getClient(env: Env, id: number, todayIso: string): Promise<Respon
        WHERE w.client_id = ? AND w.status != 'cancelled'
        ORDER BY m.month DESC, m.work_id ASC`,
     ).bind(id).all<WorkspaceMonthRow>();
+    projectHealth = workMonthRows.results || [];
     workspaceMonths = mergeWorkspaceCaseMonths(workMonthRows.results || [], monthRows, id);
   }
-  const { health, reasons, lastReportMonth } = healthOf(client, monthRows.map(toHealthMonth), todayIso,work?.filter(w=>w.client_id===client.id));
+  const { health, reasons, lastReportMonth } = healthOf(client, effectiveHealthMonths(monthRows.map(toHealthMonth), projectHealth), todayIso,work?.filter(w=>w.client_id===client.id));
 
   return json({
     success: true,
@@ -632,7 +671,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   } catch (error) {
     if (isMissingTableError(error)) return migrationResponse();
     return json(
-      { success: false, error: error instanceof Error ? error.message : 'Не удалось загрузить клиентов' },
+      { success: false, error: 'Не удалось загрузить клиентов' },
       { status: 500, headers: noStore },
     );
   }
@@ -912,7 +951,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   } catch (error) {
     if (isMissingTableError(error)) return migrationResponse();
     return json(
-      { success: false, error: error instanceof Error ? error.message : 'Не удалось сохранить' },
+      { success: false, error: 'Не удалось сохранить' },
       { status: 500, headers: noStore },
     );
   }

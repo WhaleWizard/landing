@@ -240,10 +240,17 @@ export async function postMetaEvents(
   const preview = await response.clone().text().catch(() => '');
   if (!looksLikeTokenRejection(preview)) return response;
 
-  console.warn('[Meta CAPI] Токен в теле запроса не принят, повторяю прежним способом');
+  console.warn('[Meta CAPI] Токен в теле запроса не принят, повторяю через Authorization: Bearer');
   return fetchMetaWithRetry(
-    `${url}?access_token=${token}`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body,
+    },
     env,
   );
 }

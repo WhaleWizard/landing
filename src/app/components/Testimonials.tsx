@@ -13,7 +13,7 @@ import {
   type ContentTypography,
   withMobileTitleLines,
 } from '../utils/contentTypography';
-import { useIsMobile } from './ui/use-mobile';
+import { useIsMobileDeferred } from './ui/use-mobile';
 import { isScrollActivityActive, msSincePageScroll } from '../utils/motionPerformance';
 import { useAmbientVisibility } from './hooks/useAmbientVisibility';
 import AccentTitle from './AccentTitle';
@@ -253,7 +253,7 @@ function Testimonials({
   // атрибута на секции, а автолистанию — чтения ref в момент такта.
   const visibleRef = useRef(false);
   useAmbientVisibility(sectionRef, { visibilityRef: visibleRef });
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobileDeferred();
   const isTouch = useTouchDevice();
   const prefersReducedMotion = Boolean(useReducedMotion());
 
@@ -372,7 +372,7 @@ function Testimonials({
     // не листается, но и автолистание не умирает — оно продолжится с возвратом.
     msSincePageScroll(); // начать отслеживание прокрутки страницы заранее
     const timer = window.setInterval(() => {
-      if (!visibleRef.current) return;
+      if (!visibleRef.current || document.hidden || sectionRef.current?.contains(document.activeElement)) return;
       // Страницу листают пальцем — такт пропускается: программная прокрутка
       // ленты в этот момент сбивала инерцию страницы на iPhone (рывки).
       if (isScrollActivityActive() || msSincePageScroll() < 1500) return;

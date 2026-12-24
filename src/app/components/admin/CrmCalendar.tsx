@@ -154,7 +154,7 @@ export default memo(function CrmCalendar({
           {overdueCount > 0 ? (
             <span className="crm-calendar-stat is-danger" title="Просроченные касания">
               <AlertTriangle aria-hidden="true" />
-              <strong>{overdueCount}</strong> {withPlural(overdueCount, ['просрочено', 'просрочено', 'просрочено'])}
+              <strong>{overdueCount}</strong> просрочено
             </span>
           ) : null}
           <span className="crm-calendar-stat" title="Сделки без следующего действия">

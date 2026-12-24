@@ -1,3 +1,4 @@
+import { useTouchDevice } from '../hooks/useTouchDevice';
 import { useState, useCallback, memo, useRef, useEffect, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router';
 import { m, useInView } from 'motion/react';
@@ -165,9 +166,9 @@ function LandingForm({
   // На тач-экране «наведение» срабатывает от касания и не снимается: кнопка
   // бюджета оставалась увеличенной после нажатия. Там остаётся только отклик
   // на само нажатие, на десктопе эффект наведения прежний.
-  const [hoverScale] = useState<{ scale: number } | undefined>(() => (
-    typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches ? undefined : { scale: 1.02 }
-  ));
+  // Первый рендер одинаков с SSR, переключение — в эффекте после гидратации.
+  const isTouch = useTouchDevice();
+  const hoverScale = isTouch ? undefined : { scale: 1.02 };
 
   // Код страны подставляется по адресу посетителя, но только пока он не выбрал
   // его сам. Ответ /api/geo приходит через несколько сотен миллисекунд после
@@ -288,8 +289,8 @@ function LandingForm({
           lead_source_page: window.location.pathname,
           event_id: eventId,
           hp_trap: hpTrap,
-          page_url: window.location.href,
-          referrer: document.referrer || undefined,
+          page_url: metaBrowserContext.page_location,
+          referrer: metaBrowserContext.referrer,
           entry_path: getLeadEntryPath(metaBrowserContext.marketing_consent),
         };
 
@@ -298,6 +299,7 @@ function LandingForm({
           if (await queueLeadForRetry(API_ROUTES.lead, leadPayload)) {
             if (typeof scheduleLeadRetry === 'function') scheduleLeadRetry();
             setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+            setContactMethod('telegram');
             setHpTrap('');
             setAgreed(false);
             setNotice({
@@ -317,6 +319,7 @@ function LandingForm({
             if (await queueLeadForRetry(API_ROUTES.lead, leadPayload)) {
               if (typeof scheduleLeadRetry === 'function') scheduleLeadRetry();
               setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+              setContactMethod('telegram');
               setHpTrap('');
               setAgreed(false);
               setNotice({
@@ -364,6 +367,7 @@ function LandingForm({
         await rememberMetaLeadIdentifiers({ email, phone, name: formData.name })
           .catch(() => console.warn('[Lead] Could not remember browser match keys'));
         setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+        setContactMethod('telegram');
         setHpTrap('');
         setAgreed(false);
         try {
@@ -408,6 +412,7 @@ function LandingForm({
         if (submissionStarted && retryable && leadPayload && await queueLeadForRetry(API_ROUTES.lead, leadPayload, retryAt)) {
           scheduleLeadRetry();
           setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+          setContactMethod('telegram');
           setHpTrap('');
           setAgreed(false);
           const isNetworkError = error instanceof TypeError || (typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -492,10 +497,10 @@ function LandingForm({
     >
       <div className="relative p-4 sm:p-6 md:p-8 rounded-3xl bg-card/50 backdrop-blur-xl border border-border shadow-2xl overflow-hidden">
         {/* Background effects */}
-        <div className="absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/10 via-accent/10 to-secondary/10 opacity-50" />
-        <div className="absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse ww-ambient-motion" />
-        <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/20 to-transparent rounded-3xl blur-2xl" />
-        <div className="absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-accent/20 to-transparent rounded-3xl blur-2xl" />
+        <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/10 via-accent/10 to-secondary/10 opacity-50" />
+        <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse ww-ambient-motion" />
+        <div className="pointer-events-none absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/20 to-transparent rounded-3xl blur-2xl" />
+        <div className="pointer-events-none absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-accent/20 to-transparent rounded-3xl blur-2xl" />
 
         <div className="relative z-10">
           {isSubmitted ? (
@@ -555,7 +560,7 @@ function LandingForm({
                 </label>
                 <div className="group relative flex items-stretch gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-background/70 via-background/50 to-background/70 p-1.5 backdrop-blur-md transition-all focus-within:border-primary/50 focus-within:shadow-lg focus-within:shadow-primary/20">
                   <div className="w-[116px] shrink-0 sm:w-[220px]">
-                    <Select open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
+                    <Select name="phone_country" open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
                       <SelectTrigger
                         aria-label="Страна и код телефона"
                         style={{ height: '2.75rem' }}
@@ -633,11 +638,16 @@ function LandingForm({
                         <m.button
                           key={option.value}
                           type="button"
-                          onClick={() => setFormData(prev => ({ ...prev, budget: option.value }))}
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            if (submittingRef.current) return;
+                            trackFirstFormInteraction('budget');
+                            setFormData((prev) => ({ ...prev, budget: option.value }));
+                          }}
                           aria-pressed={formData.budget === option.value}
                           whileHover={hoverScale}
                           whileTap={{ scale: 0.98 }}
-                          className={`flex min-h-[44px] items-center justify-center py-2.5 px-1.5 min-[360px]:px-2 sm:p-3 rounded-xl border text-xs min-[360px]:text-[13px] sm:text-sm font-medium transition-all text-center ${
+                          className={`disabled:cursor-wait disabled:opacity-60 flex min-h-[44px] items-center justify-center py-2.5 px-1.5 min-[360px]:px-2 sm:p-3 rounded-xl border text-xs min-[360px]:text-[13px] sm:text-sm font-medium transition-all text-center ${
                             formData.budget === option.value
                               ? 'bg-primary/20 border-primary text-primary shadow-lg shadow-primary/20'
                               : 'bg-background/50 border-border/50 hover:border-primary/50'
@@ -681,7 +691,10 @@ function LandingForm({
                         required
                         value={formData.problem}
                         onChange={handleChange}
-                        onFocus={() => setFocusedField('problem')}
+                        onFocus={() => {
+                          setFocusedField('problem');
+                          trackFirstFormInteraction('problem');
+                        }}
                         onBlur={() => setFocusedField(null)}
                         placeholder="Например: заявки дорожают, хочу понять, где утекает бюджет"
                         autoComplete="off"

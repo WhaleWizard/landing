@@ -2692,3 +2692,93 @@ test('G-33, G-54: Tashkent local day consistency and tags exclude trash', async 
   const attrRes = await invoke(attrApi.onRequestGet, env, adminRequest('attribution', { query: { days: 7, currency: 'USD', timezone_offset: TASHKENT_OFFSET } }));
   assert.equal(attrRes.status, 200);
 });
+
+test('finance updates only explicitly edited rates and rejects stale concurrent changes atomically', async (t) => {
+  t.after(installMemoryCache());
+  const finance = await harness('functions/api/admin/finance.ts');
+  const patch = rates => finance.post({action:'update_rates', rates});
+  assert.equal((await patch({tax_rate:{expected:0,value:5}})).status,200);
+  finance.sqlite.prepare("UPDATE finance_settings SET target_hourly_rate=75,requisites='fixture bank' WHERE id=1").run();
+  assert.equal((await patch({tax_rate:{expected:5,value:8}})).status,200);
+  assert.equal((await patch({tax_rate:{expected:5,value:9},target_hourly_rate:{expected:75,value:85}})).status,409);
+  assert.equal((await patch({tax_rate:{expected:8,value:120}})).status,400);
+  assert.deepEqual({...finance.sqlite.prepare('SELECT tax_rate,target_hourly_rate,requisites FROM finance_settings').get()},
+    {tax_rate:8,target_hourly_rate:75,requisites:'fixture bank'});
+});
+
+
+test('WW daily campaign spend combines different days but never counts two sources for the same day', async (t) => {
+  t.after(installMemoryCache());
+  const sqlite = freshDatabase(); t.after(() => sqlite.close());
+  const stats = await harness('functions/api/admin/campaign-stats.ts', {sqlite});
+  const earlier = sqlDate(daysAgo(2)), recent = sqlDate(daysAgo(1));
+  for (const day of [earlier, recent]) sqlite.prepare("INSERT INTO ad_spend(day,source,campaign,amount,currency) VALUES (?, 'fb','example',100,'USD')").run(day);
+  const saved = await stats.post({action:'save_record',utm_source:'fb',utm_campaign:'example',date:recent,spend:'1 500,50',currency:'USD'});
+  assert.equal(saved.status,200,JSON.stringify(saved.payload));
+  const result = (await stats.get({days:7})).payload;
+  assert.equal(result.campaigns[0].spend,1600.5);
+  assert.equal(result.campaigns[0].revenue,0);
+  assert.equal(result.campaigns[0].romi,-100);
+  assert.equal(result.summary.spend,1600.5);
+  assert.equal(result.summary.romi,-100);
+  assert.notEqual((await stats.post({action:'save_record',utm_source:'fb',utm_campaign:'bad',date:recent,spend:' USD nonsense 20 ',currency:'USD'})).status,200);
+});
+
+test('WW work reports and comparable CPL agree on the list and the client card', async (t) => {
+  t.after(installMemoryCache());
+  const sqlite=freshDatabase(); t.after(()=>sqlite.close());
+  const clients=await harness('functions/api/admin/clients.ts',{sqlite});
+  const create=await clients.post({action:'create',name:'QA demo',status:'active',started_at:shiftMonth(CURRENT_MONTH,-4)+'-01'},{timezone_offset:0});
+  const id=create.payload.id;assert.ok(id);
+  const work=Number(sqlite.prepare("INSERT INTO client_work(client_id,kind,title,status,billing) VALUES (?,'project','QA project','active','monthly')").run(id).lastInsertRowid);
+  const statement=sqlite.prepare("INSERT INTO client_work_months(work_id,month,spend,leads,currency,report_sent_at) VALUES (?,?,?,10,'USD',?)");
+  const newest=shiftMonth(CURRENT_MONTH,-1),older=shiftMonth(CURRENT_MONTH,-2);
+  statement.run(work,older,100,older+'-18');statement.run(work,newest,200,newest+'-20');
+  const list=(await clients.get({timezone_offset:0})).payload.clients.find(c=>c.id===id);
+  const detail=(await clients.get({id,timezone_offset:0})).payload.client;
+  assert.equal(list.lastReportMonth,newest);
+  assert.equal(detail.lastReportMonth,newest);
+  assert.deepEqual(detail.healthReasons,list.healthReasons);
+  assert.ok(detail.healthReasons.some(reason=>reason.includes('100%')),JSON.stringify(detail.healthReasons));
+  sqlite.prepare("UPDATE client_work_months SET currency='EUR' WHERE work_id=? AND month=?").run(work,newest);
+  const mixed=(await clients.get({id,timezone_offset:0})).payload.client;
+  assert.ok(!mixed.healthReasons.some(reason=>reason.includes('100%')));
+});
+
+test('WW workspace reports when it has only returned the first 300 activity rows', async (t)=>{
+  t.after(installMemoryCache());
+  const sqlite=freshDatabase();t.after(()=>sqlite.close());
+  const workspace=await harness('functions/api/admin/workspace.ts',{sqlite});
+  const add=sqlite.prepare("INSERT INTO client_work_activity(client_id,kind,text) VALUES (1,'note','synthetic')");
+  for(let i=0;i<300;i++) add.run();
+  const full=await workspace.get();assert.equal(full.status,200,JSON.stringify(full.payload));assert.deepEqual(full.payload.truncated,[]);
+  add.run();const capped=await workspace.get();assert.equal(capped.payload.activity.length,300);assert.deepEqual(capped.payload.truncated,['activity']);
+});
+
+
+test('WW dashboard uses pipeline stage, retry queue and real CAPI sends, not test diagnostics', async(t)=>{
+  t.after(installMemoryCache());const sqlite=freshDatabase();t.after(()=>sqlite.close());
+  insertLead(sqlite,{status:'new',pipeline_stage:'won'});
+  insertLead(sqlite,{status:'new',pipeline_stage:'new'});
+  const event=sqlite.prepare("INSERT INTO meta_capi_diagnostics(event_name,event_id,status,created_at,service) VALUES ('Lead',?,'sent',?,?)");
+  const now=new Date().toISOString();
+  event.run('real',now,'consult');event.run('test',now,'meta_capi_test_event');event.run('health',now,'meta_capi_diagnostics_health');
+  const queue=sqlite.prepare("INSERT INTO meta_outbox(id,event_name,event_id,payload_json,status) VALUES (?,'Lead',?,'{}',?)");
+  for(const status of ['pending','retry','sent'])queue.run(status,status,status);
+  const result=await (await harness('functions/api/admin/stats.ts',{sqlite})).get({timezone_offset:0});
+  assert.equal(result.status,200,JSON.stringify(result.payload));
+  assert.equal(result.payload.totals.leadsNew,1);
+  assert.equal(result.payload.capi.sent24h,1);
+  assert.equal(result.payload.capi.outboxPending,2);
+});
+
+test('WW deal entry accepts numeric clipboard separators, not unrelated text', async(t)=>{
+  t.after(installMemoryCache());const sqlite=freshDatabase();t.after(()=>sqlite.close());
+  const id=insertLead(sqlite,{});
+  const crm=await harness('functions/api/admin/lead-crm.ts',{sqlite});
+  const save=await crm.post({action:'update_lead',lead_id:id,expected_revision:0,action_id:randomUUID(),deal_value:'1 500,25'});
+  assert.equal(save.status,200,JSON.stringify(save.payload));
+  assert.equal(sqlite.prepare('SELECT deal_value FROM leads WHERE id=?').get(id).deal_value,1500.25);
+  const bad=await crm.post({action:'update_lead',lead_id:id,expected_revision:1,action_id:randomUUID(),deal_value:'garbage 42'});
+  assert.equal(bad.status,400,JSON.stringify(bad.payload));
+});

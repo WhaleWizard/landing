@@ -1,3 +1,4 @@
+import { leadPhoneIdentity } from '../../shared/lead-phone';
 import type { Env } from './types';
 
 /**
@@ -52,17 +53,10 @@ export interface LeadRecord {
 
 // Колонки таблицы leads зависят от применённых миграций (0008/0009/0010).
 // Проверяем фактический состав, чтобы код работал при любом их сочетании.
-let leadsColumnsCache: { columns: Set<string>; expiresAt: number } | null = null;
+const leadSchemaCache = new WeakMap<D1Database, Map<string, { columns: Set<string>; expiresAt: number }>>();
 
-export async function getLeadsColumns(db: D1Database): Promise<Set<string>> {
-  const now = Date.now();
-  if (leadsColumnsCache && leadsColumnsCache.expiresAt > now) {
-    return leadsColumnsCache.columns;
-  }
-  const result = await db.prepare('PRAGMA table_info(leads)').all<{ name: string }>();
-  const columns = new Set((result.results || []).map((column) => column.name).filter(Boolean));
-  leadsColumnsCache = { columns, expiresAt: now + 5 * 60 * 1000 };
-  return columns;
+export function getLeadsColumns(db: D1Database): Promise<Set<string>> {
+  return getTableColumns(db, 'leads');
 }
 
 // Мягкое удаление заявок (миграция 0020): запись остаётся в базе, но исчезает
@@ -96,22 +90,11 @@ export class LeadStorageError extends Error {
   }
 }
 
-// Ключи для поиска повторной заявки от того же человека.
-//
-// Телефон сравнивается по последним десяти цифрам — так же, как в поиске
-// дублей внутри CRM (`src/app/utils/leadDuplicates.ts`). Раньше здесь брались
-// все цифры подряд, и `+7 999 123-45-67` не склеивался с `8 999 123-45-67`:
-// один и тот же человек считался двумя разными, потому что две части системы
-// понимали «тот же контакт» по-разному.
-function normalizePhoneKey(phone?: string): string {
-  const digits = String(phone || '').replace(/\D/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
+// Полный телефон проверяется одинаково при приёме заявки и в списке дублей CRM.
 function contactKeys(email?: string, phone?: string, telegram?: string) {
   return {
     email: String(email || '').trim().toLowerCase(),
-    phone: normalizePhoneKey(phone),
+    phone: leadPhoneIdentity(phone),
     telegram: String(telegram || '').trim().toLowerCase().replace(/^@/, ''),
   };
 }
@@ -142,8 +125,17 @@ function buildLeadExternalIdSeed(lead: LeadRecord): string {
 
 async function getTableColumns(db: D1Database, table: string): Promise<Set<string>> {
   if (!/^[a-zA-Z0-9_]+$/.test(table)) throw new Error(`Invalid table name: ${table}`);
+  const now = Date.now();
+  let schema = leadSchemaCache.get(db);
+  const entry = schema?.get(table);
+  if (entry && entry.expiresAt > now) return entry.columns;
   const result = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
-  return new Set((result.results || []).map((column) => column.name).filter(Boolean));
+  const columns = new Set((result.results || []).map((column) => column.name).filter(Boolean));
+  if (columns.size) {
+    if (!schema) { schema = new Map(); leadSchemaCache.set(db, schema); }
+    schema.set(table, { columns, expiresAt: now + 60_000 });
+  }
+  return columns;
 }
 
 function changedRows(result: unknown): number {
@@ -243,17 +235,26 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
         //
         // Пустой ключ не участвует в сравнении: иначе все заявки без телефона
         // совпали бы между собой.
-        const match = await db.prepare(
-          `SELECT id, submissions_count${stageColumn}
+        // The 0039 backfill and older writers stored only the last ten digits. The index
+        // selects candidates; it is never proof that numbers from two countries match.
+        const legacyPhoneIndex = keys.phone ? keys.phone.slice(1).slice(-10) : null;
+        const candidates = await db.prepare(
+          `SELECT id, email, phone, telegram_username, submissions_count${stageColumn}
            FROM leads
            WHERE ${activeOnly}(
              (?1 IS NOT NULL AND dedupe_email = ?1)
-             OR (?2 IS NOT NULL AND dedupe_phone = ?2)
+             OR (?2 IS NOT NULL AND dedupe_phone IN (?2, ?4))
              OR (?3 IS NOT NULL AND dedupe_telegram = ?3)
            )
-           ORDER BY id DESC LIMIT 1`,
-        ).bind(keys.email || null, keys.phone || null, keys.telegram || null)
-          .first<{ id: number; submissions_count: number; pipeline_stage?: string }>();
+           ORDER BY CASE WHEN dedupe_email = ?1 OR dedupe_telegram = ?3 OR dedupe_phone = ?2 THEN 0 ELSE 1 END,
+                    id DESC LIMIT 64`,
+        ).bind(keys.email || null, keys.phone || null, keys.telegram || null, legacyPhoneIndex)
+          .all<{id:number;email?:string;phone?:string;telegram_username?:string;submissions_count:number;pipeline_stage?:string}>();
+        const match = (candidates.results || []).find(row => {
+          const saved = contactKeys(row.email, row.phone, row.telegram_username);
+          return (keys.email && keys.email === saved.email) || (keys.telegram && keys.telegram === saved.telegram)
+            || (keys.phone && keys.phone === saved.phone);
+        });
         if (match) {
           existing = {
             id: match.id,
@@ -372,14 +373,16 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
         // обновилось само поле, и не затираем пустым.
         set.push(
           'dedupe_email = CASE WHEN ? IS NOT NULL THEN ? ELSE dedupe_email END',
-          'dedupe_phone = CASE WHEN ? IS NOT NULL THEN ? ELSE dedupe_phone END',
+          // Обновлять ключ именно тогда, когда обновляется исходный телефон.
+          // Если новый номер без явного кода страны, старый ключ должен стать NULL.
+          "dedupe_phone = CASE WHEN ? != '' THEN ? ELSE dedupe_phone END",
           'dedupe_telegram = CASE WHEN ? IS NOT NULL THEN ? ELSE dedupe_telegram END',
         );
         // Значение дважды: остальной запрос собран на обычных '?', и смешивать
         // их с нумерованными параметрами в одном операторе нельзя.
         values.push(
           keys.email || null, keys.email || null,
-          keys.phone || null, keys.phone || null,
+          lead.phone || '', keys.phone || null,
           keys.telegram || null, keys.telegram || null,
         );
       }

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { build } from 'esbuild';
+import { freshDatabase, D1Database } from './test-helpers/d1-memory.js';
 
 /**
  * Поиск дублей заявки по индексу (миграция 0039).
@@ -14,7 +16,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const MIGRATION = readFileSync(new URL('../migrations/0039_leads_dedupe_index.sql', import.meta.url), 'utf8');
 
-// Ровно те же правила, что в functions/_lib/leads.ts.
+// Исторические правила миграции 0039: короткий ключ служит только поиску кандидатов.
 function contactKeys(email, phone, telegram) {
   const digits = String(phone || '').replace(/\D/g, '');
   return {
@@ -119,4 +121,39 @@ test('индексы созданы и покрывают поиск', () => {
     'EXPLAIN QUERY PLAN SELECT id FROM leads WHERE dedupe_phone = ?',
   ).all().map((row) => row.detail).join(' ');
   assert.match(plan, /idx_leads_dedupe_phone/, `ожидался поиск по индексу, план: ${plan}`);
+});
+
+test('phone matching preserves country and validates original number behind a legacy suffix', async t => {
+  const code = await build({stdin:{contents:"export {storeLead} from './functions/_lib/leads'; export {findDuplicateGroups} from './src/app/components/admin/leadDuplicates';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+  const {storeLead, findDuplicateGroups} = await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].text).toString('base64'));
+  const sqlite=freshDatabase(); t.after(()=>sqlite.close()); const env={DB:new D1Database(sqlite)};
+  let sequence=0;const add=(phone,extra={})=>storeLead(env,{event_id:'phone-fixture-'+(++sequence),name:'Fixture',phone,...extra});
+  const ru=await add('+7 (999) 123-45-67'), us=await add('+1 999 123-4567');
+  assert.notEqual(ru.leadId,us.leadId); assert.equal((await add('0079991234567')).leadId,ru.leadId);
+  const kz=await add('+7 (701) 234-56-78');assert.notEqual(kz.leadId,ru.leadId);assert.equal((await add('+7-701-234-5678')).leadId,kz.leadId);
+  const uz=await add('+998 90 123 45 67');
+  sqlite.prepare('UPDATE leads SET dedupe_phone=? WHERE id=?').run('8901234567',uz.leadId);
+  const other=await add('+1 890 123 4567');assert.notEqual(other.leadId,uz.leadId);
+  sqlite.prepare('UPDATE leads SET dedupe_phone=? WHERE id=?').run('8901234567',other.leadId);
+  assert.equal((await add('00998-90-123-45-67')).leadId,uz.leadId);
+  assert.equal(sqlite.prepare('SELECT dedupe_phone FROM leads WHERE id=?').get(uz.leadId).dedupe_phone,'+998901234567');
+  const bare=await add('90 123 45 67');assert.notEqual(bare.leadId,uz.leadId);
+  const named=await add('90 123 45 67',{email:'fixture@example.test'});assert.equal((await add('90 123 45 67',{email:'FIXTURE@example.test'})).leadId,named.leadId);
+  const groups=findDuplicateGroups([{id:1,phone:'+998 90 123 45 67'},{id:2,phone:'+1 890 123 4567'},{id:3,phone:'00998 (90) 123-45-67'},{id:4,phone:'90 123 45 67'}]);
+  assert.deepEqual(groups.map(g=>g.map(x=>x.id)),[[1,3]]);
+
+  // Same email retains the existing phone when input omitted. If a replacement
+  // is present but ambiguous, do not let a stale indexed number block new leads.
+  const original = await add('+998 91 111 22 33',{email:'change@example.test'});
+  const info = () => ({...sqlite.prepare('SELECT phone,dedupe_phone FROM leads WHERE id=?').get(original.leadId)});
+  assert.equal((await add('',{email:'change@example.test'})).leadId,original.leadId);
+  assert.deepEqual(info(),{phone:'+998 91 111 22 33',dedupe_phone:'+998911112233'});
+  assert.equal((await add('90 555 66 77',{email:'change@example.test'})).leadId,original.leadId);
+  assert.deepEqual(info(),{phone:'90 555 66 77',dedupe_phone:null});
+  const fresh = await storeLead(env,{event_id:'fixture-promoted-phone',name:'Fixture new',phone:'+998911112233'});
+  assert.equal(fresh.durable,true);
+  assert.notEqual(fresh.leadId,original.leadId);
+  const retry = await storeLead(env,{event_id:'fixture-promoted-phone',name:'Fixture new',phone:'+998911112233'});
+  assert.equal(retry.duplicate,true);
+  assert.equal(retry.leadId,fresh.leadId);
 });

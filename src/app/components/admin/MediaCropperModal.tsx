@@ -1,5 +1,5 @@
 import AdminOverlay from './AdminOverlay';
-import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useDialogFocus, useDialogScrollLock } from '../hooks/useDialogFocus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check, Crop, Download, RefreshCw, X, ZoomIn,
@@ -101,13 +101,7 @@ export default function MediaCropperModal({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageElementRef = useRef<HTMLImageElement | null>(null);
-  const revokeTimerRef = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (revokeTimerRef.current !== null) {
-      window.clearTimeout(revokeTimerRef.current);
-      revokeTimerRef.current = null;
-    }
-  }, []);
+  useDialogScrollLock(isOpen && Boolean(file));
   // Общий механизм диалогов админки (DA-133): фокус переходит в окно,
   // Tab не уходит на страницу под ним, Escape закрывает, фокус возвращается
   // на кнопку, которой окно открыли. Пока файл сохраняется, Escape молчит.
@@ -328,11 +322,8 @@ export default function MediaCropperModal({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      if (revokeTimerRef.current !== null) window.clearTimeout(revokeTimerRef.current);
-      revokeTimerRef.current = window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-        revokeTimerRef.current = null;
-      }, 1000);
+      // Each export owns its URL, including downloads followed by a dialog close.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       notify.success('Файл скачан на диск');
     } catch {
       notify.error('Не удалось скачать файл');
@@ -362,10 +353,8 @@ export default function MediaCropperModal({
           <div className="admin-cropper-title-row">
             <Crop className="admin-cropper-icon text-blue-400" size={20} aria-hidden="true" />
             <div>
-              <h3 className="admin-cropper-title">Кадрирование и форматы: {file.name}</h3>
-              <p className="admin-cropper-subtitle">
-                Генерация оптимизированных вариантов изображения под стандартные форматы рекламы и блога.
-              </p>
+              <h3 className="admin-cropper-title">Кадрирование и форматы</h3>
+              <p className="admin-cropper-subtitle" title={file.name}>{file.name}</p>
             </div>
           </div>
           <button
@@ -389,7 +378,8 @@ export default function MediaCropperModal({
                   Не удалось загрузить изображение для кадрирования (CORS или недоступный URL).
                 </div>
               ) : (
-                <div className="admin-cropper-canvas-wrapper">
+                <div className="admin-cropper-canvas-wrapper" aria-busy={!naturalSize}>
+                  {!naturalSize && <span role="status" className="admin-cropper-loading">Загрузка изображения…</span>}
                   <canvas ref={canvasRef} className="admin-cropper-canvas" />
                   {/* Сетка третей поверх Canvas */}
                   <div className="admin-cropper-grid-overlay" aria-hidden="true">
@@ -429,6 +419,7 @@ export default function MediaCropperModal({
                   <button
                     key={p.id}
                     type="button"
+                    aria-pressed={selectedPreset === p.id}
                     className={`admin-cropper-preset-btn ${selectedPreset === p.id ? 'admin-cropper-preset-btn--active' : ''}`}
                     onClick={() => setSelectedPreset(p.id)}
                   >
@@ -538,7 +529,7 @@ export default function MediaCropperModal({
               type="button"
               className="admin-button"
               onClick={() => void handleDownload()}
-              disabled={processing || imageError}
+              disabled={processing || imageError || !naturalSize}
               title="Скачать результат на компьютер"
             >
               <Download size={15} aria-hidden="true" />
@@ -559,7 +550,7 @@ export default function MediaCropperModal({
               type="button"
               className="admin-button admin-button--primary"
               onClick={() => void handleSaveToMedia()}
-              disabled={processing || imageError}
+              disabled={processing || imageError || !naturalSize}
             >
               {processing ? (
                 <>

@@ -273,6 +273,8 @@ async function invalidateLockDependentCaches(
   const baseUrl = siteUrl(env, request);
   const targets = [
     `${baseUrl}/api/page-locks`,
+    `${baseUrl}/blog/`,
+    `${baseUrl}/cases/`,
     `${baseUrl}/sitemap.xml`,
     `${baseUrl}/feed.xml`,
     `${baseUrl}/llms.txt`,

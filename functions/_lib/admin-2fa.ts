@@ -16,6 +16,8 @@ export interface Admin2faState {
   /** Защита включена: без кода в админку не пускать. */
   enabled: boolean;
   secret: string;
+  /** Compare-and-swap token for concurrent settings writes. Never return to the client. */
+  storedSecret: string;
   backupCodeHashes: string[];
   lastStep: number;
   backupCodesLeft: number;
@@ -25,6 +27,7 @@ const EMPTY_STATE: Admin2faState = {
   configured: false,
   enabled: false,
   secret: '',
+  storedSecret: '',
   backupCodeHashes: [],
   lastStep: 0,
   backupCodesLeft: 0,
@@ -76,6 +79,7 @@ function get2faDecryptSecrets(env: Env): string[] {
     env.ADMIN_2FA_ENCRYPTION_KEY,
     env.ADMIN_2FA_ENCRYPTION_KEY_PREVIOUS,
     env.ADMIN_PASSWORD,
+    env.ADMIN_PASSWORD_PREVIOUS,
   ]);
 }
 
@@ -86,7 +90,7 @@ async function get2faCipherKeyForSecret(secret: string): Promise<CryptoKey> {
 
 export async function encryptTotpSecret(env: Env, plaintext: string): Promise<string> {
   const secret = getPrimary2faSecret(env);
-  if (!secret) return plaintext;
+  if (!secret) throw new Error('2fa_encryption_key_unavailable');
   const key = await get2faCipherKeyForSecret(secret);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(plaintext);
@@ -102,10 +106,10 @@ async function decryptTotpSecretWithInfo(
 ): Promise<{ plaintext: string; usedFallbackKey: boolean }> {
   if (!stored.startsWith('enc:v1:')) return { plaintext: stored, usedFallbackKey: false };
   const parts = stored.split(':');
-  if (parts.length !== 4) return { plaintext: stored, usedFallbackKey: false };
+  if (parts.length !== 4) throw new Error('2fa_ciphertext_invalid');
   const [, , ivHex, cipherHex] = parts;
   if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]+$/i.test(cipherHex)) {
-    return { plaintext: stored, usedFallbackKey: false };
+    throw new Error('2fa_ciphertext_invalid');
   }
   const secrets = get2faDecryptSecrets(env);
   if (secrets.length === 0) return { plaintext: '', usedFallbackKey: false };
@@ -120,9 +124,10 @@ async function decryptTotpSecretWithInfo(
       const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
       return { plaintext: new TextDecoder().decode(decrypted), usedFallbackKey: idx > 0 };
     } catch {
-      // Try previous key / ADMIN_PASSWORD fallback during rotation.
+      // Try previous key / ADMIN_PASSWORD_PREVIOUS fallback during rotation.
     }
   }
+  console.error('[Admin 2FA] Не удалось расшифровать TOTP-секрет ни текущим, ни предыдущим ключом (проверьте ADMIN_2FA_ENCRYPTION_KEY_PREVIOUS / ADMIN_PASSWORD_PREVIOUS).');
   return { plaintext: '', usedFallbackKey: false };
 }
 
@@ -132,7 +137,7 @@ export async function decryptTotpSecret(env: Env, stored: string): Promise<strin
 }
 
 export async function readAdmin2faState(env: Env): Promise<Admin2faState> {
-  if (!env.DB) return EMPTY_STATE;
+  if (!env.DB) throw new Error('2fa_storage_unavailable');
 
   const row = await env.DB.prepare(
     'SELECT totp_secret, enabled_at, backup_codes, last_step FROM admin_2fa WHERE id = 1',
@@ -140,13 +145,14 @@ export async function readAdmin2faState(env: Env): Promise<Admin2faState> {
 
   if (!row?.totp_secret) return EMPTY_STATE;
 
-  const storedSecret = String(row.totp_secret);
+  let storedSecret = String(row.totp_secret);
   const { plaintext: decryptedSecret, usedFallbackKey } = await decryptTotpSecretWithInfo(env, storedSecret);
   if (usedFallbackKey && decryptedSecret) {
     try {
       const reencrypted = await encryptTotpSecret(env, decryptedSecret);
       if (reencrypted && reencrypted !== storedSecret) {
-        await env.DB.prepare('UPDATE admin_2fa SET totp_secret = ? WHERE id = 1').bind(reencrypted).run();
+        const result = await env.DB.prepare('UPDATE admin_2fa SET totp_secret = ? WHERE id = 1 AND totp_secret = ?').bind(reencrypted, storedSecret).run();
+        if(result.meta?.changes) storedSecret = reencrypted;
       }
     } catch {
       // Best-effort lazy re-encryption with the active primary key.
@@ -157,28 +163,17 @@ export async function readAdmin2faState(env: Env): Promise<Admin2faState> {
     configured: true,
     enabled: Boolean(row.enabled_at),
     secret: decryptedSecret,
+    storedSecret,
     backupCodeHashes,
     lastStep: Number(row.last_step || 0),
     backupCodesLeft: backupCodeHashes.length,
   };
 }
 
-/**
- * Включена ли двухфакторная защита — вопрос, который задаётся на каждом
- * запросе к админке.
- *
- * Значение держится в памяти воркера полминуты, чтобы не ходить в базу за
- * каждым запросом. Если база недоступна, берётся последнее известное
- * значение; если и его нет — считаем, что защита не включена, и вход
- * работает по паролю.
- *
- * Это сознательный выбор в пользу доступности: обратный вариант означал бы,
- * что сбой D1 запирает владельца снаружи собственной админки без единого
- * способа войти. Пароль при этом никуда не девается — он проверяется всегда.
- */
+/** Remember only the restrictive state; an outage never enables password-only access. */
 export async function isAdmin2faEnabled(env: Env): Promise<boolean> {
   const now = Date.now();
-  if (cachedEnabled && now - cachedEnabled.at < ENABLED_CACHE_TTL_MS) return cachedEnabled.value;
+  if (cachedEnabled?.value === true && now - cachedEnabled.at < ENABLED_CACHE_TTL_MS) return true;
 
   try {
     const state = await readAdmin2faState(env);
@@ -187,10 +182,10 @@ export async function isAdmin2faEnabled(env: Env): Promise<boolean> {
   } catch (error) {
     if (!isMissingAdmin2faSchema(error)) {
       console.error('[Admin 2FA] Не удалось прочитать состояние:', error);
-      if (cachedEnabled) return cachedEnabled.value;
+      if (cachedEnabled?.value === true) return true;
       throw error;
     }
-    return false;
+    throw error;
   }
 }
 
@@ -202,7 +197,7 @@ function forgetEnabledCache(): void {
 export async function storeAdmin2faSecret(env: Env, secret: string): Promise<void> {
   if (!env.DB) throw new Error('db_not_configured');
   const storedSecret = await encryptTotpSecret(env, secret);
-  await env.DB.prepare(
+  const result = await env.DB.prepare(
     `INSERT INTO admin_2fa (id, totp_secret, enabled_at, backup_codes, last_step, updated_at)
      VALUES (1, ?, NULL, '[]', 0, strftime('%s','now'))
      ON CONFLICT(id) DO UPDATE SET
@@ -210,25 +205,28 @@ export async function storeAdmin2faSecret(env: Env, secret: string): Promise<voi
        enabled_at = NULL,
        backup_codes = '[]',
        last_step = 0,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at WHERE admin_2fa.enabled_at IS NULL`,
   ).bind(storedSecret).run();
+  if (!result.meta?.changes) throw new Error('2fa_state_changed');
   forgetEnabledCache();
 }
 
-export async function enableAdmin2fa(env: Env, backupCodes: string[], usedStep: number): Promise<void> {
+export async function enableAdmin2fa(env: Env, backupCodes: string[], usedStep: number, storedSecret:string): Promise<void> {
   if (!env.DB) throw new Error('db_not_configured');
   const hashes = await Promise.all(backupCodes.map((code) => hashBackupCode(code)));
-  await env.DB.prepare(
+  const result = await env.DB.prepare(
     `UPDATE admin_2fa
      SET enabled_at = strftime('%s','now'), backup_codes = ?, last_step = ?, updated_at = strftime('%s','now')
-     WHERE id = 1`,
-  ).bind(JSON.stringify(hashes), usedStep).run();
+     WHERE id = 1 AND enabled_at IS NULL AND totp_secret = ?`,
+  ).bind(JSON.stringify(hashes), usedStep, storedSecret).run();
+  if(!result.meta?.changes) throw new Error('2fa_state_changed');
   forgetEnabledCache();
 }
 
-export async function disableAdmin2fa(env: Env): Promise<void> {
+export async function disableAdmin2fa(env: Env, storedSecret:string): Promise<void> {
   if (!env.DB) throw new Error('db_not_configured');
-  await env.DB.prepare('DELETE FROM admin_2fa WHERE id = 1').run();
+  const result=await env.DB.prepare('DELETE FROM admin_2fa WHERE id = 1 AND totp_secret=? AND enabled_at IS NOT NULL').bind(storedSecret).run();
+  if(!result.meta?.changes) throw new Error('2fa_state_changed');
   forgetEnabledCache();
 }
 

@@ -3,6 +3,7 @@ import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
 import { enforceRateLimit } from '../_lib/rate-limit';
 import { recordMetaDiagnostics } from '../_lib/meta-diagnostics';
+import { redactSensitiveText } from '../_lib/redact';
 import type { Env } from '../_lib/types';
 
 type DiagnosticsCheck = {
@@ -80,7 +81,7 @@ async function checkDiagnosticsTable(env: Env): Promise<DiagnosticsTableCheck> {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: redactSensitiveText(error instanceof Error ? error.message : String(error)),
     };
   }
 }
@@ -98,16 +99,19 @@ async function checkDiagnosticEvent(env: Env, eventId: string): Promise<Diagnost
     return {
       ok: false,
       found: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: redactSensitiveText(error instanceof Error ? error.message : String(error)),
     };
   }
 }
 
 async function maybeWriteProbe(request: Request, env: Env): Promise<DiagnosticsCheck & { event_id?: string; inserted?: boolean; write_result?: Awaited<ReturnType<typeof recordMetaDiagnostics>> }> {
   const url = new URL(request.url);
-  const shouldWrite = request.method === 'POST' || url.searchParams.get('write') === '1';
-
-  if (!shouldWrite) return { ok: true };
+  if (request.method !== 'POST') {
+    if (url.searchParams.get('write') === '1') {
+      return { ok: false, error: 'Write probe requires POST method.' };
+    }
+    return { ok: true };
+  }
 
   const eventId = `diagnostics-health-${crypto.randomUUID()}`;
 
@@ -146,7 +150,7 @@ async function maybeWriteProbe(request: Request, env: Env): Promise<DiagnosticsC
     return {
       ok: false,
       event_id: eventId,
-      error: error instanceof Error ? error.message : String(error),
+      error: redactSensitiveText(error instanceof Error ? error.message : String(error)),
     };
   }
 }

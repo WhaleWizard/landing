@@ -102,6 +102,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const value = Number(item.value);
     if (!Number.isFinite(value) || value < 0 || value > MAX_VALUES[metric]) continue;
 
+    const rawPath = String(item.path || '').split('?')[0].split('#')[0].trim();
+    if (/^\/(?:admin|api)(?:\/|$)/i.test(rawPath)) continue;
+
     const rating = bucket(metric, value);
     const path = normalizeVitalsPath(item.path);
     const rounded = metric === 'CLS' ? Math.round(value * 1000) / 1000 : Math.round(value);
@@ -131,6 +134,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     await env.DB.batch(statements);
+    if (Math.random() < 0.01) {
+      await env.DB.prepare("DELETE FROM web_vitals_daily WHERE day < date('now', '-90 day')").run().catch(() => undefined);
+    }
     return json({ success: true, stored: statements.length }, { headers: noStore });
   } catch {
     // Нет таблицы или сбой записи — метрика не важнее самого сайта.

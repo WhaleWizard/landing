@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState, startTransition, type CSSProperties, type ReactNode } from 'react';
+import { useIsPathHiddenInNav } from '../utils/pageLocks';
+import { Suspense, useEffect, useRef, useState, startTransition, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation, useNavigationType } from 'react-router';
 import { BarChart3, Briefcase, CheckCircle2, Search, ShoppingCart, Sparkles, Target, TrendingUp, Users, Zap } from 'lucide-react';
 import Navbar from '../components/Navbar';
@@ -12,9 +13,9 @@ import useServiceContent from '../hooks/useServiceContent';
 import { applyLandingLayout, normalizeLandingSections, type LandingLayout } from '../data/landingLayout';
 import { LandingVisibility } from '../hooks/useLandingVisibility';
 import { useAmbientVisibility } from '../components/hooks/useAmbientVisibility';
-import { onUserScrollIntent } from '../utils/scrollRestoration';
+import { alignDeferredAnchor, precedesDeferredHashTarget } from '../utils/deferredAnchor';
 import { preloadable } from '../utils/preloadable';
-import { memoizedImport } from '../utils/memoizedImport';
+import { lazyWithRetry, memoizedImport } from '../utils/memoizedImport';
 import { useWarmSections } from '../utils/sectionWarmup';
 import { hasGeneratedFirstScreen } from '../utils/firstScreen';
 import { isBotUserAgent } from '../utils/isBotUserAgent';
@@ -34,17 +35,17 @@ import AccentTitle from '../components/AccentTitle';
 import '../../styles/service-practice.css';
 
 const loadServices = memoizedImport(() => import('../components/Services'));
-const Services = lazy(loadServices);
+const Services = lazyWithRetry(loadServices);
 const loadCases = memoizedImport(() => import('../components/Cases'));
-const Cases = lazy(loadCases);
+const Cases = lazyWithRetry(loadCases);
 const loadCallToAction = memoizedImport(() => import('../components/CallToAction'));
-const CallToAction = lazy(loadCallToAction);
+const CallToAction = lazyWithRetry(loadCallToAction);
 const loadTestimonials = memoizedImport(() => import('../components/Testimonials'));
-const Testimonials = lazy(loadTestimonials);
+const Testimonials = lazyWithRetry(loadTestimonials);
 const loadLandingForm = memoizedImport(() => import('../components/LandingForm'));
-const LandingForm = lazy(loadLandingForm);
+const LandingForm = lazyWithRetry(loadLandingForm);
 const loadFooter = memoizedImport(() => import('../components/Footer'));
-const Footer = lazy(loadFooter);
+const Footer = lazyWithRetry(loadFooter);
 
 const SERVICE_SECTION_LOADERS = [
   loadServices,
@@ -1016,6 +1017,7 @@ function SectionSkeleton({ heights }: { heights: DeferredSectionHeights }) {
   return (
     <div
       className="w-full px-4 py-14 min-h-[var(--deferred-height-mobile)] max-[359px]:min-h-[var(--deferred-height-mobile-narrow)] md:min-h-[var(--deferred-height-tablet)] lg:min-h-[var(--deferred-height-desktop)]"
+      data-home-placeholder=""
       style={style}
       aria-hidden="true"
     >
@@ -1088,7 +1090,7 @@ function DeferredSection({
 
     const mount = () => startTransition(() => setShouldRender(true));
     const mountForHash = () => {
-      if (hashTargetsSection(anchorId)) mount();
+      if (precedesDeferredHashTarget(section)) mount();
     };
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     const rootMargin = isMobile ? '950px 0px' : '1100px 0px';
@@ -1116,78 +1118,20 @@ function DeferredSection({
       window.removeEventListener('hashchange', mountForHash);
       window.removeEventListener('beforeprint', mount);
     };
-  }, [anchorId, shouldRender]);
+  }, [anchorId, location.hash, location.key, shouldRender]);
 
   useEffect(() => {
     const shouldAlignHash = navigationType !== 'POP' || location.key === 'default';
     if (!shouldAlignHash || !shouldRender || !anchorId || !hashTargetsSection(anchorId)) return;
 
-    let frame = 0;
-    let attempts = 0;
-    let stableFrames = 0;
-    let previousHeight = -1;
-    let cancelled = false;
-    const stopIntentListener = onUserScrollIntent(() => {
-      cancelled = true;
-      window.cancelAnimationFrame(frame);
-    });
-    const navHeight = typeof document !== 'undefined' ? (document.querySelector('nav')?.getBoundingClientRect().height || 80) : 80;
-    const alignToHashTarget = () => {
-      if (cancelled) return;
-      const target = document.getElementById(anchorId);
-      if (target) {
-        // The section sits below a fixed navbar. `scrollIntoView({ block:
-        // start })` puts its heading behind that navbar on a direct cold hash
-        // load, while the same navigation from the menu already reserves the
-        // header gutter. Keep both paths visually aligned.
-        // navHeight is cached outside the RAF loop to prevent per-frame forced reflows
-        const targetTop = target.getBoundingClientRect().top;
-        const y = targetTop + window.scrollY - navHeight - 8;
-        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        const nextY = Math.min(Math.max(0, y), maxScroll);
-        if (Math.abs(targetTop - (navHeight + 8)) > 1) {
-          window.scrollTo({ top: nextY, left: 0, behavior: 'auto' });
-        }
-
-        // Moving to a later anchor wakes the preceding deferred sections. A
-        // single alignment pass would be undone when one of those sections
-        // replaces its shorter skeleton with real content. Re-check the
-        // document for a few stable frames so the target survives that handoff.
-        const height = document.documentElement.scrollHeight;
-        if (height === previousHeight) stableFrames += 1;
-        else {
-          previousHeight = height;
-          stableFrames = 0;
-        }
-        attempts += 1;
-        // Give the first lazy section above the target time to wake after the
-        // scroll itself. Four stable frames can otherwise finish before its
-        // chunk response arrives, leaving a later anchor displaced by the
-        // section's real height.
-        if ((stableFrames >= 4 && attempts >= 30) || attempts >= 75) {
-          stopIntentListener();
-          return;
-        }
-        frame = window.requestAnimationFrame(alignToHashTarget);
-        return;
-      }
-
-      attempts += 1;
-      if (attempts < 75) frame = window.requestAnimationFrame(alignToHashTarget);
-      else stopIntentListener();
-    };
-
-    frame = window.requestAnimationFrame(alignToHashTarget);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(frame);
-      stopIntentListener();
-    };
-  }, [anchorId, location.key, navigationType, shouldRender]);
+    const section = sectionRef.current;
+    if (section) return alignDeferredAnchor(anchorId, section);
+  }, [anchorId, location.hash, location.key, navigationType, shouldRender]);
 
   return (
     <section
       ref={sectionRef}
+      data-home-section="" data-home-anchor={anchorId}
       id={shouldRender ? undefined : anchorId}
     >
       {shouldRender ? (
@@ -1205,6 +1149,9 @@ function DeferredSection({
 // внутренняя перелинковка, поэтому видна всем; стили — service-practice.css.
 function ServicePracticeLinks({ service, theme }: Pick<ServiceLandingPageProps, 'service' | 'theme'>) {
   const content = serviceSearchContent[service];
+  const hidden = useIsPathHiddenInNav();
+  const links = content.links.filter(({href}) => !hidden(href));
+  if (!links.length) return null;
   const style = { '--practice-from': theme.primary, '--practice-to': theme.accent } as CSSProperties;
   return (
     <section aria-labelledby="service-practice-title" className="ww-practice" style={style}>
@@ -1214,7 +1161,7 @@ function ServicePracticeLinks({ service, theme }: Pick<ServiceLandingPageProps, 
           <AccentTitle prefix={content.title} />
         </h2>
         <ul className="ww-practice__links">
-          {content.links.map(({ href, label }) => (
+          {links.map(({ href, label }) => (
             <li key={href}>
               <Link to={href} className="ww-practice__link">
                 <span>{label}</span>
@@ -1370,12 +1317,13 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
         {service === 'meta-ads' ? (
           <MetaAdsEditorialHero content={config.hero} settledEntrance={settledEntrance} />
         ) : service === 'consult' ? (
-          <ConsultStudioHero content={config.hero} settledEntrance={settledEntrance} />
+          <ConsultStudioHero content={config.hero} settledEntrance={settledEntrance} secondaryTarget={config.hero.secondaryButton === pageConfigs.consult.hero.secondaryButton ? 'services' : 'cases'} />
         ) : (
           <Hero
             content={config.hero}
             visual={service === 'meta-apps' ? 'meta-apps' : 'default'}
             google={service === 'google-ads'}
+              secondaryTarget={service === 'online-schools' && config.hero.secondaryButton === pageConfigs[service].hero.secondaryButton ? 'services' : 'cases'}
             settledEntrance={settledEntrance}
           />
         )}

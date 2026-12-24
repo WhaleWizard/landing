@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { isScrollActivityActive } from '../utils/motionPerformance';
 import '../../styles/plexus-static.css';
@@ -72,6 +72,7 @@ type ConstellationStyle = CSSProperties & { '--plexus-w': string; '--plexus-h': 
 function PlexusConstellation({ className = '' }: { className?: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const rawGradientId = useId();
 
   // Один замер при монтировании, а не наблюдатель: узор строится в своих
   // координатах, а при повороте экрана SVG сам масштабируется viewBox-ом.
@@ -85,7 +86,7 @@ function PlexusConstellation({ className = '' }: { className?: string }) {
   if (!box) return <div ref={rootRef} aria-hidden="true" className={`plexus-static ${className}`} />;
 
   const { near, far, links } = buildConstellation(box.width, box.height, box.width * 31 + box.height * 7);
-  const gradientId = `plexus-grad-${box.width}x${box.height}`;
+  const gradientId = `plexus-grad-${rawGradientId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const style: ConstellationStyle = { '--plexus-w': `${box.width}px`, '--plexus-h': `${box.height}px` };
   const viewBox = `0 0 ${box.width} ${box.height}`;
 

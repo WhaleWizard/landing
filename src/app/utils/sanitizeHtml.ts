@@ -174,6 +174,16 @@ function withHooks(instance: Purifier): Purifier {
       return;
     }
 
+    if (attrName === 'fill' || attrName === 'stroke' || attrName === 'stop-color') {
+      const trimmed = attrValue.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+      const localRef = attrName !== 'stop-color' ? trimmed.match(/^url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)$/i) : null;
+      const safePaint = Boolean(trimmed) && trimmed.length <= 120 && (
+        localRef ? isSafeElementId(localRef[2] || '') : !UNSAFE_CSS_VALUE.test(trimmed)
+      );
+      if (!safePaint) data.keepAttr = false;
+      return;
+    }
+
     if (attrName === 'srcset') {
       if (!isAllowedSrcSet(attrValue)) data.keepAttr = false;
       return;

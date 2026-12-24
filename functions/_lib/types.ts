@@ -57,6 +57,11 @@ export interface Article {
 
 export interface Env {
   DB?: D1Database;
+  /** Dedicated private R2; never use public media as fallback. */
+  PRIVATE_DOCUMENTS?: R2Bucket;
+  ADMIN_SESSION_SIGNING_KEY?: string;
+  ADMIN_PASSWORD_PREVIOUS?: string;
+  TURNSTILE_REQUIRED?: string;
   BUCKET: R2Bucket;
   R2_PUBLIC_HOST?: string;
   USE_D1_ARTICLES?: string;
@@ -120,6 +125,9 @@ export interface Env {
   META_OUTBOX_MAX_ATTEMPTS?: string;
   // Pixel IDs
   VITE_META_PIXEL_ID?: string;
+  VITE_GA_MEASUREMENT_ID?: string;
+  VITE_YANDEX_METRIKA_ID?: string;
+  VITE_GTM_ID?: string;
   VITE_TIKTOK_PIXEL_ID?: string;
   // Уведомления о заявках в Telegram (секреты Cloudflare Pages).
   TELEGRAM_BOT_TOKEN?: string;

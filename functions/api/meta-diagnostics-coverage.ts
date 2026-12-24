@@ -3,6 +3,7 @@ import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
 import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
 import { enforceRateLimit } from '../_lib/rate-limit';
+import { redactSensitiveText } from '../_lib/redact';
 import type { Env } from '../_lib/types';
 
 const CORE_EVENTS = ['PageView', 'ViewContent', 'LeadFormView', 'FormStart', 'Lead', 'EngagedView', 'Contact'] as const;
@@ -127,7 +128,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       );
     }
     return json(
-      { success: false, error: error instanceof Error ? error.message : String(error), since, lookback_hours: hours },
+      { success: false, error: redactSensitiveText(error instanceof Error ? error.message : String(error)), since, lookback_hours: hours },
       { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );
   }

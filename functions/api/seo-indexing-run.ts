@@ -59,7 +59,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       }).catch(() => null);
     }
     let autopilotSummary: string | null = null;
-    if (result.executed || (maintenance?.ran && result.reason === 'already_ran_today')) {
+    // Sending a sitemap (even force=true) is not a Google URL inspection.
+    // Preserve the previous editorial decision until an actual inspection succeeded.
+    if (maintenance?.ran && maintenance.checkedCount > 0 && result.reason === 'already_ran_today') {
       try {
         const freshInventory = await collectIndexableInventory(env, request, waitUntil);
         const cycle = await runEditorialAutopilotCycle(env, env.DB, freshInventory.items, freshInventory.allArticles, {

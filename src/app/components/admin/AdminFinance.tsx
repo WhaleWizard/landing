@@ -1,6 +1,6 @@
 import { joinAmounts } from './AttributionCharts';
 import { WorkspacePayments } from './workspace/WorkspacePayments';
-import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
+import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorkspaceGuard';
 import { invoiceIsOverdue, invoiceReceipts, invoiceReceived, invoiceOutstanding, type WorkPayment, type WorkspaceTarget } from '../../../../shared/admin-workspace';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -263,7 +263,21 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
   const [clients, setClients] = useState<FinanceClient[]>([]);
-  const [settings, setSettings] = useState<Settings>({ tax_rate: 0, target_hourly_rate: 0, main_currency: 'USD', requisites: '' });
+  const [savedSettings, setSavedSettings] = useState<Settings | null>(null);
+  type RateField = 'tax_rate' | 'target_hourly_rate';
+  const [rateEdits, setRateEdits] = useState<Partial<Record<RateField, { expected: number; value: number }>>>({});
+  const settings: Settings = { ...(savedSettings ?? {tax_rate: 0, target_hourly_rate: 0, main_currency: 'USD', requisites: ''}),
+    ...(rateEdits.tax_rate && {tax_rate: rateEdits.tax_rate.value}),
+    ...(rateEdits.target_hourly_rate && {target_hourly_rate: rateEdits.target_hourly_rate.value}) };
+  const editRate = (field: RateField, value: number) => {
+    if (!savedSettings) return;
+    setRateEdits(current => {
+      const next = { ...current };
+      if (savedSettings[field] === value) delete next[field];
+      else next[field] = { expected: current[field]?.expected ?? savedSettings[field], value };
+      return next;
+    });
+  };
   const [today, setToday] = useState(() => new Date().toLocaleDateString('sv-SE'));
   const [loaded, setLoaded] = useState(false);
   const loadSequence = useRef(0);
@@ -318,7 +332,9 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       setExpenses(payload.expenses || []);
       setTimeEntries(payload.timeEntries || []);
       setClients(payload.clients || []);
-      if (payload.settings) setSettings(payload.settings);
+      if (payload.settings) {
+        setSavedSettings(payload.settings);
+      }
       if (payload.today) setToday(payload.today);
       setOneOffSales(payload.oneOffSales === true);
       setConnectedWorkspace(payload.connectedWorkspace === true);
@@ -350,7 +366,22 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
         day: new Date().toLocaleDateString('sv-SE'), hours: 1, note: '' });
     }
   }, [target, loaded, connectedWorkspace]);
-  useWorkspaceGuard(Boolean(invoiceDraft||expenseDraft||timeDraft||saleDraft),onRegisterLeaveGuard);
+  const rateFields = Object.keys(rateEdits) as RateField[];
+  const settingsChanged = rateFields.length > 0;
+  const settingsConflict = rateFields.some(field => Boolean(savedSettings && savedSettings[field] !== rateEdits[field]?.expected));
+  useWorkspaceGuard(Boolean(settingsChanged||invoiceDraft||expenseDraft||timeDraft||saleDraft),onRegisterLeaveGuard);
+  const beforeNavigate = useWorkspaceNavigation(onRegisterLeaveGuard);
+  const changeTab = (next: Tab) => {
+    if (next === tab) return;
+    beforeNavigate(() => {
+      if (next === 'control') setPaymentTarget(undefined);
+      setTab(next);
+    });
+  };
+  const openPayments = (invoiceId: number) => beforeNavigate(() => {
+    setPaymentTarget({section:'finance',invoiceId,nonce:Date.now()});
+    setTab('control');
+  });
 
   const request = useCallback(async (payload: Record<string, unknown>, success?: string) => {
     if(requestLock.current)return null;requestLock.current=true;
@@ -626,9 +657,9 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       </div>
 
       <div className="crm-view-switch" role="group" aria-label="Разделы финансов">
-        {connectedWorkspace && <button type="button" aria-pressed={tab==='control'} className={tab==='control'?'is-active':''} onClick={()=>{setPaymentTarget(undefined);setTab('control');}}>Контроль оплат</button>}
+        {connectedWorkspace && <button type="button" aria-pressed={tab==='control'} className={tab==='control'?'is-active':''} onClick={()=>changeTab('control')}>Контроль оплат</button>}
         {([['invoices', 'Счета'], ['totals', 'Итоги'], ['time', 'Время']] as const).map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? 'is-active' : ''} onClick={() => setTab(value)}>
+          <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? 'is-active' : ''} onClick={() => changeTab(value)}>
             {label}
           </button>
         ))}
@@ -743,7 +774,8 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                 </label>
               </div>
               <div className="finance__form-actions">
-                <button type="button" className="admin-button admin-button--primary" disabled={busy} onClick={async () => {
+                {(!(saleDraft.amount > 0) || (connectedWorkspace && !saleDraft.client_id)) && <span className="admin-hint">Укажите сумму больше нуля{connectedWorkspace ? " и клиента" : ""}.</span>}
+                <button type="button" className="admin-button admin-button--primary" disabled={busy || !(saleDraft.amount > 0) || (connectedWorkspace && !saleDraft.client_id)} onClick={async () => {
                   if (connectedWorkspace && !saleDraft.client_id) { notify.error('Выберите клиента или создайте нового'); return; }
                   if (saleDraft.amount <= 0) {
                     notify.error('Нужна сумма', 'Продажа без суммы ничего не добавит в итоги месяца.');
@@ -863,9 +895,9 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                         </td>
                         <td>
                           <div className="finance__row-actions">
-                            {connectedWorkspace ? <button type="button" className="admin-icon-button" aria-label="Открыть оплаты" title="Счёт и история оплат" onClick={()=>{setPaymentTarget({section:'finance',invoiceId:invoice.id,nonce:Date.now()});setTab('control');}}><Receipt aria-hidden="true"/></button> : invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
+                            {connectedWorkspace ? <button type="button" className="admin-icon-button" aria-label="Открыть оплаты" title="Счёт и история оплат" onClick={()=>openPayments(invoice.id)}><Receipt aria-hidden="true"/></button> : invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
                               <button type="button" className="admin-button admin-button--compact" disabled={busy}
-                                onClick={() => connectedWorkspace ? (setPaymentTarget({section:'finance',invoiceId:invoice.id,nonce:Date.now()}),setTab('control')) : void request({ action: 'mark_paid', id: invoice.id }, 'Оплата отмечена')}>
+                                onClick={() => connectedWorkspace ? openPayments(invoice.id) : void request({ action: 'mark_paid', id: invoice.id }, 'Оплата отмечена')}>
                                 {connectedWorkspace ? 'Открыть оплаты' : 'Оплачен'}
                               </button>
                             )}
@@ -907,14 +939,21 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
             </header>
             <div className="admin-crm-form-grid">
               <label className="admin-field"><span className="admin-label">Ставка налога, %</span>
-                <AdminDecimalInput className="admin-input" value={settings.tax_rate} onValueChange={(rate) => setSettings({ ...settings, tax_rate: rate ?? 0 })} />
+                <AdminDecimalInput className="admin-input" value={settings.tax_rate} onValueChange={(rate) => editRate('tax_rate', rate ?? 0)} />
               </label>
               <label className="admin-field"><span className="admin-label">Целевая ставка в час, $</span>
-                <AdminDecimalInput className="admin-input" value={settings.target_hourly_rate} onValueChange={(rate) => setSettings({ ...settings, target_hourly_rate: rate ?? 0 })} />
+                <AdminDecimalInput className="admin-input" value={settings.target_hourly_rate} onValueChange={(rate) => editRate('target_hourly_rate', rate ?? 0)} />
               </label>
             </div>
-            <button type="button" className="admin-button admin-button--primary fin-settings-save" disabled={busy}
-              onClick={() => void request({ action: 'save_settings', ...settings }, 'Настройки сохранены')}>
+            {settings.tax_rate > 100 && <p role="alert" className="admin-notice">Ставка налога не может превышать 100%.</p>}
+            {settingsConflict && <p className="admin-notice" role="alert">Эта ставка изменилась в другой вкладке. <button type="button" className="admin-button" onClick={() => setRateEdits({})}>Взять сохранённые значения</button></p>}
+            <button type="button" className="admin-button admin-button--primary fin-settings-save" disabled={busy || !settingsChanged || settingsConflict || settings.tax_rate > 100}
+              onClick={async () => {
+                const submitted = rateEdits;
+                if (await request({ action: 'update_rates', rates: submitted }, 'Настройки сохранены')) {
+                  setRateEdits(current => Object.fromEntries(Object.entries(current).filter(([key, value]) => submitted[key as RateField] !== value)));
+                } else { void load(); }
+              }}>
               <Save aria-hidden="true" /> Сохранить настройки
             </button>
           </section>
@@ -949,7 +988,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                   </label>
                 </fieldset>
                 <div className="finance__form-actions">
-                  <button type="button" className="admin-button admin-button--primary" disabled={busy} onClick={async () => {
+                  <button type="button" className="admin-button admin-button--primary" disabled={busy || !(expenseDraft.amount > 0) || !expenseDraft.day} onClick={async () => {
                     const saved = await request({ ...expenseDraft, action: 'save_expense' }, 'Расход записан');
                     if (saved) setExpenseDraft((current) => current === expenseDraft ? null : current);
                   }}>Сохранить</button>
@@ -960,7 +999,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
 
             {expenses.length > 0 && (
               <ul className="finance__list">
-                {expenses.slice(0, 15).map((expense) => (
+                {expenses.map((expense) => (
                   <li key={expense.id}>
                     <span className="finance__list-day">{expense.day}</span>
                     <span className="finance__list-main">{expense.category || 'без категории'}{expense.note ? ` · ${expense.note}` : ''}</span>
@@ -1059,7 +1098,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                   </label>
                 </fieldset>
                 <div className="finance__form-actions">
-                  <button type="button" className="admin-button admin-button--primary" disabled={busy} onClick={async () => {
+                  <button type="button" className="admin-button admin-button--primary" disabled={busy || !(timeDraft.hours > 0) || !timeDraft.day} onClick={async () => {
                     const saved = await request({ ...timeDraft, action: 'save_time' }, 'Часы записаны');
                     if (saved) setTimeDraft((current) => current === timeDraft ? null : current);
                   }}>Сохранить</button>
@@ -1095,7 +1134,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
             <section className="admin-panel adm-card">
               <header className="adm-card__head"><h3 className="admin-card-title">Последние записи</h3></header>
               <ul className="finance__list">
-                {timeEntries.slice(0, 20).map((entry) => (
+                {timeEntries.map((entry) => (
                   <li key={entry.id}>
                     <span className="finance__list-day">{entry.day}</span>
                     <span className="finance__list-main">{clientName(entry.client_id)}{entry.note ? ` · ${entry.note}` : ''}</span>

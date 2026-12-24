@@ -1,5 +1,5 @@
 import BudgetCalculator from '../components/BudgetCalculator';
-import CalculatorSeoGuide from '../components/CalculatorSeoGuide';
+import CalculatorSeoGuide, { calculatorFaqSchema } from '../components/CalculatorSeoGuide';
 import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -9,6 +9,7 @@ export default function CalculatorPage() {
   return (
     <>
       <SEO
+        jsonLd={calculatorFaqSchema('budget')}
         title="Калькулятор бюджета рекламы Google и Meta"
         description="Посчитайте, сколько нужно бюджета на рекламу в Instagram, Facebook и Google, сколько заявок и продаж он даст в трёх сценариях и сколько стоит ведение. По вашим цифрам, а не по средним по рынку."
         url="/calculator/"

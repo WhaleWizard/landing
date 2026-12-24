@@ -1,3 +1,4 @@
+import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Eye,
@@ -143,7 +144,8 @@ export default function AdminPageLocks({ password }: { password: string }) {
   const [error, setError] = useState('');
   const [migration, setMigration] = useState('');
   const [openPath, setOpenPath] = useState('');
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, { value: Draft; version: string }>>({});
+  useWorkspaceGuard(Object.keys(drafts).length > 0);
   const [savingPath, setSavingPath] = useState('');
   const writePending = useRef(false);
   const [markingPath, setMarkingPath] = useState('');
@@ -210,6 +212,17 @@ export default function AdminPageLocks({ password }: { password: string }) {
   }, [routes]);
 
   const activeRoute = routes.find((route) => route.path === openPath) || null;
+
+  const entry = drafts[openPath];
+  const draft = useMemo(() => entry?.value ?? (activeRoute ? toDraft(activeRoute) : null), [entry, activeRoute]);
+  const setDraft = (value: Draft) => {
+    if (!activeRoute) return;
+    setDrafts((old) => ({ ...old, [openPath]: { value, version: old[openPath]?.version ?? (activeRoute.updatedAt || '') } }));
+  };
+  const forgetDraft = (path: string, expected?: Draft) => setDrafts((old) => {
+    if (!(path in old) || (expected && old[path].value !== expected)) return old;
+    const next = { ...old }; delete next[path]; return next;
+  });
 
   const post = useCallback(async (body: Record<string, unknown>) => {
     const response = await fetch('/api/admin/page-locks', {
@@ -510,11 +523,9 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         onClick={() => {
                           if (isOpen) {
                             setOpenPath('');
-                            setDraft(null);
                             return;
                           }
                           setOpenPath(route.path);
-                          setDraft(toDraft(route));
                         }}
                       >
                         <Settings2 size={15} aria-hidden="true" /> Настроить
@@ -608,6 +619,7 @@ export default function AdminPageLocks({ password }: { password: string }) {
                           <label className="plock-check">
                             <input
                               name="lockIncludeChildren"
+                              checked={draft.includeChildren}
                               type="checkbox"
                               onChange={(event) => setDraft({ ...draft, includeChildren: event.target.checked })}
                             />
@@ -621,6 +633,7 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         <label className="plock-check">
                           <input
                             name="lockHideInNav"
+                              checked={draft.hideInNav}
                             type="checkbox"
                             onChange={(event) => setDraft({ ...draft, hideInNav: event.target.checked })}
                           />
@@ -633,6 +646,7 @@ export default function AdminPageLocks({ password }: { password: string }) {
                         <label className="plock-check">
                           <input
                             name="lockShowSubscribe"
+                              checked={draft.showSubscribe}
                             type="checkbox"
                             onChange={(event) => setDraft({ ...draft, showSubscribe: event.target.checked })}
                           />
@@ -666,13 +680,15 @@ export default function AdminPageLocks({ password }: { password: string }) {
                           tone="primary"
                           disabled={Boolean(savingPath)}
                           onClick={() => void (async () => {
+                            if (entry && entry.version !== (route.updatedAt || '')) { notify.error('Страница изменилась в другой вкладке', 'Скопируйте свой текст и нажмите «Вернуть как было», чтобы загрузить свежие настройки.'); return; }
                             const ok = await saveRoute(route, draft);
+                            if (ok) forgetDraft(route.path, draft);
                             if (ok) notify.success('Сохранено', route.locked ? 'Заглушка обновится в течение минуты' : 'Применится, когда закроете страницу');
                           })()}
                         >
                           {savingPath === route.path ? 'Сохраняем…' : 'Сохранить'}
                         </AdminButton>
-                        <AdminButton tone="quiet" onClick={() => setDraft(toDraft(route))}>Вернуть как было</AdminButton>
+                        <AdminButton tone="quiet" onClick={() => forgetDraft(route.path)}>Вернуть как было</AdminButton>
                       </div>
 
                       {route.waiting > 0 ? (

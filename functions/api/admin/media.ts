@@ -72,10 +72,10 @@ function cleanAlt(value: unknown): string {
 }
 
 /** Подписи ко всем файлам разом: их десятки, отдельный запрос на файл лишний. */
-async function readAltTexts(env: Env): Promise<{ map: Map<string, string>; migration: string }> {
-  if (!env.DB) return { map: new Map(), migration: '' };
+async function readAltTexts(env: Env, keys: string[]): Promise<{ map: Map<string, string>; migration: string }> {
+  if (!env.DB || !keys.length) return { map: new Map(), migration: '' };
   try {
-    const rows = await env.DB.prepare('SELECT object_key, alt FROM media_alt').all<{ object_key: string; alt: string }>();
+    const rows = await env.DB.prepare('SELECT object_key, alt FROM media_alt WHERE object_key IN (SELECT value FROM json_each(?))').bind(JSON.stringify(keys)).all<{ object_key: string; alt: string }>();
     return { map: new Map((rows.results || []).map((row) => [row.object_key, row.alt])), migration: '' };
   } catch (error) {
     return { map: new Map(), migration: isMissingTableError(error) ? ALT_MIGRATION : '' };
@@ -119,15 +119,28 @@ type UsageIndex = Map<string, Set<string>>;
 
 const UPLOAD_REFERENCE = /uploads\/[^\s"'<>()\\]+/g;
 
-async function readArticleUsageRows(db: D1Database): Promise<Array<{ slug: string; title: string | null; image: string | null; content: string | null; case_data_json?: string | null }>> {
-  try {
-    const rows = await db.prepare('SELECT slug, title, image, content, case_data_json FROM articles').all<{ slug: string; title: string | null; image: string | null; content: string | null; case_data_json: string | null }>();
-    return rows.results || [];
-  } catch (error) {
-    // До миграции 0007 колонки цифр кейса нет — обложки и тексты есть всегда.
-    if (!/no such column/i.test(error instanceof Error ? error.message : String(error))) throw error;
-    const rows = await db.prepare('SELECT slug, title, image, content FROM articles').all<{ slug: string; title: string | null; image: string | null; content: string | null }>();
-    return rows.results || [];
+// Scan in SQLite, not in the Worker heap. A key is at most 1024 UTF-8 bytes
+// (up to 3072 percent-encoded characters). Return only bounded fragments
+// beginning at actual upload references, including drafts and oldest rows.
+async function readArticleUsageRows(db: D1Database): Promise<UsageSource[]> {
+  const query = async (withCases: boolean) => {
+    const source = `coalesce(image,'') || char(10) || coalesce(content,'')${withCases ? " || char(10) || coalesce(case_data_json,'')" : ''}`;
+    const result = await db.prepare(`WITH RECURSIVE
+      docs(slug,title,body) AS (SELECT slug,coalesce(nullif(title,''),slug),${source} FROM articles),
+      refs(slug,title,body,pos) AS (
+        SELECT slug,title,body,instr(body,'uploads/') FROM docs WHERE instr(body,'uploads/')>0
+        UNION ALL
+        SELECT slug,title,body,pos+6+instr(substr(body,pos+7),'uploads/') FROM refs
+        WHERE instr(substr(body,pos+7),'uploads/')>0
+      )
+      SELECT title,substr(body,pos,3073) AS fragment FROM refs`).all<{ title: string; fragment: string }>();
+    return (result.results || []).map(row => ({
+      title: row.title, haystack: row.fragment.match(/^uploads\/[^\s"'<>()\\]+/)?.[0] || '',
+    }));
+  };
+  try { return await query(true); } catch (error) {
+    if (!/no such column: (?:articles\.)?case_data_json/i.test(String(error))) throw error;
+    return query(false);
   }
 }
 
@@ -185,10 +198,7 @@ async function readUsageSources(env: Env, request: Request): Promise<UsageSource
         readSiteSectionUsageRows(env.DB),
         readWorkspaceUsageRows(env.DB),
       ]);
-      const articleSources: UsageSource[] = articleRows.map((row) => ({
-        title: String(row.title || row.slug || ''),
-        haystack: [row.image, row.content, row.case_data_json].filter(Boolean).join('\n'),
-      }));
+      const articleSources = articleRows;
       const siteSources: UsageSource[] = siteSectionRows.map((row) => ({
         title: `Раздел сайта: ${row.label || row.page_path || row.section_key}`,
         haystack: [row.draft_json, row.published_json].filter(Boolean).join('\n'),
@@ -206,7 +216,7 @@ async function readUsageSources(env: Env, request: Request): Promise<UsageSource
     }));
     let siteSources: UsageSource[] = [];
     if (env.DB) {
-      const siteSectionRows = await readSiteSectionUsageRows(env.DB).catch(() => []);
+      const siteSectionRows = await readSiteSectionUsageRows(env.DB);
       siteSources = siteSectionRows.map((row) => ({
         title: `Раздел сайта: ${row.label || row.page_path || row.section_key}`,
         haystack: [row.draft_json, row.published_json].filter(Boolean).join('\n'),
@@ -458,7 +468,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const cursor = new URL(request.url).searchParams.get('cursor') || undefined;
     const { files, markedFolders, nextCursor } = await listUploads(env, cursor);
     const [{ map: altTexts, migration: altMigration }, usageSources] = await Promise.all([
-      readAltTexts(env),
+      readAltTexts(env, files.map(file => file.key)),
       readUsageSources(env, request),
     ]);
     const usageIndex = usageSources ? buildUsageIndex(usageSources) : null;
@@ -531,7 +541,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       // раз и честно говорим, где теперь пустое место. Сохранение статьи со
       // ссылкой на уже удалённый файл сервер отклоняет сам.
       const after = await readUsageSources(env, request);
-      const lateUsage = after ? keys.flatMap((key) => usageFor(buildUsageIndex(after), key)) : [];
+      const postIndex = after && buildUsageIndex(after);
+      const lateUsage = postIndex ? keys.flatMap(key => usageFor(postIndex, key)) : [];
       // Подпись без файла не нужна, но её потеря не должна ронять удаление.
       if (env.DB) {
         try {
@@ -539,6 +550,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
             .bind(JSON.stringify(keys)).run();
         } catch { /* таблицы может не быть — это не мешает удалить файл */ }
       }
+      if (!postIndex) return json({ success: true, deleted: keys.length, warning: 'Файлы удалены, но повторно проверить использование не удалось. Обновите медиатеку.' }, { headers: noStore });
       if (lateUsage.length) {
         const titles = [...new Set(lateUsage)];
         return json({

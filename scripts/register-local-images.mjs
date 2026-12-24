@@ -68,19 +68,18 @@ ${entries}
 async function run() {
   const images = { ...readArticleImageManifest() };
 
-  const item1Url = 'https://whalewzrd.com/images/articles/meta-ads-infobiz-funnel.jpg';
-  const item1File = 'C:/Users/Asus/.gemini/antigravity/brain/94b038fa-3316-49cf-aeed-465a7057edc6/meta_ads_infobiz_funnel_png_1794575815344.jpg';
-  images[item1Url] = await processLocalImage(item1Url, item1File);
-  console.log(`✓ Image 1 processed: ${images[item1Url].id} (${images[item1Url].width}x${images[item1Url].height})`);
-
-  const item2Url = 'https://whalewzrd.com/images/articles/mobile-app-user-acquisition.jpg';
-  const item2File = 'C:/Users/Asus/.gemini/antigravity/brain/94b038fa-3316-49cf-aeed-465a7057edc6/mobile_app_user_acquisition_png_1794575834315.jpg';
-  images[item2Url] = await processLocalImage(item2Url, item2File);
-  console.log(`✓ Image 2 processed: ${images[item2Url].id} (${images[item2Url].width}x${images[item2Url].height})`);
+  const [urlInput, sourcePath, ...rest] = process.argv.slice(2);
+  if (!urlInput || !sourcePath || rest.length) {
+    throw new Error('Usage: node scripts/register-local-images.mjs <absolute-image-url> <local-image-file>');
+  }
+  const url = new URL(urlInput);
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error('Expected a public HTTPS image URL without credentials or fragment');
+  images[url.href] = await processLocalImage(url.href, sourcePath);
+  console.log('Registered an image:', images[url.href].id);
 
   writeFileSync(ARTICLE_IMAGES_MANIFEST_PATH, serializeManifest(images), 'utf8');
   writeFileSync(ARTICLE_IMAGES_GENERATED_MODULE_PATH, serializeGeneratedModule(images), 'utf8');
   console.log('✓ Manifest and generated module updated.');
 }
 
-run();
+run().catch(err => { console.error(err.message); process.exitCode = 1; });

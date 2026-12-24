@@ -1,50 +1,14 @@
-import { createServer } from 'node:http'
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs'
-import path from 'node:path'
 import { chromium } from 'playwright'
 import { STATIC_ROUTES } from '../config.js'
 
 // DA-24: сервер стенда отвечает как Cloudflare Pages — каталог с index.html
 // или 404.html с кодом 404. Раньше любой несуществующий адрес получал главную
 // с кодом 200, и проверка засчитывала её за «/privacy/» или «/glossary/».
-function resolveStaticFile(distDir, reqPath) {
-  const clean = decodeURIComponent(reqPath).replace(/\/+$/, '') || '/'
-  const candidates = clean === '/'
-    ? [path.join(distDir, 'index.html')]
-    : [path.join(distDir, clean), path.join(distDir, clean, 'index.html'), path.join(distDir, `${clean}.html`)]
-  const root = path.resolve(distDir)
-  for (const file of candidates) {
-    if (!path.resolve(file).startsWith(root)) continue
-    if (fs.existsSync(file) && fs.statSync(file).isFile()) return { file, status: 200 }
-  }
-  return { file: path.join(distDir, '404.html'), status: 404 }
-}
 
-function startStaticServer(distDir, port = 4177) {
-  return new Promise((resolve) => {
-    const server = createServer((req, res) => {
-      const reqPath = req.url.split('?')[0]
-      const { file: filePath, status } = resolveStaticFile(distDir, reqPath)
-      res.statusCode = status
 
-      const ext = path.extname(filePath)
-      const mimeTypes = {
-        '.html': 'text/html; charset=utf-8',
-        '.js': 'text/javascript; charset=utf-8',
-        '.css': 'text/css; charset=utf-8',
-        '.json': 'application/json; charset=utf-8',
-        '.woff2': 'font/woff2',
-        '.webp': 'image/webp',
-        '.png': 'image/png',
-        '.svg': 'image/svg+xml'
-      }
-      res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream')
-      res.end(fs.existsSync(filePath) ? fs.readFileSync(filePath) : 'Not found')
-    })
 
-    server.listen(port, () => resolve(server))
-  })
-}
 
 const DESKTOP_VIEWPORTS = [
   { name: '768x1024 (iPad portrait)', width: 768, height: 1024 },

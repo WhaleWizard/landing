@@ -1,62 +1,9 @@
-import { createServer } from 'node:http';
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { chromium } from 'playwright';
 
-function startStaticServer(distDir, port = 4180) {
-  return new Promise((resolve) => {
-    const server = createServer((req, res) => {
-      let reqPath = req.url.split('?')[0];
 
-      if (reqPath.startsWith('/api/')) {
-        res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
-      let filePath = path.join(distDir, reqPath);
-      if (reqPath === '/' || reqPath.endsWith('/')) filePath = path.join(filePath, 'index.html');
-      if (!fs.existsSync(filePath)) filePath = path.join(distDir, 'index.html');
-
-      const ext = path.extname(filePath);
-      const mimeTypes = {
-        '.html': 'text/html; charset=utf-8',
-        '.js': 'text/javascript; charset=utf-8',
-        '.css': 'text/css; charset=utf-8',
-        '.json': 'application/json; charset=utf-8',
-        '.woff2': 'font/woff2',
-        '.webp': 'image/webp',
-        '.png': 'image/png',
-        '.svg': 'image/svg+xml',
-      };
-
-      const contentType = mimeTypes[ext] || 'application/octet-stream';
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-
-      const content = fs.readFileSync(filePath);
-      const acceptEncoding = req.headers['accept-encoding'] || '';
-
-      // Compress text-based assets with gzip like Cloudflare edge
-      if (
-        acceptEncoding.includes('gzip') &&
-        (ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' || ext === '.svg')
-      ) {
-        res.setHeader('Content-Encoding', 'gzip');
-        const gzipped = zlib.gzipSync(content);
-        res.setHeader('Content-Length', gzipped.length);
-        res.end(gzipped);
-      } else {
-        res.setHeader('Content-Length', content.length);
-        res.end(content);
-      }
-    });
-
-    server.listen(port, () => resolve(server));
-  });
-}
 
 const STRESS_SCENARIOS = [
   {
@@ -164,7 +111,7 @@ const TARGET_ROUTES = [
 
 async function executeStressTest() {
   const port = 4180;
-  const server = await startStaticServer('dist', port);
+  const server = await startStaticServer('dist', port, { gzip: true, cacheControl: 'public, max-age=31536000, immutable', mock(path, _req, res) { if (!path.startsWith('/api/')) return false; res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'); return true; } });
   console.log(`[stress-test] Static test server running on port ${port}`);
 
   const browser = await chromium.launch({

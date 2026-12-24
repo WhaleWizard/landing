@@ -21,6 +21,8 @@ const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as con
 
 const monthFormatter = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+const dayFormatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 function currentMonth(): Date {
   return new Date(`${ownerToday().slice(0, 7)}-01T00:00:00Z`);
 }
@@ -92,7 +94,7 @@ function ArticleCalendar({
         >
           <ChevronLeft aria-hidden="true" />
         </button>
-        <strong className="article-calendar__month">{monthFormatter.format(month)}</strong>
+        <strong className="article-calendar__month" aria-live="polite">{monthFormatter.format(month)}</strong>
         <button
           type="button"
           className="admin-icon-button"
@@ -128,7 +130,8 @@ function ArticleCalendar({
               data-selected={selectedDay === key || undefined}
               disabled={items.length === 0}
               title={title}
-              aria-label={items.length ? `${day}: публикаций — ${items.length}` : String(day)}
+              aria-label={items.length ? `${dayFormatter.format(date)}: публикаций — ${items.length}` : dayFormatter.format(date)}
+              aria-current={key === todayKey ? 'date' : undefined}
               aria-pressed={items.length ? selectedDay === key : undefined}
               onClick={() => {
                 setVisibleCount(10);
@@ -161,7 +164,7 @@ function ArticleCalendar({
 
       <p className="article-calendar__note">
         <CalendarDays aria-hidden="true" />
-        {outsideNote || 'Точка — вышедшая публикация, светлая точка — запланированная.'}
+        <span>Закрашенная точка — публикация вышла, контурная — запланирована. {outsideNote}</span>
       </p>
     </section>
   );

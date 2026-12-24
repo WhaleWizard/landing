@@ -13,7 +13,6 @@ import { CountUpValue, joinAmounts } from './AttributionCharts';
 import CaseBuilderDialog from './CaseBuilderDialog';
 import type { CaseDataDraft } from './caseFromClient';
 import ClientLaunchpad from './ClientLaunchpad';
-import { uploadIdFor } from '../../utils/prepareImageUpload';
 import '../../../styles/admin-client-details.css';
 
 /**
@@ -25,7 +24,7 @@ import '../../../styles/admin-client-details.css';
  */
 
 type ClientStatus = 'active' | 'paused' | 'finished';
-type DetailSection = 'profile' | 'contract' | 'scope' | 'reports' | 'access' | 'notes';
+type DetailSection = 'profile' | 'contract' | 'scope' | 'reports' | 'access' | 'notes' | 'checklist';
 type AccessStatus = 'waiting' | 'granted' | 'revoked';
 type Health = 'ok' | 'attention' | 'critical';
 
@@ -299,18 +298,15 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   useWorkspaceGuard(Boolean(draft && (draftChanged || monthDraft || noteDraft.trim() || accessDraft.trim())), onRegisterLeaveGuard);
 
   /**
-   * Договор кладётся в ту же медиатеку, что и остальные файлы: отдельного
-   * хранилища ради одного PDF заводить незачем, а белый список типов и лимит
-   * размера там уже настроены.
+   * Новые договоры принимает только закрытый API. Ранее сохранённые ссылки
+   * не переносятся и не меняются автоматически.
    */
   const uploadContract = useCallback(async (file: File): Promise<string | null> => {
     setUploading(true);
     try {
       const form = new FormData();
       form.append('file', file);
-      const uploadId = await uploadIdFor(file);
-      if (uploadId) form.append('upload_id', uploadId);
-      const response = await fetch('/api/admin/upload', {
+      const response = await fetch('/api/admin/contract-document', {
         method: 'POST',
         headers: { 'X-Admin-Password': password },
         credentials: 'same-origin',
@@ -675,6 +671,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       { key: 'contract', title: 'Договор', icon: CircleDollarSign },
       { key: 'scope', title: 'Услуги', icon: Briefcase },
       { key: 'reports', title: 'Отчёты', icon: CalendarClock, count: months.length, pending: !!monthDraft },
+      ...(draft.id > 0 ? [{ key: 'checklist' as const, title: 'Чек-лист', icon: KeyRound }] : []),
       { key: 'access', title: 'Доступы', icon: KeyRound, count: access.length, pending: !!accessDraft.trim() },
       { key: 'notes', title: 'Памятки', icon: NotebookPen, count: notes.length, pending: !!noteDraft.trim() },
     ];
@@ -837,7 +834,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                     name="clientContractFile"
                     type="file"
                     className="sr-only"
-                    accept=".pdf,.doc,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
+                    accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,.gif,.avif"
                     disabled={uploading}
                     onChange={async (event) => {
                       const file = event.target.files?.[0];
@@ -851,18 +848,18 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                         setDraft((current) => current ? { ...current, contract_file_url: url } : current);
                         notify.success('Договор загружен', 'Не забудьте сохранить карточку.');
                       } else {
-                        notify.success('Файл загружен в медиатеку');
+                        notify.success('Файл принят в закрытое хранилище; к другой карточке он не прикреплён.');
                       }
                     }}
                   />
                 </label>
-                {draft.contract_file_url && /^https?:\/\//i.test(draft.contract_file_url) && (
+                {draft.contract_file_url && (/^https?:\/\//i.test(draft.contract_file_url) || /^\/api\/admin\/contract-document\?id=[a-f0-9-]{36}$/.test(draft.contract_file_url)) && (
                   <a className="admin-button admin-button--quiet" href={draft.contract_file_url} target="_blank" rel="noopener noreferrer">
                     <ExternalLink aria-hidden="true" /> Открыть
                   </a>
                 )}
               </div>
-              <span className="admin-hint">Файл уходит в медиатеку. Ссылку не забудьте сохранить кнопкой сверху.</span>
+              <span className="admin-hint">Новый файл хранится отдельно от публичной медиатеки. После загрузки сохраните карточку. Для внешней ссылки доступ определяется её владельцем.</span>
             </div>
           </div>
         </section>
@@ -1055,7 +1052,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
             </section>
 
             {draft.id > 0 && (
-              <ClientLaunchpad key={draft.id} clientId={draft.id} clientName={draft.name || ''} />
+              <section id="client-detail-checklist" hidden={detailSection !== 'checklist'}><ClientLaunchpad key={draft.id} clientId={draft.id} clientName={draft.name || ''} /></section>
             )}
 
             <section className="admin-panel adm-card" id="client-detail-notes" hidden={detailSection !== 'notes'}>

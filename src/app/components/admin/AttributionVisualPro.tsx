@@ -420,7 +420,7 @@ export function CohortHeatmapMatrix({
         </p>
       </header>
 
-      <div className="adm-cohort-table-wrap">
+      <div className="adm-cohort-table-wrap" role="region" aria-label="Когорты заявок по неделям" tabIndex={0}>
         <table className="adm-cohort-table">
           <thead>
             <tr>

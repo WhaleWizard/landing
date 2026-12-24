@@ -1,7 +1,8 @@
+import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { m } from 'motion/react';
 import { BarChart3, Users, Globe, TrendingUp, Sparkles, Target, Zap, Info, type LucideIcon } from 'lucide-react';
 import { useState, useRef, memo, useCallback, lazy, Suspense, useEffect, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import Modal from './Modal';
 import { useSiteSection } from '../hooks/useServiceContent';
 import { useLandingVisibility } from '../hooks/useLandingVisibility';
@@ -147,6 +148,8 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
   const { contact } = useLandingVisibility();
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(sectionContent.typography), { minFontSize: 16 });
   const serviceCards = sectionContent.cards;
+  const hidden = useIsPathHiddenInNav();
+  const landings = [['/meta-ads/', 'Meta Ads'], ['/google-ads/', 'Google Ads'], ['/meta-apps/', 'Мобильные приложения'], ['/online-schools/', 'Онлайн-школы'], ['/consult/', 'Консультация']].filter(([to]) => !hidden(to));
   const modalContent = sectionContent.detailed;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -500,6 +503,11 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
           })}
         </div>
 
+        {contentKey === 'site:home' && landings.length > 0 && (
+          <nav aria-label="Страницы услуг" className="mt-6 flex flex-wrap gap-x-4">
+            {landings.map(([to, label]) => <Link key={to} to={to} onClick={() => setIsModalOpen(false)} className="inline-flex min-h-11 items-center text-sm text-primary-text underline underline-offset-4">{label}</Link>)}
+          </nav>
+        )}
         {/* Кнопка внизу попапа (адаптивная) */}
         {contact && <div className="mt-8 pt-6 border-t border-border/50 flex justify-center">
           <button

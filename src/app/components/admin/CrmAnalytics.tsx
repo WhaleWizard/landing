@@ -267,13 +267,13 @@ export default function CrmAnalytics({ password, refreshToken, onNavigate }: {
           icon={<CircleDollarSign aria-hidden="true" />}
           title="В работе"
           value={formatMoney(totals?.openValue ?? null, currency)}
-          detail={`${formatNumber(totals?.open ?? null)} открытых сделок в активных этапах.${valueCoverage(totals?.openPriced, totals?.openWithoutValue)}`}
+          detail={`Сделок на активных этапах: ${formatNumber(totals?.open ?? null)}.${valueCoverage(totals?.openPriced, totals?.openWithoutValue)}`}
         />
         <StatTile
           icon={<Trophy aria-hidden="true" />}
           title="Выиграно в CRM"
           value={formatMoney(totals?.wonValue ?? null, currency)}
-          detail={`${formatNumber(totals?.won ?? null)} сделок закрыто в плюс.${valueCoverage(totals?.wonPriced, totals?.wonWithoutValue)}`}
+          detail={`Выигранных сделок: ${formatNumber(totals?.won ?? null)}.${valueCoverage(totals?.wonPriced, totals?.wonWithoutValue)}`}
         />
         <StatTile
           icon={<TrendingUp aria-hidden="true" />}

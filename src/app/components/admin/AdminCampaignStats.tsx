@@ -679,7 +679,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="admin-label">utm_source <span className="text-rose-400">*</span></label>
+                  <label className="admin-label" htmlFor="admin-campaign-source">utm_source <span className="text-rose-400">*</span></label>
                   <input
                     id="admin-campaign-source"
                     name="campaignSource"
@@ -690,7 +690,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                   />
                 </div>
                 <div>
-                  <label className="admin-label">utm_medium</label>
+                  <label className="admin-label" htmlFor="admin-campaign-medium">utm_medium</label>
                   <input
                     id="admin-campaign-medium"
                     name="campaignMedium"
@@ -700,7 +700,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                   />
                 </div>
                 <div>
-                  <label className="admin-label">utm_campaign <span className="text-rose-400">*</span></label>
+                  <label className="admin-label" htmlFor="admin-campaign-name">utm_campaign <span className="text-rose-400">*</span></label>
                   <input
                     id="admin-campaign-name"
                     name="campaignName"
@@ -714,7 +714,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="admin-label">Расход за день</label>
+                  <label className="admin-label" htmlFor="admin-campaign-spend">Расход за день</label>
                   <input
                     id="admin-campaign-spend"
                     name="campaignSpend"
@@ -737,7 +737,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
                   />
                 </div>
                 <div>
-                  <label className="admin-label">Клики</label>
+                  <label className="admin-label" htmlFor="admin-campaign-clicks">Клики</label>
                   <input
                     id="admin-campaign-clicks"
                     name="campaignClicks"
@@ -752,7 +752,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
               </div>
 
               <div>
-                <label className="admin-label">Показы (Impressions)</label>
+                <label className="admin-label" htmlFor="admin-campaign-impressions">Показы (Impressions)</label>
                 <input
                   id="admin-campaign-impressions"
                   name="campaignImpressions"
@@ -766,7 +766,7 @@ export default function AdminCampaignStats({ password }: { password: string }) {
               </div>
 
               <div>
-                <label className="admin-label">Заметка / Примечание</label>
+                <label className="admin-label" htmlFor="admin-campaign-notes">Заметка / Примечание</label>
                 <input
                   id="admin-campaign-notes"
                   name="campaignNotes"

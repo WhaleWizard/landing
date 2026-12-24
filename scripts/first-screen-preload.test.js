@@ -127,3 +127,12 @@ test('first-screen consumers use the same loaders that bootstrap prepares', asyn
   const routes = await readFile(new URL('../src/app/utils/routePreload.ts', import.meta.url), 'utf8');
   assert.ok(routes.includes("from './heroPreload'"), 'bootstrap must share the hero registry rather than duplicate its loaders');
 });
+
+
+test('decorative Meta Apps pedestal does not compete at high priority with the mobile phone', async () => {
+  const source = await readFile(new URL('../src/app/components/MetaAppsHeroVisual.tsx', import.meta.url), 'utf8');
+  const pedestal = source.match(/<m\.img\s+className="meta-apps-stage__stone"[\s\S]*?draggable=/)?.[0];
+  assert.ok(pedestal);
+  assert.doesNotMatch(pedestal, /fetchpriority="high"/);
+  assert.match(pedestal, /srcSet=.*pedestal-rack-mobile/);
+});

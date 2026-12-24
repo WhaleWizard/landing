@@ -14,6 +14,7 @@ export function useIdleReady(delayMs = 1500): boolean {
 
     let cancelled = false;
     let timer: number | undefined;
+    let idle: number | undefined;
     const trigger = () => {
       cleanup();
       if (cancelled || typeof window === 'undefined') return;
@@ -21,8 +22,9 @@ export function useIdleReady(delayMs = 1500): boolean {
     };
 
     const cleanup = () => {
-      if (timer !== undefined) window.clearTimeout(timer);
       if (typeof window === 'undefined') return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
       window.removeEventListener('scroll', trigger);
       window.removeEventListener('pointerdown', trigger);
       window.removeEventListener('keydown', trigger);
@@ -34,7 +36,7 @@ export function useIdleReady(delayMs = 1500): boolean {
 
     timer = window.setTimeout(() => {
       if ('requestIdleCallback' in window && typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(() => trigger());
+        idle = window.requestIdleCallback(trigger, { timeout: 1500 });
       } else {
         trigger();
       }

@@ -418,6 +418,27 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       return json({ success: true }, { headers: noStore });
     }
 
+    if (action === 'update_rates') {
+      const rates = body.rates;
+      if (!rates || typeof rates !== 'object' || Array.isArray(rates)) throw new WorkspaceError('Укажите изменённые ставки');
+      const updates: string[] = [], matches: string[] = [], values: number[] = [], expected: number[] = [];
+      for (const [field, change] of Object.entries(rates)) {
+        if ((field !== 'tax_rate' && field !== 'target_hourly_rate') || !change || typeof change !== 'object') throw new WorkspaceError('Неизвестная настройка');
+        const {value, expected: previous} = change;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (field === 'tax_rate' && value > 100)
+          || typeof previous !== 'number' || !Number.isFinite(previous) || previous < 0) throw new WorkspaceError('Некорректная ставка');
+        updates.push(field + ' = ?'); matches.push(field + ' = ?'); values.push(value); expected.push(previous);
+      }
+      if (!updates.length) throw new WorkspaceError('Нет изменённых ставок');
+      // Fixed field allowlist above; all numeric data stays bound. Preserve untouched rates and requisites.
+      const [, result] = await db.batch([
+        db.prepare('INSERT OR IGNORE INTO finance_settings(id) VALUES(1)'),
+        db.prepare('UPDATE finance_settings SET ' + updates.join(', ') + ", updated_at=datetime('now') WHERE id=1 AND " + matches.join(' AND ')).bind(...values, ...expected),
+      ]);
+      if (result.meta?.changes !== 1) return json({success:false,error:'Ставка уже изменилась. Обновите значения.'},{status:409,headers:noStore});
+      return json({ success: true }, { headers: noStore });
+    }
+
     if (action === 'save_settings') {
       const taxRate = Math.max(0, Math.min(100, Number(String(body.tax_rate ?? '').replace(',', '.')) || 0));
       const hourly = cleanAmount(body.target_hourly_rate);

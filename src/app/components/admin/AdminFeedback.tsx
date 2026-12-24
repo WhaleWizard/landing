@@ -21,16 +21,16 @@ export const notify = {
 
 export function AdminToaster({ theme }: { theme: 'light' | 'dark' }) {
   const mobile = useIsMobile();
-  const top = 'calc(var(--adm-topbar-offset, 0px) + 12px + env(safe-area-inset-top, 0px))';
+  const bottom = 'calc(12px + env(safe-area-inset-bottom, 0px))';
   return (
     <Toaster
       theme={theme}
-      position={mobile ? 'top-right' : 'bottom-right'}
-      offset={mobile ? { top } : undefined}
-      mobileOffset={{ top }}
+      position="bottom-right"
+      offset={mobile ? { bottom } : undefined}
+      mobileOffset={{ bottom }}
       closeButton
       richColors
-      toastOptions={{ style: { fontFamily: 'inherit' } }}
+      toastOptions={{ closeButtonAriaLabel: 'Закрыть уведомление', style: { fontFamily: 'inherit' } }}
     />
   );
 }

@@ -131,7 +131,8 @@ function readLocalWeeks(): Record<string, PlannerWeekData> {
 function writeLocalWeek(week: string, data: PlannerWeekData): void {
   const all = readLocalWeeks();
   all[week] = data;
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(all));
+  try { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(all)); }
+  catch { throw new Error('Не удалось сохранить неделю в браузере. Проверьте доступ к локальному хранилищу и повторите.'); }
 }
 
 function formatSavedAt(iso: string | null): string {

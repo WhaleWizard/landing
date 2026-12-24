@@ -1,24 +1,10 @@
 import { chromium } from 'playwright';
-import http from 'node:http';
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const server = http.createServer((req, res) => {
-  let reqPath = req.url.split('?')[0];
-  if (reqPath === '/' || reqPath.endsWith('/')) reqPath += 'index.html';
-  const filePath = path.join('dist', reqPath);
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-    const ext = path.extname(filePath);
-    const mime = ext === '.html' ? 'text/html' : ext === '.css' ? 'text/css' : ext === '.js' ? 'application/javascript' : ext === '.webp' ? 'image/webp' : 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': mime });
-    fs.createReadStream(filePath).pipe(res);
-  } else {
-    res.writeHead(404);
-    res.end();
-  }
-});
-
-server.listen(54321, async () => {
+const server = await startStaticServer(path.resolve('dist'), 54321);
+try {
   const browser = await chromium.launch();
   for (const [w, h] of [[360, 640], [390, 844], [412, 915]]) {
     const page = await browser.newPage({ viewport: { width: w, height: h } });
@@ -36,5 +22,6 @@ server.listen(54321, async () => {
     await page.close();
   }
   await browser.close();
+} finally {
   server.close();
-});
+}

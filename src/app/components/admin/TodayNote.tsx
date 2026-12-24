@@ -1,3 +1,4 @@
+import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NotebookPen, Plus, X } from 'lucide-react';
 import { createId } from './plannerModel';
@@ -48,6 +49,7 @@ export default function TodayNote({
 }) {
   const [items, setItems] = useState<DayNote[]>(notes);
   const [draft, setDraft] = useState('');
+  useWorkspaceGuard(Boolean(draft.trim()));
   const [saving, setSaving] = useState(false);
   const savePending = useRef(false);
   const [error, setError] = useState('');

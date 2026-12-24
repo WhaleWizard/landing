@@ -1,3 +1,4 @@
+import { safeAttributionValue, safeTrackingPath, safeTrackingUrl } from '../../../shared/tracking-url';
 import { fetchGeoPayload } from '../utils/geoLookup';
 
 import {
@@ -153,7 +154,7 @@ export function isTrackingExcludedPath(path: string): boolean {
 function isMeaningfulContentPath(path: string): boolean {
   const normalized = normalizeTrackingPath(path);
   return normalized === '/'
-    || /^\/(meta-ads|google-ads|consult|meta-apps|online-schools|blog|cases|faq|marketing-glossary|calculator|roi-calculator)(?:\/|$)/.test(normalized);
+    || /^\/(meta-ads|google-ads|consult|meta-apps|online-schools|about|blog|cases|faq|marketing-glossary|calculator|roi-calculator)(?:\/|$)/.test(normalized);
 }
 
 const DEFAULT_GTM_ID = 'GTM-T88BWXVV';
@@ -288,7 +289,7 @@ function prepareDirectAnalyticsQueues(gaId: string, ymId: number | null): void {
   if (gaId && !gaQueuePrepared) {
     const gtag = gtagShim();
     gtag('js', new Date());
-    gtag('config', gaId, { anonymize_ip: true, send_page_view: false });
+    gtag('config', gaId, { anonymize_ip: true, send_page_view: false, page_location: getTrackingPageUrl(), page_referrer: trackingReferrer() || '' });
     gaQueuePrepared = true;
   }
 
@@ -312,11 +313,12 @@ function prepareDirectAnalyticsQueues(gaId: string, ymId: number | null): void {
     const existingCounterKey = `yaCounter${ymId}` as const;
     if (typeof win[existingCounterKey] === 'undefined') {
       win.ym(ymId, 'init', {
+        defer: true,
         webvisor: true,
         clickmap: true,
         ecommerce: 'dataLayer',
-        referrer: document.referrer,
-        url: location.href,
+        referrer: trackingReferrer(),
+        url: getTrackingPageUrl(),
         accurateTrackBounce: true,
         trackLinks: true,
       });
@@ -430,6 +432,14 @@ export function updateConsentState(categories: Pick<ConsentCategories, 'analytic
     ad_personalization: categories.marketing ? 'granted' : 'denied',
   });
 
+  const ymId = getYandexMetrikaId();
+  if (!categories.analytics && ymQueuePrepared && ymId) {
+    const ym = (window as Window & { ym?: ((...args: unknown[]) => void) & { a?: unknown[][] } }).ym;
+    if (ym && Array.isArray(ym.a) && !ymLoaded) ym.a.length = 0;
+    else ym?.(ymId, 'destruct');
+    ymQueuePrepared = false;
+    lastAnalyticsReferrer = '';
+  }
   const win = window as Window & {
     fbq?: (...args: unknown[]) => void;
     ttq?: { enableCookie?: () => void; disableCookie?: () => void };
@@ -593,6 +603,7 @@ export type MetaBrowserContext = {
   wbraid?: string;
   gbraid?: string;
   yclid?: string;
+  analytics_consent?: boolean;
   marketing_consent?: boolean;
   consent_version?: number;
   consent_source?: ConsentRecord['source'];
@@ -793,9 +804,10 @@ function getOrCreateFbc(fbclid: string | undefined, fbclidSeenAt?: number): stri
 // Meta это явно разрешает; только при согласии на маркетинг.
 function trySetFbpCookie(value: string): void {
   try {
-    const host = window.location.hostname;
-    const rootDomain = host.split('.').slice(-2).join('.');
-    document.cookie = `_fbp=${encodeURIComponent(value)}; Max-Age=${90 * 24 * 60 * 60}; Path=/; Domain=.${rootDomain}; SameSite=Lax; Secure`;
+    const host = window.location.hostname.toLowerCase();
+    const isCanonicalDomain = host === 'whalewzrd.com' || host.endsWith('.whalewzrd.com');
+    const domainAttr = isCanonicalDomain ? ' Domain=.whalewzrd.com;' : '';
+    document.cookie = `_fbp=${encodeURIComponent(value)}; Max-Age=${90 * 24 * 60 * 60}; Path=/;${domainAttr} SameSite=Lax; Secure`;
   } catch {
     // cookie может быть недоступна — достаточно localStorage
   }
@@ -906,6 +918,11 @@ function captureTouchPoint(url: string): { firstTouch: TouchPoint; lastTouch: To
     }
   }
 
+  if (firstTouch?.url) {
+    const clean = safeTrackingUrl(firstTouch.url);
+    if (clean) firstTouch = { url: clean, at: firstTouch.at };
+    else firstTouch = undefined;
+  }
   if (!firstTouch?.url) {
     firstTouch = { url, at: now };
     safeWriteLocalStorage(META_FIRST_TOUCH_KEY, JSON.stringify(firstTouch));
@@ -967,7 +984,10 @@ function getAttributionWithFallback(currentUrl: URL): StoredAttribution['values'
   };
 
   const storedRecord = readStoredAttributionRecord();
-  const stored = storedRecord?.values ?? {};
+  const stored = Object.fromEntries(Object.entries(storedRecord?.values ?? {}).flatMap(([key, raw]) => {
+    const safe = safeAttributionValue(key, raw);
+    return safe ? [[key, safe]] : [];
+  })) as StoredAttribution['values'];
   const merged = { ...stored };
   let hasCurrentValue = false;
 
@@ -994,9 +1014,10 @@ function getAttributionWithFallback(currentUrl: URL): StoredAttribution['values'
   return { ...merged, fbclidAt };
 }
 
-function getConsentSnapshot(): Pick<MetaBrowserContext, 'marketing_consent' | 'consent_version' | 'consent_source' | 'consent_region' | 'consent_timestamp'> {
+function getConsentSnapshot(): Pick<MetaBrowserContext, 'analytics_consent' | 'marketing_consent' | 'consent_version' | 'consent_source' | 'consent_region' | 'consent_timestamp'> {
   const consent = loadConsent();
   return {
+    analytics_consent: consent?.categories.analytics === true,
     marketing_consent: consent?.categories.marketing === true,
     consent_version: consent?.version,
     consent_source: consent?.source,
@@ -1013,17 +1034,16 @@ function hasAnalyticsConsent(): boolean {
   return loadConsent()?.categories.analytics === true;
 }
 
-const INTERNAL_CASES_QUERY_PARAMS = ['q', 'niche', 'src', 'result', 'sort', 'from', 'all'] as const;
-
 function getTrackingPageUrl(rawUrl = window.location.href): string {
-  const url = new URL(rawUrl);
-  if (url.pathname === '/cases' || url.pathname.startsWith('/cases/')) {
-    INTERNAL_CASES_QUERY_PARAMS.forEach((param) => url.searchParams.delete(param));
-  }
-  return url.href;
+  return safeTrackingUrl(rawUrl) || window.location.origin + '/';
+}
+
+function trackingReferrer(): string | undefined {
+  return safeTrackingUrl(document.referrer, 'referrer');
 }
 
 export function getMetaBrowserContext(pagePath = window.location.pathname): MetaBrowserContext {
+  pagePath = safeTrackingPath(pagePath) || '/';
   const currentUrl = new URL(window.location.href);
   const trackingPageUrl = getTrackingPageUrl(currentUrl.href);
   const trackingUrl = new URL(trackingPageUrl);
@@ -1032,7 +1052,7 @@ export function getMetaBrowserContext(pagePath = window.location.pathname): Meta
     page_title: document.title || undefined,
     page_path: pagePath,
     page_location: `${trackingUrl.origin}${trackingUrl.pathname}`,
-    referrer: document.referrer || undefined,
+    referrer: trackingReferrer(),
     ...consentSnapshot,
     event_time: Math.floor(Date.now() / 1000),
   };
@@ -1042,7 +1062,7 @@ export function getMetaBrowserContext(pagePath = window.location.pathname): Meta
   // но не превращает отказ от маркетинга в скрытое профилирование.
   if (!consentSnapshot.marketing_consent) return baseContext;
 
-  const { fbclidAt, ...attribution } = getAttributionWithFallback(currentUrl);
+  const { fbclidAt, ...attribution } = getAttributionWithFallback(trackingUrl);
   const fbclid = attribution.fbclid;
   const { firstTouch, lastTouch } = captureTouchPoint(trackingPageUrl);
   const storedUserData = getStoredMetaUserData();
@@ -1295,6 +1315,13 @@ const SERVICE_CONTENT: Record<string, MetaPageContent> = {
     content_type: 'page',
     content_ids: ['marketing-glossary'],
   },
+  '/about': {
+    service: 'Обо мне',
+    content_name: 'About Whale Wizard page',
+    content_category: 'author_profile',
+    content_type: 'page',
+    content_ids: ['about'],
+  },
   '/privacy-policy': {
     service: 'Privacy policy',
     content_name: 'Privacy policy page',
@@ -1384,15 +1411,31 @@ function sendServerMetaEvent(payload: ServerMetaEventPayload): void {
   }).catch((err) => console.warn(`[Meta ${payload.event_name}] Server event failed`, err));
 }
 
-export function trackServiceViewContent(path: string, options: { marketing?: boolean } = {}): void {
-  if (options.marketing === false) return;
+function sendDirectFunnelAnalytics(eventName: string, params: Record<string, unknown>): void {
+  if (shouldUseTagManagerForAnalytics()) return;
+  const win = window as Window & {
+    gtag?: (...args: unknown[]) => void;
+    ym?: (...args: unknown[]) => void;
+  };
+  const gaId = getGoogleAnalyticsId();
+  const ymId = getYandexMetrikaId();
+  if (win.gtag && gaId) {
+    win.gtag('event', eventName, { send_to: gaId, ...params });
+  }
+  if (win.ym && ymId) {
+    win.ym(ymId, 'reachGoal', eventName, params);
+  }
+}
+
+export function trackServiceViewContent(path: string, options: { marketing?: boolean; analytics?: boolean } = {}): void {
   if (!isMeaningfulContentPath(path)) return;
 
   const content = getMetaPageContent(path);
-
   const eventId = createEventId();
   const browserContext = getMetaBrowserContext(path);
-  if (!browserContext.marketing_consent) return;
+  const analyticsAllowed = options.analytics !== false && hasAnalyticsConsent();
+  const marketingAllowed = options.marketing !== false && browserContext.marketing_consent;
+  if (!analyticsAllowed && !marketingAllowed) return;
 
   const eventData = {
     ...content,
@@ -1406,9 +1449,15 @@ export function trackServiceViewContent(path: string, options: { marketing?: boo
     dataLayer?: unknown[];
   };
 
-  if (Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({ event: 'view_content', event_id: eventId, ...eventData });
+  if (analyticsAllowed) {
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({ event: 'view_content', event_id: eventId, ...eventData });
+    }
+    sendDirectFunnelAnalytics('view_content', eventData);
   }
+
+  if (!marketingAllowed) return;
+  if (!browserContext.marketing_consent) return;
 
   win.fbq?.('track', 'ViewContent', eventData, { eventID: eventId });
 
@@ -1423,7 +1472,8 @@ export function trackServiceViewContent(path: string, options: { marketing?: boo
 
 export function trackFormStart(serviceSlug: string, extraData: Record<string, unknown> = {}): boolean {
   const browserContext = getMetaBrowserContext(window.location.pathname);
-  if (!browserContext.marketing_consent) return false;
+  const analyticsAllowed = hasAnalyticsConsent();
+  if (!analyticsAllowed && !browserContext.marketing_consent) return false;
 
   const eventId = createEventId();
   const serviceContent = getMetaPageContent(window.location.pathname);
@@ -1446,9 +1496,14 @@ export function trackFormStart(serviceSlug: string, extraData: Record<string, un
     dataLayer?: unknown[];
   };
 
-  if (Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({ event: 'form_start', event_id: eventId, ...eventData });
+  if (analyticsAllowed) {
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({ event: 'form_start', event_id: eventId, ...eventData });
+    }
+    sendDirectFunnelAnalytics('form_start', eventData);
   }
+
+  if (!browserContext.marketing_consent) return analyticsAllowed;
 
   win.fbq?.('trackCustom', 'FormStart', eventData, { eventID: eventId });
 
@@ -1464,16 +1519,18 @@ export function trackFormStart(serviceSlug: string, extraData: Record<string, un
 }
 
 
-const leadFormViewTracked = new Set<string>();
-const engagedViewTracked = new Set<string>();
+const leadFormViewAnalyticsTracked = new Set<string>();
+const leadFormViewMarketingTracked = new Set<string>();
+const engagedViewAnalyticsTracked = new Set<string>();
+const engagedViewMarketingTracked = new Set<string>();
+let lastAnalyticsReferrer = '';
 
 export function trackLeadFormView(serviceSlug: string): boolean {
   const browserContext = getMetaBrowserContext(window.location.pathname);
-  if (!browserContext.marketing_consent) return false;
-
   const key = `${window.location.pathname}:${serviceSlug}`;
-  if (leadFormViewTracked.has(key)) return false;
-  leadFormViewTracked.add(key);
+  const analyticsAllowed = hasAnalyticsConsent() && !leadFormViewAnalyticsTracked.has(key);
+  const marketingAllowed = browserContext.marketing_consent && !leadFormViewMarketingTracked.has(key);
+  if (!analyticsAllowed && !marketingAllowed) return false;
 
   const eventId = createEventId();
   const serviceContent = getMetaPageContent(window.location.pathname);
@@ -1491,9 +1548,16 @@ export function trackLeadFormView(serviceSlug: string): boolean {
   };
 
   const win = window as Window & { fbq?: (...args: unknown[]) => void; dataLayer?: unknown[] };
-  if (Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({ event: 'lead_form_view', event_id: eventId, ...eventData });
+  if (analyticsAllowed) {
+    leadFormViewAnalyticsTracked.add(key);
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({ event: 'lead_form_view', event_id: eventId, ...eventData });
+    }
+    sendDirectFunnelAnalytics('lead_form_view', eventData);
   }
+
+  if (!marketingAllowed) return analyticsAllowed;
+  leadFormViewMarketingTracked.add(key);
   win.fbq?.('trackCustom', 'LeadFormView', eventData, { eventID: eventId });
 
   sendServerMetaEvent({
@@ -1510,11 +1574,10 @@ export function trackLeadFormView(serviceSlug: string): boolean {
 export function trackEngagedView(reason: 'time_10s' | 'scroll_50' | 'form_view', extraData: Record<string, unknown> = {}): boolean {
   if (!isMeaningfulContentPath(window.location.pathname)) return false;
   const browserContext = getMetaBrowserContext(window.location.pathname);
-  if (!browserContext.marketing_consent) return false;
-
   const key = `${window.location.pathname}:${reason}`;
-  if (engagedViewTracked.has(key)) return false;
-  engagedViewTracked.add(key);
+  const analyticsAllowed = hasAnalyticsConsent() && !engagedViewAnalyticsTracked.has(key);
+  const marketingAllowed = browserContext.marketing_consent && !engagedViewMarketingTracked.has(key);
+  if (!analyticsAllowed && !marketingAllowed) return false;
 
   const eventId = createEventId();
   const serviceContent = getMetaPageContent(window.location.pathname);
@@ -1532,9 +1595,16 @@ export function trackEngagedView(reason: 'time_10s' | 'scroll_50' | 'form_view',
   };
 
   const win = window as Window & { fbq?: (...args: unknown[]) => void; dataLayer?: unknown[] };
-  if (Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({ event: 'engaged_view', event_id: eventId, ...eventData });
+  if (analyticsAllowed) {
+    engagedViewAnalyticsTracked.add(key);
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({ event: 'engaged_view', event_id: eventId, ...eventData });
+    }
+    sendDirectFunnelAnalytics('engaged_view', eventData);
   }
+
+  if (!marketingAllowed) return analyticsAllowed;
+  engagedViewMarketingTracked.add(key);
   win.fbq?.('trackCustom', 'EngagedView', eventData, { eventID: eventId });
 
   sendServerMetaEvent({
@@ -1550,7 +1620,8 @@ export function trackEngagedView(reason: 'time_10s' | 'scroll_50' | 'form_view',
 
 export function trackContact(channel: 'telegram' | 'whatsapp' | 'email' | 'phone' | 'social', placement: string, extraData: Record<string, unknown> = {}): boolean {
   const browserContext = getMetaBrowserContext(window.location.pathname);
-  if (!browserContext.marketing_consent) return false;
+  const analyticsAllowed = hasAnalyticsConsent();
+  if (!analyticsAllowed && !browserContext.marketing_consent) return false;
 
   const eventId = createEventId();
   const serviceContent = getMetaPageContent(window.location.pathname);
@@ -1569,9 +1640,14 @@ export function trackContact(channel: 'telegram' | 'whatsapp' | 'email' | 'phone
   };
 
   const win = window as Window & { fbq?: (...args: unknown[]) => void; dataLayer?: unknown[] };
-  if (Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({ event: 'contact', event_id: eventId, ...eventData });
+  if (analyticsAllowed) {
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({ event: 'contact', event_id: eventId, ...eventData });
+    }
+    sendDirectFunnelAnalytics('contact', eventData);
   }
+
+  if (!browserContext.marketing_consent) return analyticsAllowed;
   win.fbq?.('track', 'Contact', eventData, { eventID: eventId });
 
   sendServerMetaEvent({
@@ -1593,8 +1669,10 @@ export function trackPageView(path: string, options: { marketing?: boolean; anal
   if (isTrackingExcludedPath(path)) return;
 
   const now = Date.now();
-  const shouldTrackMarketing = options.marketing !== false;
-  const shouldTrackAnalytics = options.analytics !== false;
+  path = safeTrackingPath(path) || '/';
+  const shouldTrackMarketing = options.marketing !== false && hasMarketingConsent();
+  const shouldTrackAnalytics = options.analytics !== false && hasAnalyticsConsent();
+  if (!shouldTrackMarketing && !shouldTrackAnalytics) return;
   // Внутренний просмотр считается один раз на навигацию: при включении
   // маркетинга поверх уже учтённой аналитики уходит только событие для Meta.
   const skipStats = options.countStats === false;
@@ -1621,7 +1699,7 @@ export function trackPageView(path: string, options: { marketing?: boolean; anal
   const analyticsPagePath = `${analyticsPageUrl.pathname}${analyticsPageUrl.search}`;
 
   if (shouldTrackAnalytics) {
-    if (win.gtag && gaId) {
+    if (!shouldUseTagManagerForAnalytics() && win.gtag && gaId) {
       // Повторный `config` на смене SPA-роута не создаёт хит в GA4 (это устаревший
       // паттерн из Universal Analytics) — данные тихо не долетали до Google.
       // Нужен именно gtag('event', 'page_view', ...).
@@ -1629,13 +1707,19 @@ export function trackPageView(path: string, options: { marketing?: boolean; anal
         send_to: gaId,
         page_path: analyticsPagePath,
         page_location: analyticsPageUrl.href,
+        page_referrer: lastAnalyticsReferrer || trackingReferrer() || '',
         page_title: document.title,
       });
     }
 
-    if (win.ym && ymId) {
-      win.ym(ymId, 'hit', analyticsPagePath);
+    if (!shouldUseTagManagerForAnalytics() && win.ym && ymId) {
+      const hitReferer = lastAnalyticsReferrer || trackingReferrer();
+      win.ym(ymId, 'hit', analyticsPageUrl.href, {
+        title: document.title,
+        ...(hitReferer ? { referer: hitReferer } : {}),
+      });
     }
+    lastAnalyticsReferrer = analyticsPageUrl.href;
 
     if (Array.isArray(win.dataLayer)) {
       win.dataLayer.push({
@@ -1657,6 +1741,12 @@ export function trackPageView(path: string, options: { marketing?: boolean; anal
         stats_only: true,
       });
     }
+      if (shouldTrackAnalytics && isMeaningfulContentPath(path)) {
+        engagedViewTimerId = window.setTimeout(() => {
+          engagedViewTimerId = undefined;
+          trackEngagedView('time_10s', { engagement_seconds: 10 });
+        }, 10_000);
+      }
     return;
   }
 
@@ -1698,6 +1788,7 @@ export function trackPageView(path: string, options: { marketing?: boolean; anal
 }
 
 export function trackFaqOpen(question: string): void {
+  if (!hasAnalyticsConsent()) return;
   const win = window as Window & {
     gtag?: (...args: unknown[]) => void;
     ym?: (...args: unknown[]) => void;
@@ -1707,14 +1798,14 @@ export function trackFaqOpen(question: string): void {
   const gaId = getGoogleAnalyticsId();
   const ymId = getYandexMetrikaId();
 
-  if (win.gtag && gaId) {
+  if (!shouldUseTagManagerForAnalytics() && win.gtag && gaId) {
     win.gtag('event', 'faq_open', {
       send_to: gaId,
       faq_question: question,
     });
   }
 
-  if (win.ym && ymId) {
+  if (!shouldUseTagManagerForAnalytics() && win.ym && ymId) {
     win.ym(ymId, 'reachGoal', 'faq_open');
     win.ym(ymId, 'params', { faq_question: question });
   }
@@ -1736,30 +1827,11 @@ export function trackLead(eventId?: string, eventData: Record<string, unknown> =
     dataLayer?: unknown[];
   };
 
-  const hasLeadMarketingConsent = eventData.marketing_consent === true;
+  const hasLeadMarketingConsent = eventData.marketing_consent === true && hasMarketingConsent();
   const gaId = getGoogleAnalyticsId();
   const ymId = getYandexMetrikaId();
 
-  if (win.gtag && gaId) {
-    win.gtag('event', 'generate_lead', { send_to: gaId });
-    win.gtag('event', 'form_submit', { send_to: gaId });
-  }
-
-  if (win.ym && ymId) {
-    win.ym(ymId, 'reachGoal', 'lead');
-    win.ym(ymId, 'reachGoal', 'form_submit');
-  }
-
-  if (Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({ event: 'lead_submitted', ...eventData, event_id: eventId });
-    win.dataLayer.push({ event: 'form_submit', ...eventData, event_id: eventId });
-  }
-
-  if (!hasLeadMarketingConsent) return;
-
-  // Browser Pixel Lead payload should be minimal and must not contain raw
-  // customer identifiers. Matching is handled by Pixel init advanced matching
-  // and by hashed identifiers in server-side CAPI.
+  // Browser analytics & Pixel Lead payload must be minimal and never contain raw PII.
   const browserLeadEventData = {
     service: eventData.service,
     service_slug: eventData.service_slug,
@@ -1768,8 +1840,27 @@ export function trackLead(eventId?: string, eventData: Record<string, unknown> =
     contact_method: eventData.contact_method,
     page_path: eventData.page_path,
     page_title: eventData.page_title,
-    page_location: eventData.page_location,
+    page_location: safeTrackingUrl(eventData.page_location),
   };
+
+  if (hasAnalyticsConsent()) {
+    if (!shouldUseTagManagerForAnalytics() && win.gtag && gaId) {
+      win.gtag('event', 'generate_lead', { send_to: gaId, ...browserLeadEventData });
+      win.gtag('event', 'form_submit', { send_to: gaId, ...browserLeadEventData });
+    }
+
+    if (!shouldUseTagManagerForAnalytics() && win.ym && ymId) {
+      win.ym(ymId, 'reachGoal', 'lead', browserLeadEventData);
+      win.ym(ymId, 'reachGoal', 'form_submit', browserLeadEventData);
+    }
+
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({ event: 'lead_submitted', ...browserLeadEventData, event_id: eventId });
+      win.dataLayer.push({ event: 'form_submit', ...browserLeadEventData, event_id: eventId });
+    }
+  }
+
+  if (!hasLeadMarketingConsent) return;
 
   // Передаём eventID 4-м аргументом fbq для дедупликации с серверным событием
   if (eventId) {
@@ -1802,7 +1893,7 @@ export function refreshLeadConsentContext(
 ): MetaBrowserContext {
   for (const key of Object.keys(captured)) delete payload[key];
   const current = getMetaBrowserContext(pagePath);
-  Object.assign(payload, current);
+  Object.assign(payload, current, { analytics_consent: hasAnalyticsConsent() });
   if (!hasAnalyticsConsent()) {
     delete payload.ga_client_id;
     delete payload.yandex_client_id;
@@ -1810,7 +1901,15 @@ export function refreshLeadConsentContext(
   return current;
 }
 
+function parseGaCookieClientId(): string | undefined {
+  const raw = getCookieValue('_ga');
+  if (!raw) return undefined;
+  const match = raw.match(/^GA\d+\.\d+\.(\d+\.\d+)$/i);
+  return match?.[1] || undefined;
+}
+
 export async function getAnalyticsClientIds(): Promise<{ ga_client_id?: string; yandex_client_id?: string }> {
+  if (!hasAnalyticsConsent()) return {};
   const win = window as Window & {
     gtag?: (...args: unknown[]) => void;
     ym?: (...args: unknown[]) => void;
@@ -1818,37 +1917,41 @@ export async function getAnalyticsClientIds(): Promise<{ ga_client_id?: string; 
 
   const gaId = getGoogleAnalyticsId();
   const ymId = getYandexMetrikaId();
+  const cookieGaId = parseGaCookieClientId();
+  const cookieYmId = getCookieValue('_ym_uid') || undefined;
 
   const gaClientId = new Promise<string | undefined>((resolve) => {
-    if (!win.gtag || !gaId) return resolve(undefined);
-    const timer = setTimeout(() => resolve(undefined), 400);
+    if (cookieGaId) return resolve(cookieGaId);
+    if (!gaLoaded || !win.gtag || !gaId) return resolve(undefined);
+    const timer = setTimeout(() => resolve(cookieGaId), 250);
     try {
       win.gtag('get', gaId, 'client_id', (clientId: string) => {
         clearTimeout(timer);
-        resolve(clientId || undefined);
+        resolve(clientId || cookieGaId);
       });
     } catch {
       clearTimeout(timer);
-      resolve(undefined);
+      resolve(cookieGaId);
     }
   });
 
   const yandexClientId = new Promise<string | undefined>((resolve) => {
-    if (!win.ym || !ymId) return resolve(undefined);
-    const timer = setTimeout(() => resolve(undefined), 400);
+    if (cookieYmId) return resolve(cookieYmId);
+    if (!ymLoaded || !win.ym || !ymId) return resolve(undefined);
+    const timer = setTimeout(() => resolve(cookieYmId), 250);
     try {
       win.ym(ymId, 'getClientID', (clientId: string) => {
         clearTimeout(timer);
-        resolve(clientId || undefined);
+        resolve(clientId || cookieYmId);
       });
     } catch {
       clearTimeout(timer);
-      resolve(undefined);
+      resolve(cookieYmId);
     }
   });
 
   const [ga_client_id, yandex_client_id] = await Promise.all([gaClientId, yandexClientId]);
-  return { ga_client_id, yandex_client_id };
+  return hasAnalyticsConsent() ? { ga_client_id, yandex_client_id } : {};
 }
 
 // Точное значение фильтра передаём во внешнюю аналитику только для заранее
@@ -1875,13 +1978,19 @@ export function isMetaSafeCaseFilterValue(value: string): boolean {
 export function trackCaseFilter(kind: 'niche' | 'source' | 'result', value: string): void {
   const win = window as Window & { fbq?: (...args: unknown[]) => void; dataLayer?: unknown[] };
   const safeValue = isMetaSafeCaseFilterValue(value) ? value : undefined;
+  const filterParams = {
+    filter_kind: kind,
+    ...(safeValue ? { filter_value: safeValue } : {}),
+  };
 
-  if (hasAnalyticsConsent() && Array.isArray(win.dataLayer)) {
-    win.dataLayer.push({
-      event: 'case_filter',
-      filter_kind: kind,
-      ...(safeValue ? { filter_value: safeValue } : {}),
-    });
+  if (hasAnalyticsConsent()) {
+    if (Array.isArray(win.dataLayer)) {
+      win.dataLayer.push({
+        event: 'case_filter',
+        ...filterParams,
+      });
+    }
+    sendDirectFunnelAnalytics('case_filter', filterParams);
   }
 
   if (!hasMarketingConsent()) return;
@@ -1894,6 +2003,7 @@ export function trackCaseFilter(kind: 'niche' | 'source' | 'result', value: stri
 }
 
 export function trackThankYouConversion(): void {
+  if (!hasAnalyticsConsent()) return;
   const win = window as Window & {
     gtag?: (...args: unknown[]) => void;
     ym?: (...args: unknown[]) => void;
@@ -1903,11 +2013,11 @@ export function trackThankYouConversion(): void {
   const gaId = getGoogleAnalyticsId();
   const ymId = getYandexMetrikaId();
 
-  if (win.gtag && gaId) {
+  if (!shouldUseTagManagerForAnalytics() && win.gtag && gaId) {
     win.gtag('event', 'thank_you_page_view', { send_to: gaId });
   }
 
-  if (win.ym && ymId) {
+  if (!shouldUseTagManagerForAnalytics() && win.ym && ymId) {
     win.ym(ymId, 'reachGoal', 'thank_you_page_view');
   }
 

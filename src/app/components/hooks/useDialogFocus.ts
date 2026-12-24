@@ -13,7 +13,7 @@ export const DIALOG_FOCUSABLE_SELECTOR = [
 function getFocusable(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR)).filter((element) => {
-    if (element.closest('[inert]')) return false;
+    if (element.tabIndex < 0 || element.closest('[inert], [hidden], [aria-hidden="true"]')) return false;
     const style = window.getComputedStyle(element);
     // Opacity is deliberately not a visibility test: a dialog can be entering
     // with opacity: 0 and still needs a real first focus target. Waiting for
@@ -104,6 +104,8 @@ export function useDialogFocus<T extends HTMLElement>(
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      const activeModal = event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"], dialog[open]');
+      if (activeModal && dialogRef.current && !activeModal.contains(dialogRef.current) && !dialogRef.current.contains(activeModal)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeRef.current();

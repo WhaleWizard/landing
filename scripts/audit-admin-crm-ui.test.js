@@ -1661,3 +1661,164 @@ test('G-30, G-31, G-32, G-37: честная плитка задач «Сего�
     window.HTMLCanvasElement.prototype.toBlob = origToBlob;
   }
 });
+
+test('календарь CRM показывает сделки за пределами первой страницы и не маскирует ошибку догрузки', async () => {
+  localStorage.setItem('ww-admin-crm-view', 'calendar');
+  const open = Array.from({length: 301}, (_, i) => boardLead(i + 1, 'new', {next_action_at: new Date().toISOString()}));
+  let fail = true;
+  const calls = mockFetch([['/api/admin/crm-leads', (address) => {
+    const q = new URL(address, 'https://local.invalid').searchParams;
+    const offset = Number(q.get('offset') || 0);
+    if (offset && fail) return {status:503, success:false, error:'Нет связи'};
+    return {success:true, leads:open.slice(offset, offset + Number(q.get('limit') || 50)), pagination:{total:open.length}, capabilities:{correctness:true},summary:{}};
+  }]]);
+  const view = await mount(leadsModule.AdminLeads, {password:'test'});
+  try {
+    await wait(340);
+    assert.ok(calls.some(c=>c.url.includes('offset=300')), 'получена вторая страница');
+    const notice = view.container.querySelector('.crm-calendar-load-error');
+    assert.ok(notice, 'частичную загрузку не выдают за полный календарь');
+    fail = false; await click(notice.querySelector('button')); await settle();
+    assert.equal(view.container.querySelector('.crm-calendar-cell__badge')?.textContent, '301');
+    const overdue = view.container.querySelector('.crm-calendar-stat.is-danger');
+    if (overdue) assert.doesNotMatch(overdue.textContent, /301\s*301/);
+    assert.equal(view.container.querySelector('.crm-calendar-load-error'),null);
+  } finally {await view.unmount();localStorage.removeItem('ww-admin-crm-view');}
+});
+
+test('поиск оплаты находит счёт по названию связанной услуги даже без заметки', async()=>{
+  const { WorkspacePayments } = await bundle(`export { WorkspacePayments } from './src/app/components/admin/workspace/WorkspacePayments';`);
+  const data={success:true,today:'2026-12-24',clients:[{id:1,name:'Тест'}],work:[{id:3,client_id:1,title:'Аудит каталога'}],tasks:[],months:[],activity:[],resources:[],invoices:[{id:7, number:'Т-7', client_id:1, work_id:3, note:'',currency:'USD',amount:100,status:'issued',payments:[]}]};
+  mockFetch([['/api/admin/workspace',data]]);
+  const view = await mount(WorkspacePayments,{password:'test'});
+  try {
+    await settle(); const search = view.container.querySelector('#ws-payments-search');
+    await type(search,'  АУДИТ КАТАЛОГА ');
+    assert.ok(buttonByText(view.container,'Т-7'),'счёт не исчезает при поиске по названию услуги');
+  } finally {await view.unmount();}
+});
+
+test('черновик поступления не сбрасывается соседним действием, сумму сверх остатка отправить нельзя', async()=>{
+  const { WorkspaceInvoice }=await bundle(`export { default as WorkspaceInvoice } from './src/app/components/admin/workspace/WorkspaceInvoice';`);
+  const invoice={id:4,number:'Т-4',client_id:null,currency:'USD',amount:100,status:'issued',payments:[]};
+  const writes=[]; const store={data:{clients:[],work:[],today:'2026-12-24',tasks:[],invoices:[invoice]},busy:false,mutate:async payload=>{writes.push(payload);return null;}};
+  const view=await mount(WorkspaceInvoice,{invoice,store,onClose(){}});
+  try {
+    await click(buttonByText(view.container,'Записать оплату')); const form=view.container.querySelector('form');
+    await type(form.querySelector('input'),'110');
+    assert.ok(buttonByText(view.container,'Записать полученную оплату').disabled);
+    assert.equal(buttonByText(view.container,'Записать оплату'),undefined,'повторное открытие не сбрасывает черновик');
+    assert.equal(buttonByText(view.container,'Напомнить себе'),undefined);
+    await act(async()=>{form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));});
+    assert.equal(writes.length,0);
+    await click(buttonByText(view.container,'Отмена'));
+    assert.ok(buttonByText(view.container,'Напомнить себе'));
+  } finally {await view.unmount();}
+});
+
+test('заголовок списка CRM согласует 1, 2, 5, 11 и 21 сделку', async()=>{
+  localStorage.setItem('ww-admin-crm-view','list');
+  try {
+    for(const [count,label] of [[1,'1 сделка'],[2,'2 сделки'],[5,'5 сделок'],[11,'11 сделок'],[21,'21 сделка']]){
+      mockFetch([['/api/admin/crm-leads',{success:true,leads:[],pagination:{total:count},capabilities:{correctness:true},summary:{}}]]);
+      const v=await mount(leadsModule.AdminLeads,{password:'test'});
+      try {await wait(320);assert.ok([...v.container.querySelectorAll('strong')].some(n=>n.textContent===label),label);}finally{await v.unmount();}
+    }
+  } finally {localStorage.removeItem('ww-admin-crm-view');}
+});
+
+test('SH-07: malformed or ambiguous prices cannot turn into another charge', () => {
+  for (const raw of ['-25000', '−25000', '1e3', '15abc', '1,234', '1,23,4', '9007199254740992'])
+    assert.deepEqual(leadsModule.parseDealValue(raw), { ok:false, value:null }, raw);
+  for (const [raw, value] of [['1,234,567', 1234567], ['1 234,56',1234.56], ['$1,234.56', 1234.56], ['0.32',0.32],['0',0]])
+    assert.deepEqual(leadsModule.parseDealValue(raw), { ok:true, value }, raw);
+});
+
+test('PL-16: unknown trend days have gaps and no fabricated period total; measured zeros remain zero', async () => {
+  const { TrendGroup } = await bundle(`export { TrendGroup } from './src/app/components/admin/AttributionCharts';`);
+  const series = [{key:'leads',label:'Заявки',slot:1}];
+  const toPoints = values => values.map((leads,i)=>({day:'2026-12-0'+(i+1),views:null,visitors:null,leads,qualified:null}));
+  const view = await mount(TrendGroup,{series,points:toPoints([5,0,null,0,8,null,3])});
+  const q = s => view.container.querySelector(s);
+  assert.equal(q('.adm-trend-panel__total').textContent,'—');
+  assert.match(q('.adm-trend__readout-note').textContent,/неполные данные/);
+  const line=q('.adm-trend__line').getAttribute('d');
+  assert.equal((line.match(/M/g)||[]).length,2,'two measured segments, no bridge or zero at missing dates');
+  assert.equal((q('.adm-trend__area').getAttribute('d').match(/Z/g)||[]).length,2);
+  assert.equal(view.container.querySelectorAll('circle.adm-trend__dot').length,1,'last isolated measurement remains a real point');
+  const graph = q('.adm-trend__svg');
+  assert.match(graph.getAttribute('aria-label'), /Данные за часть периода недоступны/);
+  const key = () => graph.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
+  await act(async () => key());
+  assert.equal(q('.adm-trend__readout-value').textContent,'—');
+  assert.equal(view.container.querySelector('g .adm-trend__dot'),null,'no cursor point in the gap');
+  await act(async () => {key();key();});
+  assert.equal(q('.adm-trend__readout-value').textContent,'0','zero is an actual measurement');
+  assert.ok(view.container.querySelector('g .adm-trend__dot'));
+  await view.rerender({series,points:toPoints([0,0,0,0,0,0,0])});
+  assert.equal(q('.adm-trend-panel__total').textContent,'0');
+  assert.ok(q('.adm-trend__flat'),'measured zeros draw a zero baseline');
+  assert.equal(q('.adm-trend__empty'),null);
+  await view.rerender({series,points:toPoints([null,null,null])});
+  assert.equal(q('.adm-trend__svg'),null);
+  await view.unmount();
+});
+
+test('PFX-CRM-N01: deal money field keeps invalid pasted text and grouped decimals until strict validation', async (t) => {
+  t.mock.method(window, 'scrollTo', () => {});
+  localStorage.setItem('ww-admin-crm-view','board');
+  const lead=boardLead(1,'new',{status:'new',deal_value:20,created_at:'2026-12-20T08:00:00Z'});
+  const payload={...crmLeadsPayload(),leads:[lead],summary:{...crmLeadsPayload().summary,stages:{new:1}},pagination:{total:1}};
+  const requests=mockFetch([
+    ['/api/admin/crm-leads',url=>url.includes('pipeline_stage=won')?{...payload,leads:[],pagination:{total:0}}:payload],
+    ['/api/admin/lead-crm',{success:true,lead,notes:[],tasks:[],tags:[],activities:[]}],
+    ['/api/admin/lead-trash',{success:true,leads:[],pagination:{total:0}}],
+  ]);
+  const view=await mount(leadsModule.AdminLeads,{password:'fixture'});
+  try {
+    await wait(340);await click(view.container.querySelector('.crm-card__main'));await settle();
+    const input=view.container.querySelector('#admin-lead-deal-value');
+    assert.ok(input);
+    const save=buttonByText(view.container,'Сохранить сделку');
+    const writes=()=>requests.filter(x=>x.url.includes('/api/admin/lead-crm')&&x.method==='POST');
+    for(const bad of ['-25000','15abc','1e3']){
+      await type(input,bad);assert.equal(input.value,bad,'display the entered string; do not silently change it');
+      await click(save);await settle();
+      assert.equal(writes().length,0,bad);assert.match(view.container.textContent,/Не удалось разобрать сумму сделки/);
+    }
+    await type(input,'1 234,56');assert.equal(input.value,'1 234,56');
+    await click(save);await settle();
+    assert.equal(writes().length,1);
+    assert.equal(writes()[0].body.deal_value,1234.56);
+  } finally { await view.unmount();localStorage.removeItem('ww-admin-crm-view'); }
+});
+
+test('PFX-CRM-N03: finance tab change cannot discard an unsubmitted receipt without confirmation', async (t) => {
+  t.mock.method(window,'scrollTo',()=>{});
+  const {Fixture}=await bundle(`
+    import AdminFinance from './src/app/components/admin/AdminFinance';
+    import { AdminConfirmProvider } from './src/app/components/admin/AdminFeedback';
+    import { createElement } from 'react';
+    const register=()=>{};
+    export const Fixture=()=>createElement(AdminConfirmProvider,null,createElement(AdminFinance,{password:'fixture',onRegisterLeaveGuard:register}));
+  `);
+  const invoice={id:41,number:'Т-41',kind:'retainer',client_id:1,work_id:3,note:'',currency:'USD',amount:100,status:'issued',payments:[]};
+  const data={success:true,today:'2026-12-24',clients:[{id:1,name:'Тест'}],work:[{id:3,client_id:1,title:'Аудит'}],tasks:[],months:[],activity:[],resources:[],invoices:[invoice]};
+  const calls=mockFetch([['/api/admin/finance',financePayload({connectedWorkspace:true})],['/api/admin/workspace',data]]);
+  const v=await mount(Fixture,{});
+  try {
+    await settle();await click(buttonByText(v.container,'Контроль оплат'));await settle();
+    await click(buttonByText(v.container,'Т-41'));await click(buttonByText(v.container,'Записать оплату'));
+    const field=v.container.querySelector('#ws-inv-payment-note');assert.ok(field);
+    await type(field,'Черновик поступления');
+    await click(buttonByText(v.container,'Счета'));await settle();
+    const modal=document.querySelector('[role="alertdialog"]');
+    assert.ok(modal,'internal finance navigation must ask before dropping the receipt draft');
+    await click(buttonByText(modal,'Отмена'));await settle();
+    assert.equal(v.container.querySelector('#ws-inv-payment-note').value,'Черновик поступления');
+    await click(buttonByText(v.container,'Счета'));await settle();
+    await click(buttonByText(document.querySelector('[role="alertdialog"]'),'Закрыть форму'));await settle();
+    assert.equal(v.container.querySelector('#ws-inv-payment-note'),null);
+    assert.deepEqual(calls.filter(x=>x.method==='POST'),[]);
+  } finally {await v.unmount();}
+});

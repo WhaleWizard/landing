@@ -76,7 +76,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         'до неё заявки негде хранить и показывать.',
       );
     }
-    return json({ success: false, error: error instanceof Error ? error.message : 'Failed to load leads' }, { status: 500, headers: noStore });
+    return json({ success: false, error: 'Failed to load leads' }, { status: 500, headers: noStore });
   }
 };
 
@@ -412,6 +412,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (error instanceof AdminCrmMigrationRequiredError) {
       return json(adminCrmMigrationResponse(error), { status: 503, headers: noStore });
     }
-    return json({ success: false, error: error instanceof Error ? error.message : 'Failed to update lead' }, { status: 500, headers: noStore });
+    return json({ success: false, error: 'Failed to update lead' }, { status: 500, headers: noStore });
   }
 };

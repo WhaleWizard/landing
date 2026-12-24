@@ -1144,7 +1144,7 @@
     min-width: 226px;
   }
 
-  .meta-apps-hero-actions button {
+  .meta-apps-hero-actions :is(a, button) {
     width: 100%;
   }
 
@@ -1282,7 +1282,7 @@
     margin-top: 14px !important;
   }
 
-  .meta-apps-hero-actions button {
+  .meta-apps-hero-actions :is(a, button) {
     height: 46px;
     padding-inline: 21px;
   }
@@ -1416,4 +1416,11 @@
   .meta-phone-events__pulse {
     display: none;
   }
+}
+
+/* Scale the 770px artwork from its actual frame width before hydration.
+   Old browsers keep the existing ResizeObserver fallback. */
+@supports (transform: scale(calc(1px / 1px))) and (width: 1cqw) {
+  .meta-phone-frame { container-type: inline-size; }
+  .meta-phone-canvas { --meta-phone-scale: calc(100cqw / 770px); }
 }

@@ -28,14 +28,32 @@ function ensureDataDir() {
   if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+// A response is not complete when its headers arrive: cover JSON body reads too.
+// The snapshot includes full article bodies. Cap decoded bytes, not just Content-Length.
+export async function fetchSnapshotJson(url, options = {}, timeoutMs = 10000, maxBytes = 64 * 1024 * 1024) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let reader;
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (Number(response.headers.get('content-length')) > maxBytes) throw new Error('Article snapshot exceeds size limit');
+    if (!response.body) throw new Error('Missing article snapshot body');
+    reader = response.body.getReader();
+    let total = 0;
+    const chunks = [];
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) throw new Error('Article snapshot exceeds size limit');
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks, total).toString('utf8').replace(/^\uFEFF/, ''));
   } finally {
-    clearTimeout(timeoutId);
+    controller.abort();
+    clearTimeout(timeout);
+    reader?.releaseLock();
   }
 }
 
@@ -183,7 +201,7 @@ async function withRetries(label, run) {
 
 async function fetchArticlesFromPublicApi() {
   return withRetries('Public articles API', async () => {
-    const response = await fetchWithTimeout(
+    const payload = await fetchSnapshotJson(
       PUBLIC_ARTICLES_URL,
       {
         headers: {
@@ -195,8 +213,6 @@ async function fetchArticlesFromPublicApi() {
       TIMEOUT_MS,
     );
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const payload = await response.json();
     return Array.isArray(payload?.articles) ? payload.articles : [];
   });
 }
@@ -205,7 +221,7 @@ async function fetchArticlesFromJsonBin() {
   const headers = buildJsonBinHeaders();
 
   return withRetries('JSONBin', async () => {
-    const response = await fetchWithTimeout(
+    const payload = await fetchSnapshotJson(
       JSONBIN_URL,
       {
         headers,
@@ -214,9 +230,6 @@ async function fetchArticlesFromJsonBin() {
       TIMEOUT_MS,
     );
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-    const payload = await response.json();
     if (Array.isArray(payload?.record)) return payload.record;
     if (Array.isArray(payload?.record?.articles)) return payload.record.articles;
     return [];

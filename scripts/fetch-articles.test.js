@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  fetchSnapshotJson,
   fallbackViolatesFreshness,
   isUsableArticleList,
   resolveArticlesForBuild,
@@ -108,4 +109,28 @@ test('strict freshness fails on fallback unless emergency fallback is explicit',
   assert.equal(fallbackViolatesFreshness(true, false), true);
   assert.equal(fallbackViolatesFreshness(true, true), false);
   assert.equal(fallbackViolatesFreshness(false, false), false);
+});
+
+
+test('article snapshot timeout includes a stalled body after headers', { timeout: 4000 }, async () => {
+  const { createServer } = await import('node:http');
+  let bodyRequested = false;
+  const server = createServer((_req, res) => {
+    bodyRequested = true;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.write('{"articles":');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await assert.rejects(fetchSnapshotJson(`http://127.0.0.1:${server.address().port}/`, {}, 400), { name: 'AbortError' });
+    assert.equal(bodyRequested, true);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('article snapshot rejects oversized bodies and decodes valid Unicode JSON', async () => {
+  await assert.rejects(fetchSnapshotJson('data:application/json,%22abcde%22', {}, 1000, 3), /size limit/);
+  assert.deepEqual(await fetchSnapshotJson('data:application/json,' + encodeURIComponent('{"title":"Привет"}')), { title: 'Привет' });
 });

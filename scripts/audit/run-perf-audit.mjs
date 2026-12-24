@@ -1,34 +1,8 @@
-import { createServer } from 'node:http'
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs'
-import path from 'node:path'
 import { chromium } from 'playwright'
 
-function startStaticServer(distDir, port = 4173) {
-  return new Promise((resolve) => {
-    const server = createServer((req, res) => {
-      let reqPath = req.url.split('?')[0]
-      let filePath = path.join(distDir, reqPath)
-      if (reqPath === '/' || reqPath.endsWith('/')) filePath = path.join(filePath, 'index.html')
-      if (!fs.existsSync(filePath)) filePath = path.join(distDir, 'index.html')
 
-      const ext = path.extname(filePath)
-      const mimeTypes = {
-        '.html': 'text/html; charset=utf-8',
-        '.js': 'text/javascript; charset=utf-8',
-        '.css': 'text/css; charset=utf-8',
-        '.json': 'application/json; charset=utf-8',
-        '.woff2': 'font/woff2',
-        '.webp': 'image/webp',
-        '.png': 'image/png',
-        '.svg': 'image/svg+xml'
-      }
-      res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream')
-      res.end(fs.readFileSync(filePath))
-    })
-
-    server.listen(port, () => resolve(server))
-  })
-}
 
 const ROUTES = [
   '/',

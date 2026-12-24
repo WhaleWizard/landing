@@ -173,7 +173,9 @@
 [data-blog-ui='true'] .blog-article-content :where(th, td) {
   border: 1px solid var(--blog-border);
   padding: 0.6rem 0.75rem;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: min(9rem, 34vw);
 }
 
 /* Touch target helper for blog buttons/interactive UI only. */

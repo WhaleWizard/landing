@@ -87,7 +87,7 @@ export default function NotFound() {
                   </span>
                   <img
                     className="nf-whale-image"
-                    src="/images/brand/whale-wizard.png"
+                    src="/images/brand/whale-wizard.webp"
                     width="640"
                     height="640"
                     alt=""

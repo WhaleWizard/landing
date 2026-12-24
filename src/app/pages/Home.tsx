@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useEffect,
   useRef,
@@ -17,7 +16,7 @@ import { applyLandingLayout, normalizeLandingSections, type LandingLayout } from
 import { LandingVisibility } from '../hooks/useLandingVisibility';
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { alignDeferredAnchor, precedesDeferredHashTarget } from '../utils/deferredAnchor';
-import { memoizedImport } from '../utils/memoizedImport';
+import { lazyWithRetry, memoizedImport } from '../utils/memoizedImport';
 import { useWarmSections } from '../utils/sectionWarmup';
 import { hasGeneratedFirstScreen } from '../utils/firstScreen';
 import { isBotUserAgent } from '../utils/isBotUserAgent';
@@ -34,23 +33,23 @@ const defaultHomeSeo = {
 const defaultHomeSettings: LandingLayout & { seo: typeof defaultHomeSeo } = { seo: defaultHomeSeo };
 
 const loadServices = memoizedImport(() => import('../components/Services'));
-const Services = lazy(loadServices);
+const Services = lazyWithRetry(loadServices);
 const loadCases = memoizedImport(() => import('../components/Cases'));
-const Cases = lazy(loadCases);
+const Cases = lazyWithRetry(loadCases);
 const loadCallToAction = memoizedImport(() => import('../components/CallToAction'));
-const CallToAction = lazy(loadCallToAction);
+const CallToAction = lazyWithRetry(loadCallToAction);
 const loadTestimonials = memoizedImport(() => import('../components/Testimonials'));
-const Testimonials = lazy(loadTestimonials);
+const Testimonials = lazyWithRetry(loadTestimonials);
 const loadBlog = memoizedImport(() => import('../components/Blog'));
-const Blog = lazy(loadBlog);
+const Blog = lazyWithRetry(loadBlog);
 const loadSocialBar = memoizedImport(() => import('../components/SocialBar'));
-const SocialBar = lazy(loadSocialBar);
+const SocialBar = lazyWithRetry(loadSocialBar);
 const loadContactForm = memoizedImport(() => import('../components/ContactForm'));
-const ContactForm = lazy(loadContactForm);
+const ContactForm = lazyWithRetry(loadContactForm);
 const loadFooter = memoizedImport(() => import('../components/Footer'));
-const Footer = lazy(loadFooter);
+const Footer = lazyWithRetry(loadFooter);
 const loadCalculatorButtons = memoizedImport(() => import('../components/CalculatorButtons'));
-const CalculatorButtons = lazy(loadCalculatorButtons);
+const CalculatorButtons = lazyWithRetry(loadCalculatorButtons);
 
 const HOME_SECTION_LOADERS = [
   loadServices,

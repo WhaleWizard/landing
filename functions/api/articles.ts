@@ -3,8 +3,12 @@ import {
   fetchArticleWithFallback,
   fetchArticleSummariesWithFallback,
   fetchArticlesWithFallback,
-  filterVisibleArticles,
+  filterVisibleArticles, shouldUseD1Articles,
 } from '../_lib/articles';
+import { streamArticleExport } from '../_lib/article-export';
+import { hasLargeArticleDataset, fetchArticleSummariesFromD1 } from '../_lib/d1';
+import { enforcePublicArticleReadLimit } from '../_lib/article-rate-limit';
+import { withManagedArticleAlt } from '../_lib/article-media-alt';
 import { json } from '../_lib/http';
 import { hasValidAdminSession } from '../_lib/admin-session';
 import { headFromGet } from '../_lib/article-page';
@@ -52,7 +56,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   // (`scripts/config.js`, `PUBLIC_ARTICLES_URL`), и она ходит без заголовков
   // авторизации. Закрыть её паролем нельзя, не сломав получение свежих статей
   // при сборке, — оставлена открытой осознанно.
-  const adminBypass = url.searchParams.has('_') && await hasValidAdminSession(request, env);
+  // An unavailable session store cannot grant the admin cache/write bypass.
+  // This public route still serves public articles as an anonymous request.
+  const adminBypass = url.searchParams.has('_') && await hasValidAdminSession(request, env).catch(() => false);
   const bypassCache = adminBypass || url.searchParams.get('cache') === 'no-store';
   const requestedSlug = String(url.searchParams.get('slug') || '').trim();
   const summaryView = url.searchParams.get('view') === 'summary';
@@ -82,6 +88,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   }
 
   try {
+    if (!adminBypass && (bypassCache || requestedSlug)) {
+      const limited = await enforcePublicArticleReadLimit(request, requestedSlug ? 'articles_detail' : 'articles_uncached', env);
+      if (limited) return limited;
+    }
+    if (!requestedSlug && !summaryView && !adminBypass && shouldUseD1Articles(env) && await hasLargeArticleDataset(env)) {
+      try {
+        const summaries = await fetchArticleSummariesFromD1(env);
+        const ordered = filterVisibleArticles(summaries).sort((a, b) => a.id - b.id);
+        const body = await streamArticleExport(env, ordered, '{"articles":[', ']}',
+          (article, previous) => (previous ? ',' : '') + JSON.stringify(article));
+        return new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': CACHE_CONTROL.noStore } });
+      } catch { /* before headers: retry through the authoritative fallback chain */ }
+    }
     const requestedArticle = requestedSlug
       ? await fetchArticleWithFallback(env, request, requestedSlug)
       : null;
@@ -110,11 +129,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
         );
       }
 
+      const rendered = await withManagedArticleAlt(env, article, request.url);
       const response = json(
-        { article },
-        { headers: { 'Cache-Control': responseCacheControl } },
+        { article: rendered.article },
+        { headers: { 'Cache-Control': rendered.dynamic ? CACHE_CONTROL.noStore : responseCacheControl } },
       );
-      if (!bypassCache) {
+      if (!bypassCache && !rendered.dynamic) {
         waitUntil(putCache(cacheKey, response).catch(() => undefined));
       }
       return response;

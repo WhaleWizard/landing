@@ -176,7 +176,11 @@
   to   { transform: translate3d(0.8%, -1.2%, 0) rotate(1.1deg); }
 }
 
-.ths[data-ambient='off'] * {
+.ths[data-ambient='off'] *,
+.ths-card[data-ambient='off']::before,
+.ths-card[data-ambient='off'] .ths-chip-dot,
+.ths-panel[data-ambient='off'] .ths-line-item::before,
+.ths-panel[data-ambient='off'] .ths-line-node {
   animation-play-state: paused;
 }
 

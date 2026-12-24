@@ -532,6 +532,7 @@ const MetaAppsHeroVisual = memo(({ motionAllowed, settled = false }: MetaAppsHer
   useIsomorphicLayoutEffect(() => {
     const anchor = phoneAnchorRef.current;
     if (!anchor) return undefined;
+    if (typeof CSS !== 'undefined' && CSS.supports('transform', 'scale(calc(1px / 1px))') && CSS.supports('width', '1cqw')) return undefined;
 
     let applied = 0;
     const apply = (width: number) => {
@@ -679,7 +680,6 @@ const MetaAppsHeroVisual = memo(({ motionAllowed, settled = false }: MetaAppsHer
           width={1536}
           height={1024}
           loading="eager"
-          fetchpriority="high"
           decoding="async"
           draggable={false}
           initial={entranceOff ? false : {

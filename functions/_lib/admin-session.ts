@@ -1,25 +1,11 @@
-/**
- * Сессия админки.
- *
- * Сессия не хранится в базе, а подписывается: в cookie лежит срок жизни и
- * подпись, сервер проверяет подпись и время. На бесплатном тарифе Cloudflare
- * это принципиально — иначе каждый запрос админки стоил бы записи в D1, а
- * суточный лимит записей там конечный.
- *
- * Ключ подписи выводится односторонним хешем из пароля админки, как в
- * `page-lock-preview.ts`. Отсюда полезное свойство: смена `ADMIN_PASSWORD`
- * мгновенно выкидывает все живые сессии, отдельного «выхода со всех
- * устройств» заводить не нужно.
- *
- * Пароль в cookie не попадает ни в каком виде.
- */
+/** Signed 12-hour server-registered sessions. Logout revokes one ID; 2FA policy changes revoke all. */
 
 import type { Env } from './types';
 
 export const ADMIN_SESSION_COOKIE = 'ww_admin_session';
 export const ADMIN_SESSION_TTL_SECONDS = 12 * 60 * 60;
 
-const TOKEN_VERSION = '1';
+const TOKEN_VERSION = '2';
 
 function toHex(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -41,7 +27,7 @@ function safeEqual(a: string, b: string): boolean {
 async function signingKey(env: Env): Promise<string | null> {
   const secret = String(env.ADMIN_PASSWORD || '').trim();
   if (!secret) return null;
-  return sha256Hex(`ww-admin-session-key|${secret}`);
+  return sha256Hex(`ww-admin-session-key-v2|${JSON.stringify([secret, env.ADMIN_SESSION_SIGNING_KEY || ''])}`);
 }
 
 async function hmacHex(keyHex: string, message: string): Promise<string> {
@@ -62,13 +48,21 @@ export function readCookie(request: Request, name: string): string {
   return '';
 }
 
-/** Токен вида `1.<истекает>.<подпись>`. */
-export async function createAdminSessionToken(env: Env, nowMs = Date.now()): Promise<string | null> {
+/** Токен v2: срок, случайный идентификатор и подпись; D1 определяет отзыв. */
+export async function createAdminSessionToken(env: Env, nowMs = Date.now(), expectedTwoFactor?: boolean): Promise<string | null> {
   const keyHex = await signingKey(env);
   if (!keyHex) return null;
 
   const expiresAt = Math.floor(nowMs / 1000) + ADMIN_SESSION_TTL_SECONDS;
-  const payload = `${TOKEN_VERSION}.${expiresAt}`;
+  if (!env.DB) return null;
+  const id = crypto.randomUUID();
+  // Re-check policy inside the INSERT: a concurrent 2FA enable must win.
+  const result = await env.DB.prepare(`INSERT INTO admin_sessions(id,expires_at)
+    SELECT ?,? WHERE ? IS NULL OR EXISTS(SELECT 1 FROM admin_2fa WHERE enabled_at IS NOT NULL) = ?`)
+    .bind(id, expiresAt, expectedTwoFactor == null ? null : Number(expectedTwoFactor), Number(expectedTwoFactor || false)).run();
+  if (!result.meta?.changes) return null;
+  await env.DB.prepare('DELETE FROM admin_sessions WHERE id IN (SELECT id FROM admin_sessions WHERE expires_at <= ? LIMIT 50)').bind(Math.floor(nowMs / 1000)).run();
+  const payload = `${TOKEN_VERSION}.${expiresAt}.${id}`;
   return `${payload}.${await hmacHex(keyHex, payload)}`;
 }
 
@@ -77,9 +71,10 @@ export async function verifyAdminSessionToken(env: Env, token: string, nowMs = D
   if (!keyHex) return false;
 
   const parts = String(token || '').split('.');
-  if (parts.length !== 3) return false;
+  if (!env.DB || parts.length !== 4) return false;
 
-  const [version, expiresRaw, signature] = parts;
+  const [version, expiresRaw, id, signature] = parts;
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return false;
   if (version !== TOKEN_VERSION) return false;
   if (!/^\d{10,11}$/.test(expiresRaw)) return false;
   if (!/^[0-9a-f]{64}$/.test(signature)) return false;
@@ -88,7 +83,14 @@ export async function verifyAdminSessionToken(env: Env, token: string, nowMs = D
   // обязательна, подделать срок без ключа нельзя.
   if (Number(expiresRaw) <= Math.floor(nowMs / 1000)) return false;
 
-  return safeEqual(await hmacHex(keyHex, `${version}.${expiresRaw}`), signature);
+  if (!safeEqual(await hmacHex(keyHex, `${version}.${expiresRaw}.${id}`), signature)) return false;
+  return Boolean(await env.DB.prepare('SELECT 1 AS present FROM admin_sessions WHERE id=? AND expires_at=?').bind(id, Number(expiresRaw)).first());
+}
+
+export async function revokeAdminSession(request: Request, env: Env): Promise<void> {
+  const token = readCookie(request, ADMIN_SESSION_COOKIE);
+  if (!(await verifyAdminSessionToken(env, token))) return;
+  await env.DB!.prepare('DELETE FROM admin_sessions WHERE id=?').bind(token.split('.')[2]).run();
 }
 
 export async function hasValidAdminSession(request: Request, env: Env): Promise<boolean> {

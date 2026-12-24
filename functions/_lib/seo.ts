@@ -1,3 +1,4 @@
+import { effectiveArticleModified } from '../../shared/article-modified.mjs';
 import type { Article } from './types';
 import { sanitizeArticleHtml } from './sanitize';
 import { getArticleServiceLink } from '../../src/app/data/articleServiceLink';
@@ -7,6 +8,8 @@ import {
   CASES_OVERVIEW_TITLE,
 } from '../../src/app/data/casesOverview';
 import { categoryDisplayLabel, sectionOfArticle } from '../../src/app/data/blogSections';
+import { supplementaryArticleFaq } from '../../shared/article-faq.js';
+import { resolveArticleImage } from '../../src/app/utils/articleImages';
 import { hasCustomCover } from '../../src/app/utils/articleCover';
 
 // Google обходит сайт не только под именем Googlebot. Проверка URL и запрос
@@ -149,13 +152,13 @@ function safeJsonLd(value: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function articleJsonLd(siteUrl: string, article: Article, sectionPath = getArticleSectionPath(article)): string {
+export function articleJsonLd(siteUrl: string, article: Article, sectionPath = getArticleSectionPath(article)): string {
   const canonical = `${siteUrl}${sectionPath}/${article.slug}`;
-  const image = toAbsoluteUrl(siteUrl, article.image || '/og-image-v2.jpg');
+  const image = toAbsoluteUrl(siteUrl, resolveArticleImage(article.image)?.src || article.image || '/og-image-v2.jpg');
   // datePublished должен оставаться датой первой публикации,
   // а dateModified — двигаться при правках.
   const publishedDate = toIsoDate(article.publishedAt) || toIsoDate(article.date);
-  const modifiedDate = toIsoDate(article.updatedAt) || publishedDate;
+  const modifiedDate = effectiveArticleModified(article);
 
   return safeJsonLd(
     {
@@ -193,7 +196,7 @@ function articleJsonLd(siteUrl: string, article: Article, sectionPath = getArtic
   );
 }
 
-function breadcrumbJsonLd(siteUrl: string, article: Article, sectionPath = getArticleSectionPath(article)): string {
+export function breadcrumbJsonLd(siteUrl: string, article: Article, sectionPath = getArticleSectionPath(article)): string {
   const sectionLabel = getSectionLabel(sectionPath);
 
   return safeJsonLd(
@@ -224,7 +227,7 @@ function breadcrumbJsonLd(siteUrl: string, article: Article, sectionPath = getAr
   );
 }
 
-function faqJsonLd(article: Article): string | null {
+export function faqJsonLd(article: Article): string | null {
   const items = (article.faq || [])
     .filter((item) => item?.question && item?.answer)
     .map((item) => ({
@@ -252,9 +255,9 @@ export function buildArticleMeta(siteUrl: string, article: Article, sectionPath 
     canonical: `${siteUrl}${sectionPath}/${article.slug}`,
     title: `${buildSeoTitle(article)} | Whale Wizard`,
     description: buildSeoDescription(article),
-    image: toAbsoluteUrl(siteUrl, article.image || '/og-image-v2.jpg'),
+    image: toAbsoluteUrl(siteUrl, resolveArticleImage(article.image)?.src || article.image || '/og-image-v2.jpg'),
     publishedTime: toIsoDate(article.publishedAt) || toIsoDate(article.date),
-    modifiedTime: toIsoDate(article.updatedAt) || toIsoDate(article.publishedAt) || toIsoDate(article.date),
+    modifiedTime: effectiveArticleModified(article),
     section: article.category || '',
   };
 }
@@ -337,15 +340,15 @@ export function renderArticleHtml(
 ): string {
   const canonical = `${siteUrl}${sectionPath}/${article.slug}`;
   const sectionLabel = getSectionLabel(sectionPath);
-  const ogImage = toAbsoluteUrl(siteUrl, article.image || '/og-image-v2.jpg');
+  const ogImage = toAbsoluteUrl(siteUrl, resolveArticleImage(article.image)?.src || article.image || '/og-image-v2.jpg');
   const title = `${buildSeoTitle(article)} | Whale Wizard`;
   const description = buildSeoDescription(article);
   const faqJson = faqJsonLd(article);
   const publishedTime = toIsoDate(article.publishedAt) || toIsoDate(article.date);
-  const modifiedTime = toIsoDate(article.updatedAt) || toIsoDate(article.publishedAt) || toIsoDate(article.date);
+  const modifiedTime = effectiveArticleModified(article);
   const keyTakeaways = (article.keyTakeaways || []).filter(Boolean);
-  const faqItems = (article.faq || []).filter((item) => item?.question && item?.answer);
   const safeContent = sanitizeArticleHtml(article.content || '');
+  const faqItems = supplementaryArticleFaq(safeContent, article.faq);
   const serviceLink = getArticleServiceLink(article.slug, article.category);
   const relatedArticles = (options.relatedArticles || []).filter((item) => item?.slug && item.slug !== article.slug);
   const freshArticles = (options.freshArticles || []).filter((item) => item?.slug && item.slug !== article.slug);
@@ -827,7 +830,7 @@ export function renderLlmsFullArticle(article: Article, siteUrl: string): string
   }
 
   if (Array.isArray(article.faq) && article.faq.length > 0) {
-    const validFaq = article.faq.filter((q) => q && q.question && q.answer);
+    const validFaq = supplementaryArticleFaq(article.content, article.faq);
     if (validFaq.length > 0) {
       parts.push('', 'FAQ:');
       for (const q of validFaq) {

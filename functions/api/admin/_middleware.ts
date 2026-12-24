@@ -17,6 +17,7 @@
  * будет нечем.
  */
 
+import { isAllowedAdminOrigin } from '../../_lib/admin-origin';
 import { json } from '../../_lib/http';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { hasValidAdminSession } from '../../_lib/admin-session';
@@ -24,23 +25,31 @@ import { isAdmin2faEnabled } from '../../_lib/admin-2fa';
 import type { Env } from '../../_lib/types';
 
 const AUTH_PATH = '/api/admin/auth';
-
 export const onRequest: PagesFunction<Env> = async ({ request, env, next }) => {
+  if (!isAllowedAdminOrigin(request)) {
+    return json(
+      { success: false, code: 'UNTRUSTED_ORIGIN', error: 'Запрос с постороннего домена отклонён' },
+      { status: 403, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
+    );
+  }
   if (new URL(request.url).pathname === AUTH_PATH) return next();
 
-  if (await hasValidAdminSession(request, env)) {
+  let validSession = false;
+  try { validSession = await hasValidAdminSession(request, env); } catch {
+    return json({success:false,code:'AUTH_STORAGE_UNAVAILABLE',error:'Служба авторизации временно недоступна'},{status:503,headers:{'Cache-Control':CACHE_CONTROL.noStore,'Retry-After':'5'}});
+  }
+  if (validSession) {
     const headers = new Headers(request.headers);
     headers.set('X-Admin-Password', String(env.ADMIN_PASSWORD || ''));
+    let forwarded: Request;
     try {
-      return await next(new Request(request, { headers }));
+      forwarded = new Request(request, { headers });
     } catch (error) {
-      // Пересборка запроса с телом — единственное место здесь, где среда может
-      // повести себя иначе, чем ожидается. Ронять из-за этого весь раздел
-      // нельзя: пропускаем запрос дальше, обработчик сам ответит 401, и это
-      // будет понятная ошибка доступа, а не пустой экран.
+      // A consumed body cannot be reconstructed safely. Never retry a write.
       console.error('[Admin auth] Не удалось передать запрос дальше:', error);
-      return next();
+      return json({ success: false, code: 'ADMIN_FORWARD_FAILED' }, { status: 503, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
     }
+    return next(forwarded);
   }
 
   try {

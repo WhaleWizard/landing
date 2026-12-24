@@ -50,9 +50,15 @@ function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps)
       progressRef.current?.style.setProperty('--ww-scroll-progress', value);
     };
 
+    let needsMeasure = false;
+
     const updateProgress = () => {
       frame = 0;
       if (supportsCssScrollTimeline) return;
+      if (needsMeasure) {
+        needsMeasure = false;
+        cachedMaxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
+      }
       if (!scrolledAtLeastOnceRef.current) {
         writeProgress(0);
         return;
@@ -64,7 +70,7 @@ function ScrollExperience({ showTrail = true, routeKey }: ScrollExperienceProps)
     };
 
     const refreshMaxScroll = () => {
-      cachedMaxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
+      needsMeasure = true;
       if (!frame) frame = window.requestAnimationFrame(updateProgress);
     };
 

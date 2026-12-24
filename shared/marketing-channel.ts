@@ -14,11 +14,13 @@
  */
 export type MarketingChannel = 'meta' | 'google' | 'telegram' | 'organic' | 'other';
 
+const ORGANIC_WORDS = new Set(['organic', 'seo', 'органика', 'органический', 'органическая']);
+
 const CHANNEL_WORDS: Array<[Exclude<MarketingChannel, 'other'>, ReadonlySet<string>]> = [
-  ['meta', new Set(['meta', 'facebook', 'fb', 'instagram', 'insta', 'inst', 'ig'])],
-  ['google', new Set(['google', 'googleads', 'gads', 'adwords', 'pmax'])],
+  ['meta', new Set(['meta', 'facebook', 'fb', 'instagram', 'insta', 'inst', 'ig', 'threads'])],
+  ['google', new Set(['google', 'googleads', 'gads', 'adwords', 'pmax', 'youtube', 'yt'])],
   ['telegram', new Set(['telegram', 'tg'])],
-  ['organic', new Set(['organic', 'seo', 'органика', 'органический', 'органическая'])],
+  ['organic', ORGANIC_WORDS],
 ];
 
 /** Слова метки: латиница, кириллица и цифры; «_», «-», «/», пробелы — границы. */
@@ -34,7 +36,12 @@ function channelOf(words: string[]): MarketingChannel | null {
 }
 
 export function classifyChannel(source: string, medium = '', campaign = ''): MarketingChannel {
+  const mediumWords = channelWords(medium);
+  // Явный органический utm_medium (например, utm_source=google&utm_medium=organic)
+  // имеет приоритет над названием поисковика/соцсети в source (F-MP01-014).
+  if (mediumWords.some((word) => ORGANIC_WORDS.has(word))) return 'organic';
+
   return channelOf(channelWords(source))
-    ?? channelOf([...channelWords(medium), ...channelWords(campaign)])
+    ?? channelOf([...mediumWords, ...channelWords(campaign)])
     ?? 'other';
 }

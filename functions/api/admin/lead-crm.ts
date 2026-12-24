@@ -1,3 +1,4 @@
+import { parseMoney } from '../../_lib/money';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { getLeadsColumns, hasLeadSoftDelete } from '../../_lib/leads';
@@ -239,8 +240,9 @@ function normalizeDealValue(value: unknown): number | null {
   if (typeof value !== 'number' && typeof value !== 'string') {
     throw validationError('deal_value must be a number or null');
   }
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_DEAL_VALUE) {
+  // Accept strict numeric clipboard formats, without turning arbitrary text into a price.
+  const parsed = typeof value === 'string' && !/^[\d.,\s]+$/.test(value) ? null : parseMoney(value, MAX_DEAL_VALUE);
+  if (parsed === null) {
     throw validationError(`deal_value must be between 0 and ${MAX_DEAL_VALUE}`);
   }
   return Math.round(parsed * 100) / 100;

@@ -247,3 +247,18 @@ test('G-75: calculateQuote handles NaN/extreme creativeUnits and financials/fore
     assert.equal(row.netContributionAfterMarketing, null);
   }
 });
+
+test('MP04-032: finite extremely small spend and large revenue never produce infinite ratios', () => {
+  const result = calculateFinancials({mediaSpend:1e-308,revenue:1e308,contributionMarginPct:100,management:0,creative:0,tools:0,feesAndTax:0,other:0});
+  assert.equal(result.roas, null);
+  assert.equal(result.romi, null);
+});
+
+test('MP04-002: calculator transfer is one-shot and does not persist a draft', async () => {
+  const src = await readFile(new URL('../src/app/calculator/contactBrief.ts', import.meta.url), 'utf8');
+  const {code} = await transform(src,{loader:'ts',format:'esm'});
+  const { offerCalculatorBrief, takeCalculatorBrief } = await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  offerCalculatorBrief('  Прогноз: 100 USD  ');
+  assert.equal(takeCalculatorBrief(), 'Прогноз: 100 USD');
+  assert.equal(takeCalculatorBrief(), '');
+});

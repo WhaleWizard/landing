@@ -171,6 +171,9 @@ function CosmicHeroScene({ active = true, hydrating = false }: {
         if (revision === currentRevision && !media.matches) startTransition(() => setCompactScene(false));
       });
     };
+    // Стартовая синхронизация после гидратации на мобильных экранах (F-MP04-019):
+    // до этого compactScene оставался false всю сессию, оставляя лишние слои лун и кристаллов.
+    if (media.matches) sync();
     media.addEventListener('change', sync);
     return () => {
       revision += 1;
@@ -391,6 +394,7 @@ function CosmicHeroScene({ active = true, hydrating = false }: {
       ? null
       : new IntersectionObserver(([entry]) => {
         onScreen = Boolean(entry?.isIntersecting);
+        stage.dataset.ambient = onScreen ? 'on' : 'off';
         if (onScreen) start();
         else stop();
       }, { rootMargin: '120px 0px', threshold: 0 });

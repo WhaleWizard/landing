@@ -164,3 +164,22 @@ test('список засечных акцидентных шрифтов не �
   const dead = listed.filter((id) => !known.has(id));
   assert.deepEqual(dead, [], `в списке остались шрифты, которых нет в каталоге: ${dead.join(', ')}`);
 });
+
+test('компактная runtime-карта шрифтов публичных страниц сходится с полным каталогом админки', () => {
+  const runtimeSource = readFileSync(join(ROOT, 'src/app/utils/contentFontRuntime.ts'), 'utf8');
+  const runtimeEntries = [...runtimeSource.matchAll(/\{\s*id:\s*'([^']+)',\s*cssFamily:\s*'([^']*)',\s*category:\s*'([^']+)',\s*bodySafe:\s*(true|false)\s*\}/g)]
+    .map((match) => ({
+      id: match[1],
+      cssFamily: match[2],
+      category: match[3],
+      bodySafe: match[4] === 'true',
+    }));
+
+  assert.deepEqual(
+    runtimeEntries,
+    catalog.map(({ id, cssFamily, category, bodySafe }) => ({ id, cssFamily, category, bodySafe })),
+    'contentFontRuntime.ts разошёлся с contentFontCatalog.ts',
+  );
+  const typographySource = readFileSync(join(ROOT, 'src/app/utils/contentTypography.ts'), 'utf8');
+  assert.doesNotMatch(typographySource, /contentFontCatalog/, 'contentTypography.ts не должен тянуть тяжёлый каталог админки в публичный бандл');
+});

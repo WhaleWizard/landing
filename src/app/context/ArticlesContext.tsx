@@ -1,3 +1,4 @@
+import type { ScheduleRequestItem } from '../components/hooks/useArticlesApi';
 // src/app/context/ArticlesContext.tsx
 import { createContext, useCallback, useContext, useState, useEffect, useRef, startTransition, ReactNode } from 'react';
 import {
@@ -31,7 +32,7 @@ interface ArticlesContextType {
   loadAdminArticle: (slug: string, password: string) => Promise<Article>;
   removeArticle: (slug: string, password: string) => Promise<void>;
   setFeaturedArticles: (slugs: string[], password: string) => Promise<void>;
-  scheduleArticles: (items: Array<{ slug: string; publishedAt: string }>, password: string) => ReturnType<typeof saveSchedule>;
+  scheduleArticles: (items: ScheduleRequestItem[], password: string) => ReturnType<typeof saveSchedule>;
 }
 
 const ArticlesContext = createContext<ArticlesContextType | undefined>(undefined);
@@ -472,7 +473,7 @@ export const ArticlesProvider = ({ children, initialLoad = 'immediate', publicPa
     setArticles((current) => current.filter((item) => item.slug !== slug));
   }, []);
 
-  const scheduleArticles = useCallback(async (items: Array<{ slug: string; publishedAt: string }>, password: string) => {
+  const scheduleArticles = useCallback(async (items: ScheduleRequestItem[], password: string) => {
     const result = await saveSchedule(items, password);
     const planned = new Map(items.filter((item) => result.scheduled.includes(item.slug)).map((item) => [item.slug, item.publishedAt]));
     setArticles((current) => current.map((article) => {

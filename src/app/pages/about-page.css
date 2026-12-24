@@ -260,7 +260,7 @@
 .about-project a,
 .about-text-link {
   display: inline-flex;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.45rem;
   margin-top: 0.35rem;
@@ -314,7 +314,7 @@
   .about-hero .about-hero-lead {
     max-width: none;
     margin-bottom: 0.75rem;
-    font-size: clamp(12.6px, 4.02vw, 17px);
+    font-size: clamp(16px, 4.02vw, 17px);
     line-height: 1.32;
     text-wrap: pretty;
   }

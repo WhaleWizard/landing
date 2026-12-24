@@ -1,4 +1,5 @@
 import { json } from '../../_lib/http';
+import { boundedMultipart } from '../../_lib/bounded-multipart';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { verifyAdminPassword } from '../../_lib/auth';
 import { enforceRateLimit } from '../../_lib/rate-limit';
@@ -75,7 +76,7 @@ function sanitizeBase(base: string): string {
 }
 
 /** Одно имя на всё: проверку, ключ в R2, Content-Disposition и метаданные. */
-function buildSafeName(filename: string): { safeName: string; ext: string } {
+export function buildSafeName(filename: string): { safeName: string; ext: string } {
   const { base, ext } = splitFilename(filename);
   const safeBase = sanitizeBase(base);
   return { safeName: ext ? `${safeBase}.${ext}` : safeBase, ext };
@@ -126,7 +127,7 @@ function matchesMagicBytes(head: Uint8Array, mime: string): boolean {
   }
 }
 
-async function validateMagicBytes(file: File, mime: string): Promise<string | null> {
+export async function validateMagicBytes(file: File, mime: string): Promise<string | null> {
   const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
   if (!matchesMagicBytes(head, mime)) {
     return `Содержимое файла не соответствует заявленному типу ${mime}`;
@@ -134,7 +135,7 @@ async function validateMagicBytes(file: File, mime: string): Promise<string | nu
   return null;
 }
 
-function validateUpload(file: File, ext: string): string | null {
+export function validateUpload(file: File, ext: string): string | null {
   if (file.size <= 0) return 'Файл пустой';
   if (file.size > MAX_UPLOAD_BYTES) return 'Файл слишком большой: не больше 15 МБ';
 
@@ -235,10 +236,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   try {
-    const formData = await request.formData();
+    const formData = await boundedMultipart(request, MAX_MULTIPART_UPLOAD_BYTES);
+    if (typeof formData === 'number') return json({ success:false, error:'Не удалось принять файл: проверьте формат и размер.' }, {status:formData, headers:{'Cache-Control':'no-store'}});
 
     const file = formData.get('file') as File | null;
-    if (!file) {
+    if (!file || typeof file === 'string' || typeof file.slice !== 'function') {
       return json({ success: false, error: 'Файл не выбран' }, { status: 400, headers: { 'Cache-Control': CACHE_CONTROL.noStore } });
     }
 
@@ -286,7 +288,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     // отправка больше не дают два оригинала и двойной набор копий. Без номера
     // (старые вкладки) ключ, как раньше, случайный.
     const uploadIdRaw = String(formData.get('upload_id') || '').toLowerCase();
-    const uploadId = /^[a-f0-9]{32,64}$/.test(uploadIdRaw) ? uploadIdRaw.slice(0, 32) : '';
+    let uploadId = '';
+    if (uploadIdRaw) {
+      if (!/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(uploadIdRaw)) return json({success:false,error:'Некорректный номер загрузки.'},{status:400});
+      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const computed = Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('');
+      if (computed.slice(0,uploadIdRaw.length) !== uploadIdRaw) return json({success:false,error:'Отпечаток файла не совпадает. Повторно выберите файл.'},{status:400});
+      uploadId = computed.slice(0,32);
+    }
     const key = `${UPLOADS_PREFIX}${folder ? `${folder}/` : ''}${new Date().toISOString().slice(0, 10)}/${uploadId || `${Date.now()}-${crypto.randomUUID()}`}-${storedName}`;
     const contentType = String(file.type || 'application/octet-stream').toLowerCase();
     const isImage = contentType.startsWith('image/');
@@ -315,7 +324,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
           writtenVariants.push(target);
         }
       } catch (error) {
-        for (const target of writtenVariants) await env.BUCKET.delete(target).catch(() => undefined);
+        if (!uploadId) for (const target of writtenVariants) await env.BUCKET.delete(target).catch(() => undefined);
         throw error;
       }
     }
@@ -337,7 +346,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
         ...(uploadId ? { onlyIf: new Headers({ 'If-None-Match': '*' }) } : {}),
       });
     } catch (error) {
-      for (const target of writtenVariants) await env.BUCKET.delete(target).catch(() => undefined);
+      // A concurrent content-addressed retry may already reference these variants.
+      if (!uploadId) for (const target of writtenVariants) await env.BUCKET.delete(target).catch(() => undefined);
       throw error;
     }
     // Параллельный повтор того же файла успел записать оригинал первым:

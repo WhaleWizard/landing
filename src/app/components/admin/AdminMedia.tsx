@@ -276,7 +276,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
       if (collection === 'used' && !used) return false;
       if (collection === 'unused' && used) return false;
       if (heavyOnly && (file.size || 0) < 500 * 1024) return false;
-      return !normalizedQuery || `${file.name} ${file.contentType} ${file.folder}`.toLowerCase().includes(normalizedQuery);
+      return !normalizedQuery || `${file.name} ${file.alt || ''} ${file.contentType} ${file.folder}`.toLowerCase().includes(normalizedQuery);
     });
     return filtered.sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name, 'ru');
@@ -851,6 +851,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
                     <label className="media-card__check" title="Выбрать файл">
                       <input
                         name="selectedMediaFile"
+                        checked={isSelected}
                         type="checkbox"
                         disabled={busy}
                         aria-label={`Выбрать ${file.name}`}

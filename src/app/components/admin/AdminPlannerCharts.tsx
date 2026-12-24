@@ -64,7 +64,7 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
 function tickValues(max: number): number[] {
   if (max <= 1) return [0, 1];
   if (max <= 4) return Array.from({ length: max + 1 }, (_, index) => index);
-  return [0, Math.round(max / 2), max];
+  return max % 2 === 0 ? [0, max / 2, max] : [0, max];
 }
 
 /**
@@ -149,7 +149,7 @@ export function WeekProgressChart({
 
       <details className="planner-table-view">
         <summary>Таблица</summary>
-        <div className="planner-table-scroll">
+        <div className="planner-table-scroll" role="region" aria-label="Прогресс планера по дням" tabIndex={0}>
           <table className="planner-table">
             <thead>
               <tr>

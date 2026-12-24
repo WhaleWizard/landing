@@ -285,6 +285,7 @@ MetaAppsStatsStrip.displayName = 'MetaAppsStatsStrip';
 interface LeftContentProps {
   onScrollToContact: () => void;
   onScrollToCases:   () => void;
+  secondaryTarget?: 'cases' | 'services';
   content: HeroContent;
   mobileFirst?: boolean;
   google?: boolean;
@@ -297,6 +298,7 @@ interface LeftContentProps {
 const LeftContent = memo(({
   onScrollToContact,
   onScrollToCases,
+  secondaryTarget = 'cases',
   content,
   mobileFirst = false,
   google = false,
@@ -307,8 +309,8 @@ const LeftContent = memo(({
 }: LeftContentProps) => {
   const isHiddenInNav = useIsPathHiddenInNav();
   const visible = useLandingVisibility();
-  const showCases = visible.cases && !isHiddenInNav('/cases');
-  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 12 });
+  const showCases = secondaryTarget === 'services' ? visible.services : visible.cases && !isHiddenInNav('/cases');
+  const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 18 });
   const titleAnimation = content.titleAnimation || {};
   return (
   <m.div
@@ -345,7 +347,7 @@ const LeftContent = memo(({
             <h1
               ref={titleRef}
               data-ww-title-fit="2/0"
-              data-ww-title-fit-min="12"
+              data-ww-title-fit-min="18"
               aria-label={displayLines.filter((line) => line.tone !== 'supporting').map((line) => line.text).join(' ')}
               className={`w-full max-w-none text-[19px] min-[360px]:text-[21px] sm:text-[25px] md:text-[32px] lg:text-[32px] xl:text-[35px] font-semibold md:font-bold leading-[1.12] tracking-[-0.025em] md:tracking-[-0.03em] ${managedTitleClasses(content.typography, 'hero')}`}
               style={managedTitleStyle(content.typography)}
@@ -359,7 +361,7 @@ const LeftContent = memo(({
                   <HeroTitleEffect
                     as="span"
                     key={`line-${index}`}
-                    className={`block text-nowrap ${resolved.line.tone === 'accent' ? 'bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]' : ''}`}
+                    className={`block [overflow-wrap:anywhere] ${resolved.line.tone === 'accent' ? 'bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]' : ''}`}
                     style={resolved.style}
                     text={resolved.line.text}
                     effect={resolved.effect}
@@ -410,12 +412,12 @@ const LeftContent = memo(({
           <h1
             ref={titleRef}
             data-ww-title-fit="2/0"
-            data-ww-title-fit-min="12"
+            data-ww-title-fit-min="18"
             style={managedTitleStyle(content.typography)}
             className={`w-full max-w-none text-[clamp(1.06rem,5.4vw,2.75rem)] lg:text-[29px] xl:text-[38px] font-semibold md:font-bold leading-[1.16] tracking-[-0.025em] md:tracking-[-0.03em] ${managedTitleClasses(content.typography, 'hero')}`}
           >
-            <HeroTitleEffect as="span" className="block text-nowrap" style={{ display: 'block' }} text={String(content.titlePrefix || '')} effect={resolvedFallback[0].effect} speed={resolvedFallback[0].speed} delayMs={resolvedFallback[0].delayMs}>{content.titlePrefix}</HeroTitleEffect>{' '}
-            <HeroTitleEffect as="span" className="block text-nowrap bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]" style={{ display: 'block' }} text={String(content.titleAccent || '')} effect={resolvedFallback[1].effect} speed={resolvedFallback[1].speed} delayMs={resolvedFallback[1].delayMs}>
+            <HeroTitleEffect as="span" className="block [overflow-wrap:anywhere]" style={{ display: 'block' }} text={String(content.titlePrefix || '')} effect={resolvedFallback[0].effect} speed={resolvedFallback[0].speed} delayMs={resolvedFallback[0].delayMs}>{content.titlePrefix}</HeroTitleEffect>{' '}
+            <HeroTitleEffect as="span" className="block [overflow-wrap:anywhere] bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]" style={{ display: 'block' }} text={String(content.titleAccent || '')} effect={resolvedFallback[1].effect} speed={resolvedFallback[1].speed} delayMs={resolvedFallback[1].delayMs}>
               {content.titleAccent}
             </HeroTitleEffect>
           </h1>
@@ -450,14 +452,14 @@ const LeftContent = memo(({
           asChild
           className="border-primary/30 hover:bg-primary/10 backdrop-blur-sm text-sm md:text-base"
         >
-          <a href="#cases" onClick={(event) => { event.preventDefault(); onScrollToCases(); }}>
+          <a href={`#${secondaryTarget}`} onClick={(event) => { event.preventDefault(); onScrollToCases(); }}>
             <span className="text-center leading-tight">{content.secondaryButton}</span>
           </a>
         </Button>
       )}
     </div>}
 
-    {statsVariant === 'default' && <StatsRow stats={content.stats} settledEntrance={settledEntrance} google={google} />}
+    {statsVariant === 'default' && <StatsRow stats={content.stats} settledEntrance={settledEntrance || staticMotion} google={google} />}
     {statsVariant === 'meta-apps' && (
       <MetaAppsStatsStrip
         stats={content.stats}
@@ -873,6 +875,7 @@ function Hero({
   visual = 'default',
   google = false,
   contentKey = null,
+  secondaryTarget = 'cases',
   staticMotion: staticMotionProp = false,
   settledEntrance = false,
   scene,
@@ -881,6 +884,7 @@ function Hero({
   visual?: HeroVisual;
   google?: boolean;
   contentKey?: string | null;
+  secondaryTarget?: 'cases' | 'services';
   /**
    * Замораживает фоновое движение: частицы, кольца, пульсацию пятен. Нужен
    * предпросмотру редактора — там бесконечная анимация только жрёт кадры и
@@ -902,8 +906,8 @@ function Hero({
   }, [scrollToWhenReady]);
 
   const scrollToCases = useCallback(() => {
-    scrollToWhenReady('cases', { offset: 88, attempts: 20, intervalMs: 80 });
-  }, [scrollToWhenReady]);
+    scrollToWhenReady(secondaryTarget, { offset: 88, attempts: 20, intervalMs: 80 });
+  }, [scrollToWhenReady, secondaryTarget]);
 
   const isMetaApps = visual === 'meta-apps';
   const isCosmic = visual === 'cosmic';
@@ -912,7 +916,7 @@ function Hero({
   // полностью неподвижным: ни блика, ни парения чеков, ни пульсации пятен.
   // Петли здесь композитные, а тяжёлый параллакс от прокрутки на телефоне
   // по-прежнему выключен внутри самого визуала.
-  const freezeMotion = staticMotionProp;
+  const freezeMotion = staticMotionProp || Boolean(prefersReduced);
   // Телефон получает ровно то же движение, что и десктоп: петли считает
   // композитор, а не главный поток, поэтому «облегчение» больше не означает
   // выключенную анимацию. Пауза за пределами экрана и на время прокрутки —
@@ -952,6 +956,7 @@ function Hero({
             <LeftContent
               onScrollToContact={scrollToContact}
               onScrollToCases={scrollToCases}
+              secondaryTarget={secondaryTarget}
               content={content}
               staticMotion={freezeMotion}
               settledEntrance={settledEntrance}
@@ -981,6 +986,7 @@ function Hero({
           <LeftContent
             onScrollToContact={scrollToContact}
             onScrollToCases={scrollToCases}
+              secondaryTarget={secondaryTarget}
             content={content}
             mobileFirst={isMetaApps}
             google={google}
@@ -994,7 +1000,7 @@ function Hero({
               <MetaAppsHeroVisual motionAllowed={motionAllowed} settled={settledEntrance} />
             </Suspense>
           ) : (
-            <RightPanel showCards={visual !== 'portrait'} settledEntrance={settledEntrance} google={google} />
+            <RightPanel showCards={visual !== 'portrait'} settledEntrance={settledEntrance || freezeMotion} google={google} />
           )}
           {isMetaApps && (
             <MetaAppsStatsStrip

@@ -9,6 +9,22 @@ import {
 import { confirmAsk, notify } from './AdminFeedback';
 import { toCanonicalUrl } from '../SEO';
 
+export function resolveCampaignDestination(raw: string): string {
+  if (!raw || raw.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(raw) || /[\\\u0000-\u001f]/.test(raw)) return '';
+  try {
+    const url = new URL(raw.startsWith('/') ? raw : `/${raw}`, 'https://www.whalewzrd.com');
+    if (/^\/(blog|cases)\/[^/]+\/$/.test(url.pathname)) url.pathname = url.pathname.slice(0, -1);
+    // Canonical SEO strips campaign metadata by design. A deliberately authored
+    // destination, unlike telemetry, must retain the partner query and anchor.
+    const destination = new URL(toCanonicalUrl(url.pathname));
+    destination.search = url.search;
+    destination.hash = url.hash;
+    return destination.href;
+  } catch {
+    return '';
+  }
+}
+
 export interface UtmPreset {
   id: 'meta' | 'google' | 'telegram' | 'custom';
   name: string;
@@ -64,6 +80,7 @@ const LANDINGS: Array<{ path: string; label: string }> = [
   { path: '/google-ads', label: 'Google Ads' },
   { path: '/meta-apps', label: 'Meta Apps' },
   { path: '/consult', label: 'Консультация' },
+  { path: '/online-schools', label: 'Онлайн-школы' },
   { path: '/calculator', label: 'Калькулятор бюджета' },
   { path: '/roi-calculator', label: 'Калькулятор ROI' },
 ];
@@ -184,17 +201,10 @@ export default function AdminUtmBuilder() {
     }
   };
 
-  const baseUrl = useMemo(() => {
-    const raw = selectedLanding === '__custom__' ? customPath.trim() : selectedLanding;
-    if (!raw || raw.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(raw) || /[\\\u0000-\u001f]/.test(raw)) return '';
-    try {
-      const url = new URL(raw.startsWith('/') ? raw : `/${raw}`, 'https://www.whalewzrd.com');
-      if (/^\/(blog|cases)\/[^/]+\/$/.test(url.pathname)) url.pathname = url.pathname.slice(0, -1);
-      return toCanonicalUrl(url.href);
-    } catch {
-      return '';
-    }
-  }, [selectedLanding, customPath]);
+  const baseUrl = useMemo(
+    () => resolveCampaignDestination(selectedLanding === '__custom__' ? customPath.trim() : selectedLanding),
+    [selectedLanding, customPath],
+  );
 
   const issues = useMemo(
     () => utmIssues({ source: utmSource, medium: utmMedium, campaign: utmCampaign }),
@@ -208,10 +218,15 @@ export default function AdminUtmBuilder() {
     const params = url.searchParams;
 
     if (utmSource.trim()) params.set('utm_source', utmSource.trim());
+    else params.delete('utm_source');
     if (utmMedium.trim()) params.set('utm_medium', utmMedium.trim());
+    else params.delete('utm_medium');
     if (utmCampaign.trim()) params.set('utm_campaign', utmCampaign.trim());
+    else params.delete('utm_campaign');
     if (utmContent.trim()) params.set('utm_content', utmContent.trim());
+    else params.delete('utm_content');
     if (utmTerm.trim()) params.set('utm_term', utmTerm.trim());
+    else params.delete('utm_term');
 
     // ValueTrack & Meta Ads macros ({...} and {{...}}) must not be percent-encoded (%7B/%7D),
     // otherwise Meta Ads Manager and Google Ads ValueTrack fail to expand dynamic tokens.
@@ -318,7 +333,7 @@ export default function AdminUtmBuilder() {
   };
 
   return (
-    <div className="admin-utm-builder space-y-4" aria-label="Генератор ссылок с UTM-метками">
+    <div className="admin-utm-builder space-y-4" role="group" aria-label="Генератор ссылок с UTM-метками">
       {/* Выбор рекламной площадки */}
       <div className="space-y-1.5">
         <span className="text-xs font-semibold text-[var(--adm-text-secondary)]">
@@ -370,6 +385,7 @@ export default function AdminUtmBuilder() {
           <div className="mt-2">
             <input
               id="admin-utm-custom-path"
+              placeholder="/blog/название-статьи"
               name="utmCustomPath"
               className="admin-input text-xs w-full max-w-md"
               aria-label="Свой путь к странице"
@@ -387,7 +403,7 @@ export default function AdminUtmBuilder() {
         </span>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 p-3 rounded-xl border border-[var(--adm-border)] bg-[var(--adm-surface-subtle)]">
           <div>
-            <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
+            <label htmlFor="admin-utm-source" className="text-[11px] font-semibold text-[var(--adm-text-secondary)] block mb-1">
               utm_source <span className="text-rose-400">*</span>
             </label>
             <input
@@ -401,7 +417,7 @@ export default function AdminUtmBuilder() {
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
+            <label htmlFor="admin-utm-medium" className="text-[11px] font-semibold text-[var(--adm-text-secondary)] block mb-1">
               utm_medium <span className="text-rose-400">*</span>
             </label>
             <input
@@ -415,7 +431,7 @@ export default function AdminUtmBuilder() {
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
+            <label htmlFor="admin-utm-campaign" className="text-[11px] font-semibold text-[var(--adm-text-secondary)] block mb-1">
               utm_campaign <span className="text-rose-400">*</span>
             </label>
             <input
@@ -429,7 +445,7 @@ export default function AdminUtmBuilder() {
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
+            <label htmlFor="admin-utm-content" className="text-[11px] font-semibold text-[var(--adm-text-secondary)] block mb-1">
               utm_content (объявление / креатив)
             </label>
             <input
@@ -443,7 +459,7 @@ export default function AdminUtmBuilder() {
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
+            <label htmlFor="admin-utm-term" className="text-[11px] font-semibold text-[var(--adm-text-secondary)] block mb-1">
               utm_term (аудитория / ключ)
             </label>
             <input

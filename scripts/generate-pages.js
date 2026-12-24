@@ -1,3 +1,6 @@
+import { insertBeforeHeadClose, insertBeforeHtmlAnchor } from './literal-html-insert.js';
+import { effectiveArticleModified } from '../shared/article-modified.mjs';
+import { supplementaryArticleFaq } from '../shared/article-faq.js';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -286,10 +289,7 @@ async function buildTitlePrefitScript() {
   return code.trim();
 }
 
-function insertBeforeHeadClose(html, tag) {
-  if (!html.includes('</head>')) return `${tag}\n${html}`;
-  return html.replace('</head>', `  ${tag}\n</head>`);
-}
+
 
 // Какой модуль страницы отвечает за маршрут. Router грузит его лениво, поэтому
 // браузер узнаёт о файле только после разбора index.js — загрузка выстраивается
@@ -848,7 +848,7 @@ function buildArticleJsonLd(article) {
   const canonical = `${SITE_URL}${path}`;
   // datePublished — дата первой публикации, dateModified двигается при правках.
   const publishedDate = toIsoDate(article.publishedAt) || toIsoDate(article.date);
-  const modifiedDate = toIsoDate(article.updatedAt) || publishedDate;
+  const modifiedDate = effectiveArticleModified(article);
   return {
     '@context': 'https://schema.org',
     '@type': isCaseArticle(article) ? 'Article' : 'BlogPosting',
@@ -1400,7 +1400,7 @@ function htmlTemplate({
 
   if (criticalHeadBlock) {
     if (html.includes('<style>html, body')) {
-      html = html.replace('<style>html, body', `  ${criticalHeadBlock}\n  <style>html, body`);
+      html = insertBeforeHtmlAnchor(html, '<style>html, body', `  ${criticalHeadBlock}\n  `);
     } else {
       html = insertBeforeHeadClose(html, criticalHeadBlock);
     }
@@ -2363,7 +2363,15 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
         bodyHtml,
         hydratable,
         afterRootHtml: hydratable
-          ? renderStaticShellAfterRoot({ sections: page.sections || [], currentRoute: page.route })
+          ? renderStaticShellAfterRoot({
+              // Маршруты, чьё полное содержимое уже целиком отрисовано SSR внутри #root
+              // (без отложенных DeferredSection), не дублируют гигантский текст во второй раз
+              // в #ww-static-shell (-216 КБ HTML на /marketing-glossary/ и -63 КБ на /faq/).
+              sections: ['/faq', '/marketing-glossary', '/privacy-policy', '/offer', '/cookie-policy', '/about', '/calculator', '/roi-calculator'].includes(page.route)
+                ? []
+                : (page.sections || []),
+              currentRoute: page.route,
+            })
           : '',
         // Маркеры читает main.tsx: какой маршрут гидратировать и что петли
         // первого экрана стоят на паузе до первого коммита React.
@@ -2446,7 +2454,7 @@ async function renderArticlePages(articles, baseHtml, content) {
         ogImage: article.image,
         imagePreloads: coverPreload ? [coverPreload] : [],
         articlePublishedTime: toIsoDate(article.publishedAt) || toIsoDate(article.date),
-        articleModifiedTime: toIsoDate(article.updatedAt) || toIsoDate(article.publishedAt) || toIsoDate(article.date),
+        articleModifiedTime: effectiveArticleModified(article),
         articleSection: article.category,
         extraJsonLd: [
           buildArticleJsonLd(article),
@@ -2850,7 +2858,7 @@ function writeLlmsFull(articles) {
     }
 
     if (Array.isArray(article.faq) && article.faq.length > 0) {
-      const validFaq = article.faq.filter((q) => q && q.question && q.answer);
+      const validFaq = supplementaryArticleFaq(article.content, article.faq);
       if (validFaq.length > 0) {
         articleParts.push('', 'FAQ:');
         for (const q of validFaq) {
@@ -2927,7 +2935,7 @@ async function main() {
   const allRoutes = [...new Set([...STATIC_ROUTES, ...articleRoutes])];
 
   const articleDates = Object.fromEntries(articles.map((article) => [
-    getArticlePath(article), article.updatedAt || article.publishedAt || article.date,
+    getArticlePath(article), effectiveArticleModified(article) || '',
   ]));
   writeFileSync(join(DIST_DIR, 'sitemap.xml'), content.renderSitemapXml(SITE_URL, allRoutes, articleDates), 'utf8');
   writeEarlyHints(staticPages, baseHtml);

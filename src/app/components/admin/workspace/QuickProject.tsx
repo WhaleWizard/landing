@@ -1,3 +1,4 @@
+import { confirmWorkspaceLeave, useWorkspaceGuard } from './useWorkspaceGuard';
 import { useState } from 'react';
 import { Check, Wallet } from 'lucide-react';
 import { invoiceReceived, type WorkClient, type ClientWork } from '../../../../../shared/admin-workspace';
@@ -33,6 +34,9 @@ export default function QuickProject(props: Props) {
   const { client, project, store } = props;
   const work = (store.data?.work || []).filter(w => w.client_id === client.id && w.status !== 'cancelled');
   const active = work.filter(w => w.status !== 'completed');
+  const [dirty, setDirty] = useState(false);
+  useWorkspaceGuard(dirty);
+  const reportDirty = (value: boolean) => { setDirty(value); props.onDirty?.(value); };
   const [selected, setSelected] = useState<number>();
   const current = project || active.find(w => w.id === selected) || (active.length === 1 ? active[0] : undefined);
   if (project?.status === 'cancelled' || !store.data) return null;
@@ -40,12 +44,12 @@ export default function QuickProject(props: Props) {
   return <section className="admin-panel quick-project" aria-label="Проект и оплата">
     {!project && active.length > 1 && <label className="admin-field">
       <span className="admin-label">Выберите проект или услугу для оплаты</span>
-      <select className="admin-input" value={current?.id || ''} onChange={e => {setSelected(Number(e.target.value)); props.onDirty?.(false);}}>
+      <select className="admin-input" value={current?.id || ''} onChange={e => { const next = Number(e.target.value); void confirmWorkspaceLeave(dirty).then(allowed => { if (allowed) {setSelected(next); reportDirty(false);} }); }}>
         <option value="">Выберите из списка</option>
         {active.map(w => <option key={w.id} value={w.id}>{w.title} · {money(w.amount,w.currency)} · №{w.id}</option>)}
       </select>
     </label>}
-    {(current || !active.length) && <ProjectPayment key={current?.id || 'new'} {...props} project={current} />}
+    {(current || !active.length) && <ProjectPayment key={current?.id || 'new'} {...props} project={current} onDirty={reportDirty} />}
   </section>;
 }
 
@@ -93,7 +97,7 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
     }, intent === 'pay' ? 'Поступление записано в финансах' : intent === 'issue' ? 'Счёт выставлен' : 'Проект в работе');
     if (result) { setPaid(''); setIssue(false); onDirty?.(false); onSaved?.(); }
   };
-  return <div className="qp-body" onChange={() => onDirty?.(true)}>
+  return <div className="qp-body" onChange={(event) => { if (!(event.target instanceof Element) || !event.target.hasAttribute('data-payment-context')) onDirty?.(true); }}>
     <div className="qp-head">
       <strong><Wallet aria-hidden />{project ? project.title : 'Начать работу'}</strong>
       <span className="admin-meta">{project ? WORK_STATUS[project.status] : 'Новый проект'} · {client.name}</span>
@@ -104,7 +108,7 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
           <input className="admin-input" value={title} maxLength={200} placeholder="Например, ведение Google Ads" onChange={e => setTitle(e.target.value)} />
         </label>
         <label className="admin-field"><span className="admin-label">Условия</span>
-          <select className="admin-input" value={billing} onChange={e => { setBilling(e.target.value); setFee(''); setPaid(''); setIssue(false); }}>
+          <select className="admin-input" value={billing} data-payment-context onChange={e => { const next=e.target.value; void confirmWorkspaceLeave(Boolean(fee.trim() || paid.trim() || issue)).then(ok => { if (ok) { setBilling(next); setFee(''); setPaid(''); setIssue(false); onDirty?.(true); } }); }}>
             <option value="monthly">Ежемесячно</option><option value="one_off">Разово</option>
           </select>
         </label>
@@ -115,7 +119,7 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
         </label>
       }
       {monthly && <label className="admin-field"><span className="admin-label">За какой месяц</span>
-        <input className="admin-input" type="month" value={period} onChange={e => { setPeriod(e.target.value); setPaid(''); setIssue(false); }} />
+        <input className="admin-input" type="month" value={period} data-payment-context onChange={e => { const next=e.target.value; void confirmWorkspaceLeave(Boolean(paid.trim() || issue)).then(ok => { if (ok) { setPeriod(next); setPaid(''); setIssue(false); onDirty?.(true); } }); }} />
       </label>}
       {!blocked && (!project || open) && <>
         <label className="admin-field"><span className="admin-label">{recorded ? 'Доплата' : 'Внесено сейчас'}, {currency}</span>

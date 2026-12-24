@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {securityStore,isSecurityQuery} from './test-helpers/security-store.js';
 import assert from 'node:assert/strict';
 import { randomUUID, webcrypto } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -75,6 +76,7 @@ class TestHTMLRewriter {
             for (const node of document.querySelectorAll(selector)) {
               const element = {
                 setAttribute(name, value) { node.setAttribute(name, value); return element; },
+                removeAttribute(name) { node.removeAttribute(name); return element; },
                 getAttribute(name) { return node.getAttribute(name); },
                 setInnerContent(content, options) {
                   if (options?.html) node.innerHTML = content; else node.textContent = content;
@@ -150,9 +152,10 @@ function freshDatabase(migrations = ALL_MIGRATIONS) {
 // таблицы (замки страниц) отвечают пустым результатом.
 // ---------------------------------------------------------------------------
 class FakeArticlesD1 {
-  constructor(rows = []) { this.rows = rows; this.reads = 0; }
+  constructor(rows = [], security = securityStore()) { this.rows = rows; this.reads = 0; this.security = security; }
 
   prepare(sql) {
+    if (isSecurityQuery(sql)) return this.security.prepare(sql);
     if (/PRAGMA table_info\(articles\)/i.test(sql)) {
       return { all: async () => ({ results: Object.keys(this.rows[0] || d1Row('schema')).map((name) => ({ name })) }) };
     }
@@ -300,7 +303,7 @@ test('F-086: extractRequestContext falls back to request.cf when Cloudflare send
   assert.equal(fromCf.timezone, 'Asia/Tashkent');
   assert.equal('postalCode' in fromCf, false, 'zp — новый сигнал, он здесь не добавляется');
 
-  // Заголовок зоны остаётся главнее request.cf (на localhost его ставит прокси).
+  // Метаданные Worker имеют приоритет; стандартные CF-заголовки остаются запасным источником.
   const withHeaders = new Request(`${SITE}/api/lead`, {
     headers: { 'CF-IPCountry': 'DE', 'CF-IPCity': 'Berlin', 'CF-Region': 'Berlin', 'CF-Region-Code': 'BE', 'CF-Timezone': 'Europe/Berlin' },
   });
@@ -308,7 +311,7 @@ test('F-086: extractRequestContext falls back to request.cf when Cloudflare send
   const fromHeaders = extractRequestContext(withHeaders);
   assert.deepEqual(
     { city: fromHeaders.city, region: fromHeaders.region, regionCode: fromHeaders.regionCode, timezone: fromHeaders.timezone },
-    { city: 'Berlin', region: 'Berlin', regionCode: 'BE', timezone: 'Europe/Berlin' },
+    { city: 'Hamburg', region: 'Hamburg', regionCode: 'HH', timezone: 'Europe/Amsterdam' },
   );
 
   // Пустые и нестроковые значения cf не превращаются в «город».
@@ -821,8 +824,9 @@ test('F-109: Claude-User and every AI agent allowed in robots.txt receive the bo
 test('F-110: a public cache bypass reads D1 without rewriting the R2 snapshot; only the admin bypass persists it', async () => {
   const { onRequestGet } = await loadModule('functions/api/articles.ts');
   cacheStore.clear();
+  const sharedSecurity = securityStore();
   const call = async (url, headers = {}) => {
-    const db = new FakeArticlesD1([d1Row('one')]);
+    const db = new FakeArticlesD1([d1Row('one')],sharedSecurity);
     const bucket = new FakeBucket();
     const background = makeWaitUntil();
     const response = await onRequestGet({
@@ -846,7 +850,7 @@ test('F-110: a public cache bypass reads D1 without rewriting the R2 snapshot; o
 
   cacheStore.clear();
   const session = await loadModule('functions/_lib/admin-session.ts');
-  const token = await session.createAdminSessionToken(articlesEnv(new FakeArticlesD1([])));
+  const token = await session.createAdminSessionToken(articlesEnv(new FakeArticlesD1([], sharedSecurity)));
   const admin = await call(`${SITE}/api/articles?_=1`, { Cookie: `${session.ADMIN_SESSION_COOKIE}=${token}` });
   assert.deepEqual(admin, { status: 200, reads: 1, snapshots: 1 }, 'admin bypass with a session still refreshes the snapshot');
   cacheStore.clear();
@@ -980,4 +984,318 @@ test('CL-25: /api/vitals складывает чужие адреса в одн�
   assert.equal(response.status, 200);
   const rows = sqlite.prepare('SELECT page_path, samples FROM web_vitals_daily ORDER BY page_path').all().map((row) => ({ ...row }));
   assert.deepEqual(rows, [{ page_path: '(other)', samples: 2 }, { page_path: '/meta-ads', samples: 1 }]);
+});
+
+// Edge remediation suite: no remote services or secret fixtures.
+test('MP05: exports keep every public body at scale, preserve order and stop reading on cancellation', async () => {
+  const { sqlite, d1 } = freshDatabase();
+  const q = sqlite.prepare("INSERT INTO articles (id,slug,title,category,date,description,content,published_at,updated_at,status) VALUES (?,?,?,?,?,?,?,?,?,?)");
+  const expected = [];
+  sqlite.exec('BEGIN');
+  for (let i = 1012; i > 0; i--) {
+    const key = String(i).padStart(4, '0');
+    const slug = 'fixture-' + key;
+    const status = i === 1011 ? 'draft' : 'published';
+    const published = i === 1012 ? '2099-01-01' : i % 8 ? '2020-01-01' : null;
+    q.run(i,slug,'Fixture ' + i,'Blog','01.01.2020','Description',`<p>BODY_${key} ${'x'.repeat(2048)}</p>`,published,'2021-01-' + String(i % 28 + 1).padStart(2,'0'),status);
+    if(i <= 1010) expected.unshift(key);
+  }
+  sqlite.exec('COMMIT');
+  const tracked = [];
+  const original = d1.prepare.bind(d1);
+  d1.prepare = sql => { tracked.push(sql); return original(sql); };
+  const env = articlesEnv(d1);
+  const get = (url, mod) => mod.onRequestGet({ request: new Request(SITE + url), env, params: {}, data: {},
+    waitUntil() {}, next: async () => new Response('# Editorial header\n---\nOUTDATED_BUILD_BODY') });
+  try {
+    const llms = await loadModule('functions/llms-full.txt.ts');
+    const api = await loadModule('functions/api/articles.ts');
+    const health = await loadModule('functions/api/health/content.ts');
+    cacheStore.clear();
+    const healthResponse = await get('/api/health/content', health);
+    assert.equal((await healthResponse.json()).articlesCount, 1010);
+    assert.ok(tracked.some(sql => /SELECT COUNT\(\*\) AS n FROM articles/i.test(sql)));
+    assert.ok(!tracked.some(sql => /SELECT \* FROM articles/i.test(sql)));
+    for (const [path, mod] of [['/llms-full.txt', llms], ['/api/articles', api]]) {
+      tracked.length = 0; cacheStore.clear();
+      const response = await get(path, mod);
+      assert.equal(response.status, 200);
+      const output = await response.text();
+      const markers = [...output.matchAll(/BODY_(\d{4})/g)].map(m => m[1]);
+      assert.deepEqual(markers, expected, path);
+      assert.ok(!output.includes('OUTDATED_BUILD_BODY'));
+      if (mod === api) assert.equal(JSON.parse(output).articles.length, expected.length);
+      const bodyQueries = tracked.filter(sql => /SELECT \* FROM articles WHERE slug IN/i.test(sql));
+      assert.equal(bodyQueries.length, Math.ceil(expected.length/64));
+      assert.ok(bodyQueries.every(sql => (sql.match(/\?/g) || []).length <= 64));
+      assert.ok(!tracked.some(sql => /SELECT \* FROM articles ORDER BY/i.test(sql)));
+      tracked.length = 0;
+      const short = await get(path, mod);
+      const reader = short.body.getReader();
+      await reader.read(); await reader.cancel();
+      assert.ok(tracked.filter(sql => /SELECT \* FROM articles WHERE slug IN/i.test(sql)).length <= 2);
+    }
+  } finally { sqlite.close(); cacheStore.clear(); }
+});
+
+test('MP05-N03/N04: four SEO endpoints ignore cache failure; total authority outage is retryable with no static body', async () => {
+  const prior = globalThis.caches;
+  globalThis.caches = {default:{async match(){throw Error('cache unavailable')},async put(){throw Error('cache unavailable')}}};
+  try {
+    for (const path of ['feed.xml', 'sitemap.xml', 'llms.txt', 'llms-full.txt']) {
+      const mod = await loadModule('functions/' + path + '.ts');
+      const bg = makeWaitUntil();
+      const context = {request:new Request(SITE+'/'+path),env:articlesEnv(new FakeArticlesD1([d1Row('current') ])),params:{},data:{},
+        waitUntil:bg.waitUntil,next:async()=>new Response('# Header\n---\nSTALE_SHELL_MARKER')};
+      for (const handler of [mod.onRequestGet,mod.onRequestHead]) {
+        const response = await handler(context);
+        assert.equal(response.status, 200, path + ' healthy authority');
+        await response.text(); await bg.flush();
+        const missing = await handler({...context,env:{...context.env,DB:undefined,BUCKET:undefined}});
+        assert.equal(missing.status,503,path);
+        assert.equal(missing.headers.get('Cache-Control'),'no-store');
+        assert.ok(missing.headers.get('Retry-After'));
+        assert.ok(!(await missing.text()).includes('STALE_SHELL_MARKER'));
+      }
+    }
+    const article = await loadModule('functions/blog/[slug].ts');
+    for(const ua of ['Browser','Googlebot']){
+      const res = await article.onRequestGet({request:new Request(SITE+'/blog/withdrawn',{headers:{'User-Agent':ua}}),
+        env:{USE_D1_ARTICLES:'true'},params:{slug:'withdrawn'},data:{},waitUntil(){},next:async()=>new Response('STALE_SHELL_MARKER')});
+      assert.equal(res.status,503); assert.ok(!(await res.text()).includes('STALE_SHELL_MARKER'));
+      assert.ok(res.headers.get('Retry-After'));
+    }
+  } finally { globalThis.caches = prior; }
+});
+
+test('MP05-N05/N06: noncanonical catalogs bypass shared cache; bulk report separates misses from skips',async()=>{
+  const blog = await loadModule('functions/blog/index.ts');
+  const cache = await loadModule('functions/_lib/article-cache.ts');
+  const rows = Array.from({length:100},(_,n)=>d1Row('article-'+n,{id:n+1}));
+  const bg=makeWaitUntil();
+  cacheStore.clear();
+  for(const query of ['?page=4','?sort=old','?topic=meta-ads']){
+    const response=await blog.onRequestGet({request:new Request(SITE+'/blog/'+query,{headers:{'User-Agent':'Googlebot'}}),
+      env:articlesEnv(new FakeArticlesD1(rows)),params:{},waitUntil:bg.waitUntil,data:{},next:async()=>new Response('old')});
+    await response.text();await bg.flush();
+    if(query !== '?topic=meta-ads') assert.equal(response.headers.get('Cache-Control'),'no-store',query);
+    assert.ok(!cacheStore.has(SITE+'/blog/'+query),query);
+  }
+  const targets=cache.buildSeoCacheTargets(SITE,Array.from({length:200},(_,n)=>'post-'+n));
+  const r=await cache.invalidateSeoCaches(targets);
+  assert.equal(r.targets.length,new Set(targets).size);assert.ok(r.skipped.length>500);
+  assert.equal(r.successful.length+r.absent.length+r.failed.length,9);
+  const fetchOriginal = globalThis.fetch; const lengths = [];
+  globalThis.fetch = async (_url, init) => { lengths.push(JSON.parse(init.body).files.length); return Response.json({success:true}); };
+  try {
+    const result = await cache.purgeCloudflareEdgeCache({CF_ZONE_ID:'fake',CF_CACHE_PURGE_TOKEN:'fake'}, targets);
+    assert.equal(result.ok,true); assert.equal(result.purged,targets.length); assert.equal(result.remaining,0);
+    assert.ok(lengths.length <= 24 && lengths.every(n=>n<=30)); lengths.length = 0;
+    const large=Array.from({length:1501},(_,i)=>SITE+'/blog/post-'+i);
+    const capped = await cache.purgeCloudflareEdgeCache({CF_ZONE_ID:'fake',CF_CACHE_PURGE_TOKEN:'fake'},large);
+    assert.equal(capped.ok,false); assert.equal(capped.purged,720); assert.equal(capped.remaining,781);
+    assert.equal(lengths.length,24);
+  } finally { globalThis.fetch=fetchOriginal; }
+});
+
+test('MP05: schedule compare-and-swap preserves changed dates; parked and over-capacity queue remains untouched',async()=>{
+  const {sqlite,d1}=freshDatabase();
+  try {
+    const lib=await loadModule('functions/_lib/d1.ts');
+    const auto=await loadModule('functions/_lib/editorial-autopilot.ts');
+    const now='2025-01-01T00:00:00.000Z',old='2025-01-04T00:00:00.000Z',next='2025-01-08T00:00:00.000Z';
+    sqlite.prepare("INSERT INTO articles(id,slug,title,date,description,content,published_at,status) VALUES(1,'scheduled','T','D','D','Body',?,'published')").run(old);
+    const guard={slug:'scheduled',publishedAt:next,expectedStatus:'published',expectedPublishedAt:old};
+    const passed=await lib.writeScheduleToD1(articlesEnv(d1),[guard],now,'never');assert.deepEqual(passed.scheduled,['scheduled']);
+    const stale=await lib.writeScheduleToD1(articlesEnv(d1),[{...guard,publishedAt:'2025-01-11T00:00:00.000Z'}],now,'never');
+    assert.deepEqual(stale.skipped,['scheduled']); assert.equal(sqlite.prepare('SELECT published_at FROM articles').get().published_at,next);
+    // Calendar labels can straddle UTC midnight; eligibility follows the instant, not the ISO text sort.
+    const offset='2025-01-01T01:00:00+05:00';
+    sqlite.prepare('UPDATE articles SET published_at=? WHERE slug=?').run(offset,'scheduled');
+    assert.deepEqual((await lib.writeScheduleToD1(articlesEnv(d1),[{...guard,expectedPublishedAt:offset}],now,'never')).skipped,['scheduled']);
+    const late='2024-12-31T23:00:00-05:00';
+    sqlite.prepare('UPDATE articles SET published_at=? WHERE slug=?').run(late,'scheduled');
+    assert.deepEqual((await lib.writeScheduleToD1(articlesEnv(d1),[{...guard,expectedPublishedAt:late}],now,'never')).scheduled,['scheduled']);
+    const queue=Array.from({length:1000},(_,n)=>({slug:'q-'+n,publishedAt:old,seoGatePass:true}));
+    queue.push({slug:'parked-220',publishedAt:new Date(Date.parse(now)+220*86400000).toISOString(),seoGatePass:true});
+    for(const mode of ['pause','steady','boost']){
+      const plan=auto.buildAutopilotReschedulePlan(queue,mode,{...auto.defaultAutopilotSettings(),minPerDay:2,boostPerDay:4},Date.parse(now),()=>0.5);
+      assert.equal(plan.capacityBlocked,true); assert.equal(plan.items.length,0);
+      assert.equal(plan.unchangedSlugs.length,1000); assert.ok(!plan.unchangedSlugs.includes('parked-220'));
+    }
+  } finally { sqlite.close(); }
+});
+
+test('MP05-N07/08: last article reference is not missed and alt enrichment respects decorative/custom/foreign sources', async () => {
+  const {sqlite,d1}=freshDatabase(), key='uploads/audit/last.webp';
+  const q=sqlite.prepare("INSERT INTO articles(id,slug,title,date,description,content,status,image) VALUES(?,?,?,?,?,?,?,?)");
+  sqlite.exec('BEGIN');
+  for(let i=1;i<=1000;i++) q.run(i,'ref-'+i,'Reference '+i,'01.01.2020','desc',
+    i===1000?`<p><img src="https://pub-0c68f065a6a3442c97a55535ba03e377.r2.dev/${key}"><img src="/api/media/${key}" alt=""><img src="/api/media/${key}" alt="Own"><img src="https://outside.invalid/api/media/${key}"></p>`:'<p>'+('x'.repeat(1000))+'</p>','published','/cover.webp');
+  sqlite.exec('COMMIT');
+  const bucket={list:async()=>({objects:[{key,size:27,uploaded:'2020-01-01',httpMetadata:{contentType:'image/webp'}}],truncated:false})};
+  const env={...articlesEnv(d1),BUCKET:bucket};
+  sqlite.prepare('INSERT INTO media_alt(object_key,alt) VALUES(?,?)').run(key,'Stored caption');
+  try {
+    const media=await loadModule('functions/api/admin/media.ts');
+    const scope={env,params:{},data:{},waitUntil(){},next:async()=>new Response('')};
+    const list=await media.onRequestGet({...scope,request:new Request(SITE+'/api/admin/media',{headers:{'X-Admin-Password':ADMIN_PASSWORD}})});
+    const output=await list.json();assert.equal(list.status,200);assert.equal(output.usageChecked,true);
+    assert.deepEqual(output.files[0].usage,['Reference 1000']);assert.equal(output.files[0].alt,'Stored caption');
+    const api=await loadModule('functions/api/articles.ts');cacheStore.clear();
+    const detail=await api.onRequestGet({...scope,request:new Request(SITE+'/api/articles?slug=ref-1000')});
+    assert.equal(detail.status,200);assert.equal(detail.headers.get('Cache-Control'),'no-store');
+    const {article}=await detail.json();const parsed=parseHTML(article.content).document;
+    const imgs=[...parsed.querySelectorAll('img')];
+    assert.deepEqual(imgs.map(el=>el.getAttribute('alt')),['Stored caption','','Own',null]);
+    const remove=await media.onRequestPost({...scope,request:new Request(SITE+'/api/admin/media',{method:'POST',headers:{'X-Admin-Password':ADMIN_PASSWORD,'Content-Type':'application/json'},body:JSON.stringify({action:'delete',key})})});
+    assert.equal(remove.status,409);assert.equal((await remove.json()).code,'MEDIA_IN_USE');
+  }finally{sqlite.close();cacheStore.clear();}
+});
+
+test('MP05: only private bucket receives draft/future snapshots; media bucket receives published rows only',async()=>{
+  const backend=await loadModule('functions/_lib/articles.ts');
+  for(const binding of ['public','private','same-bucket']){
+    const isPrivate=binding==='private';
+    const bucket=new FakeBucket(), privateBucket=new FakeBucket(), bg=makeWaitUntil();
+    const env={BUCKET:bucket,ADMIN_PASSWORD, ...(isPrivate?{PRIVATE_DOCUMENTS:privateBucket}:binding==='same-bucket'?{PRIVATE_DOCUMENTS:bucket}:{})};
+    const rows=['live','draft','future'].map((slug,i)=>({id:i+1,slug,title:slug,category:'Blog',readTime:'1 min',
+      date:'2020-01-01',description:'d',content:'content-'+slug,image:'/cover.webp',status:slug==='draft'?'draft':'published',
+      publishedAt:slug==='future'?'2099-01-01T00:00:00.000Z':'2020-01-01T00:00:00.000Z'}));
+    backend.scheduleD1ArticlesSnapshot(env,rows,bg.waitUntil);await bg.flush();
+    const store=isPrivate?privateBucket:bucket;
+    const saved=JSON.parse([...store.objects.values()][0]);
+    assert.deepEqual(saved.articles.map(a=>a.slug),isPrivate?['live','draft','future']:['live']);
+    if(isPrivate) assert.equal(bucket.objects.size,0);
+  }
+});
+
+test('MP05 copy fixes retain authored FAQ, available cover artwork and unambiguous local seeds', async () => {
+  const { supplementaryArticleFaq } = await import('../shared/article-faq.js');
+  const { buildArticleMeta, renderArticleHtml } = await loadModule('functions/_lib/seo.ts');
+  const faq = [{ question: 'Первый?', answer: 'Ответ один.' }, { question: 'Первый?', answer: 'Ответ подробнее.' }];
+  const section = '<h2>Часто задаваемые вопросы (FAQ)</h2><p><strong>Первый?</strong><br>Ответ один.</p>';
+  assert.deepEqual(supplementaryArticleFaq(section, faq), [faq[1]]);
+  assert.deepEqual(supplementaryArticleFaq(section.replace('<p>', '<p hidden>'), faq), faq);
+  assert.deepEqual(supplementaryArticleFaq(section.replace('Часто задаваемые вопросы (FAQ)', 'История'), faq), faq);
+  const seed = JSON.parse(readFileSync('public/articles.seed.json', 'utf8')).articles;
+  const redirects = readFileSync('public/_redirects', 'utf8');
+  for (const [file, id] of [['mobile-app-user-acquisition', '74ea3b30f33e'], ['meta-ads-infobiz-funnel', '9f473aeeedb5']]) {
+    const oldCover = '/images/articles/' + file + '.jpg';
+    const article = seed.find((item) => item.image?.endsWith(oldCover));
+    assert.ok(article, file);
+    const target = '/images/articles/' + id + '-1200.webp';
+    assert.equal(readFileSync('public' + target).subarray(8, 12).toString(), 'WEBP');
+    assert.ok(redirects.includes(oldCover + ' ' + target + ' 301'));
+    const html = renderArticleHtml(SITE, { ...article, faq, content: section });
+    const { document } = parseHTML(html);
+    assert.equal(document.querySelector('meta[property="og:image"]').getAttribute('content'), SITE + target);
+    assert.equal(document.querySelector('article figure img').getAttribute('src'), SITE + target);
+    assert.equal(document.querySelectorAll('article details').length, 1);
+    assert.equal(document.querySelector('article details p').textContent, faq[1].answer);
+    const schema = [...document.querySelectorAll('script[type="application/ld+json"]')].map((node) => JSON.parse(node.textContent));
+    assert.equal(schema.find((item) => item['@type'] === 'FAQPage').mainEntity.length, 2);
+    assert.deepEqual(schema.find((item) => item['@type'] === 'BlogPosting' || item['@type'] === 'Article').image, [SITE + target]);
+    assert.equal(buildArticleMeta(SITE, article).image, SITE + target);
+  }
+  for (const article of seed) {
+    assert.doesNotMatch(article.content || '', /\*\*(MER \(Marketing Efficiency Ratio\)|максимум 9 кампаний на одно приложение)\*\*/);
+    assert.doesNotMatch(article.content || '', /trafik-dlya-premialnyh-nish-i-lyuks-segmenta-kak-poluchat-zayavki-s-chekom-ot-10000/);
+  }
+});
+
+test('MP05 outage: public article snapshot survives unavailable counters without authorizing drafts or bypassing limits', async (t) => {
+  let now = Date.parse('2026-12-24T07:04:05Z');
+  t.mock.method(Date, 'now', () => now);
+  const logError = console.error;
+  t.mock.method(console, 'error', (...args) => {
+    // Outage is deliberately injected. Don't dump the entire bundled test
+    // module into stderr via the data URL stack trace.
+    if (!String(args[0]).startsWith('[articles]')) logError(...args);
+  });
+  const api = await loadModule('functions/api/articles.ts');
+  const backend = await loadModule('functions/_lib/articles.ts');
+  const limiter = await loadModule('functions/_lib/article-rate-limit.ts');
+  const originalCache = globalThis.caches, privateBucket = new FakeBucket(), bg = makeWaitUntil();
+  const db = { prepare() { throw Error('D1 unavailable in synthetic fixture'); } };
+  const env = { ...articlesEnv(db), PRIVATE_DOCUMENTS:privateBucket };
+  const saved = ['live', 'draft', 'future'].map((slug, index) => ({
+    id:index+1, slug, title:slug, category:'Blog', readTime:'1 min', date:'2020-01-01',
+    description:'test', content:'body-'+slug, image:'/cover.webp', status:slug==='draft'?'draft':'published',
+    publishedAt:slug==='future'?'2099-01-01T00:00:00.000Z':'2020-01-01T00:00:00.000Z',
+  }));
+  backend.scheduleD1ArticlesSnapshot(env,saved,bg.waitUntil); await bg.flush();
+  const context = (query, override = {}) => ({
+    request:new Request(SITE+'/api/articles?'+query,{headers:{'CF-Connecting-IP':'192.0.2.1'}}),
+    env, data:{}, params:{}, waitUntil:bg.waitUntil, next:async()=>new Response('not an authoritative article'), ...override,
+  });
+  try {
+    cacheStore.clear();
+    const live = await api.onRequestGet(context('slug=live')); assert.equal(live.status,200);
+    assert.equal((await live.json()).article.content,'body-live');
+    await bg.flush();
+    for(const slug of ['draft','future']){
+      const hidden = await api.onRequestGet(context('slug='+slug)); assert.equal(hidden.status,404);
+    }
+    const published = await api.onRequestGet(context('cache=no-store'));
+    assert.equal(published.status,200); assert.equal(published.headers.get('Cache-Control'),'no-store');
+    assert.deepEqual((await published.json()).articles.map(a=>a.slug),['live']);
+
+    // Shared Cache API still protects a new isolate if it is available.
+    const sharedReq = new Request(SITE+'/api/articles?cache=no-store',{headers:{'CF-Connecting-IP':'192.0.2.77'}});
+    for (let i=0;i<20;i++) assert.equal(await limiter.enforcePublicArticleReadLimit(sharedReq,'articles_uncached',env),null);
+    const anotherIsolate = await loadModule('functions/_lib/article-rate-limit.ts');
+    assert.equal((await anotherIsolate.enforcePublicArticleReadLimit(sharedReq,'articles_uncached',env)).status,429);
+    assert.equal(await anotherIsolate.enforcePublicArticleReadLimit(sharedReq,'articles_detail',env),null);
+
+    globalThis.caches={default:{async match(){throw Error('Cache unavailable')},async put(){throw Error('Cache unavailable')}}};
+    const offline = await api.onRequestGet(context('cache=no-store&_=1&slug=live'));
+    assert.equal(offline.status,200); assert.equal(offline.headers.get('Cache-Control'),'no-store');
+    assert.equal((await offline.json()).article.content,'body-live');
+    const lostAuthority = await api.onRequestGet(context('cache=no-store&slug=live',{env:{...env,PRIVATE_DOCUMENTS:undefined,BUCKET:undefined}}));
+    assert.equal(lostAuthority.status,503);
+    assert.doesNotMatch(await lostAuthority.text(), /body-live|body-draft|body-future/);
+    const noBinding = await api.onRequestGet(context('cache=no-store&slug=live',{env:{...env,DB:undefined}}));
+    assert.equal(noBinding.status,200);
+    assert.equal((await noBinding.json()).article.content,'body-live');
+
+    // New minute resets the bounded local window before the burst.
+    now += 60_000;
+    const req = new Request(SITE+'/api/articles?cache=no-store',{headers:{'CF-Connecting-IP':'192.0.2.17'}});
+    const concurrent = await Promise.all(Array.from({length:25},()=>limiter.enforcePublicArticleReadLimit(req,'articles_uncached',env)));
+    assert.equal(concurrent.filter(r=>r===null).length,20);
+    assert.equal(concurrent.filter(r=>r?.status===429).length,5);
+    assert.ok(concurrent.filter(Boolean).every(r=>r.headers.get('Retry-After')==='55'));
+    const protectedResult=await limiter.enforcePublicArticleReadLimit(req,'admin',env);
+    assert.equal(protectedResult.status,503);
+    // Aggregate emergency budget covers draws from many distinct clients.
+    const acrossClients = await Promise.all(Array.from({length:85},(_,i)=>limiter.enforcePublicArticleReadLimit(
+      new Request(SITE+'/api/articles?cache=no-store',{headers:{'CF-Connecting-IP':'198.51.100.'+(i+1)}}),'articles_uncached',env)));
+    assert.equal(acrossClients.filter(r=>r===null).length,80);
+    assert.equal(acrossClients.filter(r=>r?.status===429).length,5);
+    const detail = await Promise.all(Array.from({length:95},()=>limiter.enforcePublicArticleReadLimit(req,'articles_detail',env)));
+    assert.equal(detail.filter(r=>r===null).length,90);
+    assert.equal(detail.filter(r=>r?.status===429).length,5);
+    now += 60_000;
+    assert.equal(await limiter.enforcePublicArticleReadLimit(req,'articles_uncached',env),null);
+
+    const {sqlite,d1}=freshDatabase();
+    try {
+      const healthyReq = new Request(SITE+'/api/articles?cache=no-store',{headers:{'CF-Connecting-IP':'192.0.2.200'}});
+      const healthy = await Promise.all(Array.from({length:21},()=>limiter.enforcePublicArticleReadLimit(healthyReq,'articles_uncached',{DB:d1})));
+      assert.equal(healthy.filter(r=>r===null).length,20);
+      assert.equal(healthy.filter(r=>r?.status===429).length,1); // No emergency bypass on a real quota denial.
+      const sessionLib = await loadModule('functions/_lib/admin-session.ts');
+      const token = await sessionLib.createAdminSessionToken({...env,DB:d1});
+      assert.ok(token);
+      const signed = new Request(SITE+'/api/articles?_=1&cache=no-store&slug=live',
+        {headers:{'Cookie':sessionLib.ADMIN_SESSION_COOKIE+'='+token,'CF-Connecting-IP':'192.0.2.33'}});
+      // A valid signed token requiring revocation lookup is not trusted
+      // during D1 outage; the route serves the ordinary public view only.
+      const anonymous = await api.onRequestGet(context('unused',{request:signed}));
+      assert.equal(anonymous.status,200); assert.equal((await anonymous.json()).article.content,'body-live');
+      const rejectedAdmin = await sessionLib.hasValidAdminSession(signed,env).catch(()=>false);
+      assert.equal(rejectedAdmin,false);
+    } finally { sqlite.close(); }
+  } finally { globalThis.caches=originalCache; cacheStore.clear(); }
 });

@@ -1231,3 +1231,8 @@
     font-size: 14px;
   }
 }
+
+.case-article-content :where(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.case-article-content :where(th, td) { min-width: min(9rem, 34vw); padding: .55rem .7rem; border: 1px solid var(--border); white-space: normal; overflow-wrap: anywhere; }
+.case-article-content :where(pre) { max-width: 100%; overflow-x: auto; white-space: pre; }
+.case-article-content :where(a) { text-decoration: underline; text-underline-offset: .18em; overflow-wrap: anywhere; }

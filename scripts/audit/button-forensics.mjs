@@ -1,20 +1,11 @@
-import http from 'node:http';
+import { startStaticServer } from '../test-helpers/local-static-server.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
 const dist = path.resolve('dist');
-const server = http.createServer((req, res) => {
-  let p = req.url.split('?')[0];
-  if (p === '/') p = '/index.html';
-  let fp = path.join(dist, p);
-  if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
-  if (!fs.existsSync(fp)) fp = path.join(dist, 'index.html');
-  res.writeHead(200);
-  res.end(fs.readFileSync(fp));
-});
-
-server.listen(0, async () => {
+const server = await startStaticServer(path.resolve('dist'), 0);
+try {
   const port = server.address().port;
   const browser = await chromium.launch();
   const routes = ['/', '/meta-ads', '/google-ads', '/consult', '/calculator', '/marketing-glossary'];
@@ -105,5 +96,6 @@ server.listen(0, async () => {
   }
 
   await browser.close();
+} finally {
   server.close();
-});
+}

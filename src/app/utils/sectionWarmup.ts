@@ -82,9 +82,11 @@ export function useWarmSections(loaders: ReadonlyArray<MemoizedLoader<unknown>>)
     // Если посетитель читает заголовок и ещё не начал листать, через 3.5 секунды
     // фоново прогреваем секции в свободный такт браузера, не конкурируя с LCP первого экрана
     // (при включённом Save-Data прогреваем только по прямому жесту скролла/касания):
-    const nav = typeof navigator !== 'undefined' ? (navigator as { connection?: { saveData?: boolean } }) : undefined;
+    const nav = typeof navigator !== 'undefined' ? (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }) : undefined;
     const isSaveData = Boolean(nav?.connection?.saveData);
-    const autoWarmTimer = !isSaveData && typeof idleWindow.setTimeout === 'function'
+    const constrained = /^(slow-2g|2g|3g)$/.test(nav?.connection?.effectiveType || '')
+      || window.matchMedia?.('(max-width: 767px), (pointer: coarse)').matches;
+    const autoWarmTimer = !isSaveData && !constrained && typeof idleWindow.setTimeout === 'function'
       ? idleWindow.setTimeout(start, 3500)
       : 0;
 

@@ -889,7 +889,7 @@ test('автоповтор таймаутов Google, перелинковка, 
       return new Response(null, { status: 204 });
     }
     if (url.startsWith('https://api.indexnow.org/')) return new Response('', { status: 202 });
-    if (url.startsWith('https://ssl.bing.com/webmaster/')) return new Response(JSON.stringify({ d: null }), { status: 200 });
+    if (url.startsWith('https://ssl.bing.com/webmaster/')) return new Response(JSON.stringify({ d: null }), { status: modeFlag === 'bing_down' ? 503 : 200 });
     if (url === 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect') {
       const payload = JSON.parse(String(init.body || '{}'));
       const count = (inspectCalls.get(payload.inspectionUrl) || 0) + 1;
@@ -988,6 +988,32 @@ test('автоповтор таймаутов Google, перелинковка, 
   const refreshJson = await refreshRes.json();
   assert.match(refreshJson.summary, /IndexNow: 1/);
   assert.match(refreshJson.summary, /Bing: 1/);
+
+  // Explicit empty/stale selections must not fall back to submitting an unrelated batch.
+  for (const action of ['send_indexnow','inspect_google','refresh_and_submit','send_bing','send_yandex']) {
+    for (const urls of [[], ['/no-such-route']]) {
+      const response = await adminIndexing.onRequestPost({
+        request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', { method: 'POST', body: { action, urls } }),
+        env, waitUntil: () => {},
+      });
+      const result = await response.json();
+      assert.equal(response.status, 200, action);
+      assert.deepEqual(result.urls ?? result.inspected, [], action + ': explicit selection cannot broaden');
+    }
+  }
+
+  modeFlag = 'bing_down';
+  const partialRes = await adminIndexing.onRequestPost({
+    request: adminRequest('https://www.whalewzrd.com/api/admin/indexing', { method: 'POST', body: { action: 'refresh_and_submit', urls: ['/blog/orphan-post'] } }),
+    env, waitUntil: () => {},
+  });
+  const partial = await partialRes.json();
+  assert.equal(partialRes.status, 207);
+  assert.equal(partial.success, false);
+  assert.equal(partial.partial, true);
+  assert.equal(partial.status, 'partial');
+  assert.match(partial.error, /Bing/);
+  modeFlag = 'all_ok';
 
   // 5. inspect_google с mode:'errors' возвращает ровный статус, когда ошибок больше нет (после исцеления orphan-post)
   const noErrRes = await (await adminIndexing.onRequestPost({

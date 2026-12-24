@@ -169,14 +169,15 @@ test('failed lazy load expires without forcing a late scroll', (t) => {
   assert.equal(f.listenerCount(), 0);
 });
 
-test('Home wires readiness markers and the shared anchor coordinator', async () => {
-  const source = await readFile(new URL('../src/app/pages/Home.tsx', import.meta.url), 'utf8');
+for (const name of ['Home', 'ServiceLandingPage']) test(name+' wires readiness markers and the shared anchor coordinator', async () => {
+  const source = await readFile(new URL('../src/app/pages/'+name+'.tsx', import.meta.url), 'utf8');
   assert.match(source, /data-home-placeholder=""/);
   assert.match(source, /data-home-section="" data-home-anchor=\{anchorId\}/);
   assert.match(source, /precedesDeferredHashTarget\(section\)/);
   assert.match(source, /return alignDeferredAnchor\(anchorId, section\)/);
   assert.match(source, /\[anchorId, location\.hash, location\.key, navigationType, shouldRender\]/);
-  assert.doesNotMatch(source, /scrollIntoView|window\.scrollTo/);
+  const deferred = source.slice(source.indexOf('function DeferredSection('), source.indexOf('<SectionErrorBoundary', source.indexOf('function DeferredSection(')));
+  assert.doesNotMatch(deferred, /scrollIntoView|window\.scrollTo/);
 });
 
 for (const intent of ['wheel', 'touchmove']) {

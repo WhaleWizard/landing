@@ -1,12 +1,14 @@
+import { safeAttributionValue, safeTrackingPath } from '../../shared/tracking-url';
 import { json, readRequestText } from '../_lib/http';
 import { CACHE_CONTROL } from '../_lib/cache';
 import type { Env } from '../_lib/types';
 import { enforceRateLimit } from '../_lib/rate-limit';
 import { markMetaEventSent, recordMetaDiagnostics, wasMetaEventAlreadySent } from '../_lib/meta-diagnostics';
-import { postMetaEvents, isConfirmedMetaReceipt, isTrustedTrackingRequest, type MetaApiReceipt } from '../_lib/meta-capi';
-import { enqueueMetaEvent, getOutboxRetryDelaySeconds, markOutboxRetry, markOutboxSent, processMetaOutbox } from '../_lib/meta-outbox';
+import { postMetaEvents, isConfirmedMetaReceipt, isRetryableMetaResponse, isTrustedTrackingRequest, parseMetaApiReceipt, type MetaApiReceipt } from '../_lib/meta-capi';
+import { enqueueMetaEvent, getOutboxRetryDelaySeconds, markOutboxDeadLetter, markOutboxRetry, markOutboxSent, processMetaOutbox } from '../_lib/meta-outbox';
+import { redactSensitiveText } from '../_lib/redact';
 import { getTrackingSignatureMode, recordTrackingSignatureAudit, shouldRejectBySignature, verifyTrackingSignature } from '../_lib/tracking-signature';
-import { sanitizeUrlQueryParams } from '../_lib/url-sanitize';
+import { sanitizeTrackingReferrer, sanitizeUrlQueryParams } from '../_lib/url-sanitize';
 import { recordPageStats } from '../_lib/leads';
 import { buildExternalIdSeed, createFbcFromFbclid, createFbcFromPageUrl, extractRequestContext, getMetaCookies, getMetaDataProcessingOptions, hasAnyUtm, isSha256Hex, normalizeDobPart, normalizeGender, normalizeLocationForMeta, normalizeMadidForMeta, normalizePagePath, normalizeTextForMeta, resolveEventTime, sanitizeNumber, sanitizeText, sanitizeTextArray, sanitizeUrlForMeta, sha256Normalized } from '../_lib/meta-request';
 
@@ -92,7 +94,7 @@ function normalizePageViewPayload(payload: PageViewPayload): PageViewPayload {
     event_id: sanitizeText(payload.event_id || '', 64),
     page_url: sanitizeText(sanitizeUrlQueryParams(payload.page_url) || '', 2048),
     page_location: sanitizeText(sanitizeUrlQueryParams(payload.page_location) || '', 2048),
-    referrer: sanitizeText(sanitizeUrlQueryParams(payload.referrer) || '', 2048),
+    referrer: sanitizeText(sanitizeTrackingReferrer(payload.referrer) || '', 2048),
     external_id: sanitizeText(payload.external_id || '', 128),
     em: sanitizeText(payload.em || '', 64),
     ph: sanitizeText(payload.ph || '', 64),
@@ -100,25 +102,25 @@ function normalizePageViewPayload(payload: PageViewPayload): PageViewPayload {
     ln: sanitizeText(payload.ln || '', 64),
     fbp: sanitizeText(payload.fbp || '', 128),
     fbc: sanitizeText(payload.fbc || '', 256),
-    fbclid: sanitizeText(payload.fbclid || '', 512),
+    fbclid: sanitizeText(safeAttributionValue('fbclid', payload.fbclid) || '', 512),
     landing_page_url: sanitizeText(sanitizeUrlQueryParams(payload.landing_page_url) || '', 2048),
     first_touch_url: sanitizeText(sanitizeUrlQueryParams(payload.first_touch_url) || '', 2048),
     first_touch_at: sanitizeText(payload.first_touch_at || '', 40),
     last_touch_url: sanitizeText(sanitizeUrlQueryParams(payload.last_touch_url) || '', 2048),
     last_touch_at: sanitizeText(payload.last_touch_at || '', 40),
     session_id: sanitizeText(payload.session_id || '', 128),
-    utm_source: sanitizeText(payload.utm_source || '', 200),
-    utm_medium: sanitizeText(payload.utm_medium || '', 200),
-    utm_campaign: sanitizeText(payload.utm_campaign || '', 200),
-    utm_content: sanitizeText(payload.utm_content || '', 500),
-    utm_term: sanitizeText(payload.utm_term || '', 500),
-    utm_id: sanitizeText(payload.utm_id || '', 200),
-    gclid: sanitizeText(payload.gclid || '', 512),
-    wbraid: sanitizeText(payload.wbraid || '', 512),
-    gbraid: sanitizeText(payload.gbraid || '', 512),
-    yclid: sanitizeText(payload.yclid || '', 512),
+    utm_source: sanitizeText(safeAttributionValue('utm_source', payload.utm_source) || '', 200),
+    utm_medium: sanitizeText(safeAttributionValue('utm_medium', payload.utm_medium) || '', 200),
+    utm_campaign: sanitizeText(safeAttributionValue('utm_campaign', payload.utm_campaign) || '', 200),
+    utm_content: sanitizeText(safeAttributionValue('utm_content', payload.utm_content) || '', 500),
+    utm_term: sanitizeText(safeAttributionValue('utm_term', payload.utm_term) || '', 500),
+    utm_id: sanitizeText(safeAttributionValue('utm_id', payload.utm_id) || '', 200),
+    gclid: sanitizeText(safeAttributionValue('gclid', payload.gclid) || '', 512),
+    wbraid: sanitizeText(safeAttributionValue('wbraid', payload.wbraid) || '', 512),
+    gbraid: sanitizeText(safeAttributionValue('gbraid', payload.gbraid) || '', 512),
+    yclid: sanitizeText(safeAttributionValue('yclid', payload.yclid) || '', 512),
     page_title: sanitizeText(payload.page_title || '', 200),
-    page_path: sanitizeText(payload.page_path || '', 512),
+    page_path: sanitizeText(safeTrackingPath(payload.page_path) || '', 512),
     browser_language: sanitizeText(payload.browser_language || '', 40),
     screen_width: sanitizeNumber(payload.screen_width),
     screen_height: sanitizeNumber(payload.screen_height),
@@ -336,8 +338,8 @@ async function sendMetaPageView(
   // В outbox кладём готовое тело запроса к Graph API: при сбое обработчик
   // очереди (processMetaOutbox) дошлёт его без контекста исходного запроса.
   const outboxId = `pv:${payload.event_id}`;
-  const queued = await enqueueMetaEvent(env, { id: outboxId, event_name: 'PageView', event_id: payload.event_id || outboxId, payload_json: body });
-  if (!queued.inserted && queued.state && ['sent', 'pending', 'retry', 'sending'].includes(queued.state.status)) {
+  const queued = await enqueueMetaEvent(env, { id: outboxId, event_name: 'PageView', event_id: payload.event_id || outboxId, payload_json: body, retryDeadLetter: false });
+  if (!queued.inserted && queued.state && ['sent', 'pending', 'retry', 'sending', 'dead_letter'].includes(queued.state.status)) {
     // Этот просмотр уже взял другой запрос: отправит он или очередь досылки.
     onClaim?.(false);
     return;
@@ -348,17 +350,25 @@ async function sendMetaPageView(
     const response = await postMetaEvents(env, { apiVersion, pixelId, token, body });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), `HTTP ${response.status}: ${errorText.slice(0, 300)}`);
-      await recordMetaDiagnostics(env, { event_name: 'PageView', service: payload.service, event_id: eventId, event_time: eventTime, status: 'failed', error_code: response.status, error_message: errorText, page_path: payload.page_path, page_url: eventSourceUrl, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: isSha256Hex(payload.em), has_phone: isSha256Hex(payload.ph), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
-      console.error(`[Meta CAPI] PageView event failed: ${response.status} ${errorText}`);
+      const rawErrorText = await response.text();
+      const errorReceipt = parseMetaApiReceipt(rawErrorText);
+      const retryable = isRetryableMetaResponse(response.status, errorReceipt);
+      const safeErrorText = redactSensitiveText(rawErrorText);
+      const outboxMessage = `HTTP ${response.status}: ${safeErrorText.slice(0, 300)}`;
+      if (retryable) {
+        await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), outboxMessage);
+      } else {
+        await markOutboxDeadLetter(env, outboxId, 1, outboxMessage);
+      }
+      await recordMetaDiagnostics(env, { event_name: 'PageView', service: payload.service, event_id: eventId, event_time: eventTime, status: 'failed', error_code: response.status, error_message: safeErrorText, page_path: payload.page_path, page_url: eventSourceUrl, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: isSha256Hex(payload.em), has_phone: isSha256Hex(payload.ph), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
+      console.error(`[Meta CAPI] PageView event failed: ${response.status} ${safeErrorText}`);
     } else {
       const result = await response.json().catch(() => null) as MetaApiReceipt | null;
       if (!isConfirmedMetaReceipt(result)) {
-        const message = `Meta 2xx without events_received confirmation: ${JSON.stringify(result).slice(0, 300)}`;
+        const message = redactSensitiveText(`Meta 2xx without events_received confirmation: ${JSON.stringify(result).slice(0, 300)}`);
         await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), message);
         await recordMetaDiagnostics(env, { event_name: 'PageView', service: payload.service, event_id: eventId, event_time: eventTime, status: 'failed', error_message: message, events_received: result?.events_received, fbtrace_id: result?.fbtrace_id, page_path: payload.page_path, page_url: eventSourceUrl, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: isSha256Hex(payload.em), has_phone: isSha256Hex(payload.ph), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
-        console.error('[Meta CAPI] PageView returned no delivery confirmation', result);
+        console.error('[Meta CAPI] PageView returned no delivery confirmation');
       } else {
         const outboxPersisted = await markOutboxSent(env, outboxId);
         await markMetaEventSent(env, 'PageView', eventId, { d1Persisted: outboxPersisted });
@@ -393,10 +403,10 @@ async function sendMetaPageView(
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = redactSensitiveText(error instanceof Error ? error.message : String(error));
     await markOutboxRetry(env, outboxId, 1, Math.floor(Date.now() / 1000) + getOutboxRetryDelaySeconds(1), message);
     await recordMetaDiagnostics(env, { event_name: 'PageView', service: payload.service, event_id: eventId, event_time: eventTime, status: 'failed', error_message: message, page_path: payload.page_path, page_url: eventSourceUrl, event_source_url: eventSourceUrl, page_path_normalized: normalizePagePath(payload.page_path), has_fbp: Boolean(fbp), has_fbc: Boolean(fbc), has_external_id: Boolean(hashedExternalId), has_email: isSha256Hex(payload.em), has_phone: isSha256Hex(payload.ph), has_fbclid: Boolean(payload.fbclid), has_utm: hasAnyUtm(payload, ctx), marketing_consent: payload.marketing_consent, consent_version: payload.consent_version, consent_source: payload.consent_source, consent_region: payload.consent_region, consent_timestamp: payload.consent_timestamp });
-    console.error('[Meta CAPI] Error sending PageView event:', error);
+    console.error('[Meta CAPI] Error sending PageView event:', message);
   }
 }
 

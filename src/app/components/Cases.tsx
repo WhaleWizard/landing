@@ -15,7 +15,7 @@ import {
   type ContentTypography,
   withMobileTitleLines,
 } from '../utils/contentTypography';
-import { useIsMobile } from './ui/use-mobile';
+import { useIsMobileDeferred } from './ui/use-mobile';
 import { useAmbientVisibility } from './hooks/useAmbientVisibility';
 import { withReturnTo } from '../utils/siteNavigation';
 import AccentTitle from './AccentTitle';
@@ -147,7 +147,7 @@ function Cases({
   const sectionRef = useRef<HTMLElement>(null);
   useAmbientVisibility(sectionRef);
   const isTouch = useTouchDevice();
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobileDeferred();
 
   const scrollToSlide = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
     const nextIndex = Math.max(0, Math.min(caseItems.length - 1, index));

@@ -1,15 +1,6 @@
-/**
- * Поиск дублей контактов среди заявок.
- *
- * На приёме заявка дедуплицируется по точному совпадению email, телефона или
- * телеграма — но один и тот же человек приходит то с почтой, то с телефоном,
- * то пишет номер в другом формате. Здесь контакты нормализуются и заявки
- * связываются в группы: совпал хотя бы один канал — это один человек.
- *
- * Телефон сравнивается по последним десяти цифрам: +7 999 123-45-67 и
- * 8 (999) 123-45-67 — один и тот же номер, а код страны пишут по-разному.
- */
+import { leadPhoneIdentity } from '../../../../shared/lead-phone';
 
+/** Рекомендации по общему email, Telegram или полному международному номеру. */
 export interface DuplicateCandidate {
   id: number;
   name?: string;
@@ -23,11 +14,6 @@ function normalizeEmail(value?: string): string {
   return String(value || '').trim().toLowerCase();
 }
 
-function normalizePhone(value?: string): string {
-  const digits = String(value || '').replace(/\D/g, '');
-  return digits.length >= 10 ? digits.slice(-10) : '';
-}
-
 function normalizeTelegram(value?: string): string {
   return String(value || '').trim().toLowerCase().replace(/^@/, '');
 }
@@ -35,7 +21,7 @@ function normalizeTelegram(value?: string): string {
 export function contactKeys(lead: DuplicateCandidate): string[] {
   const keys: string[] = [];
   const email = normalizeEmail(lead.email);
-  const phone = normalizePhone(lead.phone);
+  const phone = leadPhoneIdentity(lead.phone);
   const telegram = normalizeTelegram(lead.telegram_username);
   if (email) keys.push(`email:${email}`);
   if (phone) keys.push(`phone:${phone}`);

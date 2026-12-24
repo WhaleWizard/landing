@@ -30,8 +30,12 @@ export function googleOrganicLandingPath(signal: OrganicLeadSignal): string {
     if (source || medium || signal.utm_campaign || signal.utm_id) return '';
     try {
       const referrer = new URL(signal.referrer || '');
-      if (referrer.protocol !== 'https:' || !googleHost.test(referrer.hostname)
-        || !['/', '/search', '/url'].includes(referrer.pathname)) return '';
+      const isAndroidGoogleApp = referrer.protocol === 'android-app:'
+        && referrer.hostname === 'com.google.android.googlequicksearchbox';
+      const isWebGoogle = referrer.protocol === 'https:'
+        && googleHost.test(referrer.hostname)
+        && ['/', '/search', '/url'].includes(referrer.pathname);
+      if (!isAndroidGoogleApp && !isWebGoogle) return '';
     } catch {
       return '';
     }

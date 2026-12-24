@@ -709,3 +709,16 @@
     animation: none !important;
   }
 }
+/* Completed task titles are now inside their edit buttons. */
+.ws-task-done .ws-grow > .ws-text-button > strong { text-decoration: line-through; color: var(--adm-text-tertiary); }
+.ws-project-card__title, .ws-linked-row > span:first-child, .ws-note { overflow-wrap: anywhere; }
+.ws-project-card__stats { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.ws-project-card__stats > * { min-width: 0; overflow-wrap: anywhere; }
+
+.ws-project-card, .ws-project-card__title { min-width:0; overflow-wrap:anywhere; }
+.ws-project-card__title { white-space:normal; }
+@media (max-width:800px) {
+  .ws-root .ws-tabs { display:flex; flex-wrap:wrap; overflow:visible; gap:4px; }
+  .ws-root .ws-tabs > button { min-height:44px; white-space:normal; }
+  .ws-root .ws-form-actions > button { flex:1 1 150px; }
+}

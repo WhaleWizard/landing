@@ -196,3 +196,39 @@
 @media print {
   .admin-root .crm-column__body { max-height: none; overflow: visible; }
 }
+
+/* Adapt to the CRM content column, not the viewport (a sidebar can be open). */
+.admin-root .crm-calendar-view { min-width: 0; container: crm-calendar / inline-size; }
+.admin-root :is(.crm-calendar-grid-card, .crm-calendar-sidebar, .crm-calendar-main > *) { min-width: 0; }
+.admin-root .crm-calendar-item :is(.crm-calendar-item__service, .crm-calendar-item__action, .admin-crm-lead__deal-badge) { min-width: 0; overflow-wrap: anywhere; }
+.admin-root .crm-calendar-item__action svg { flex-shrink: 0; }
+.admin-root .crm-calendar-item__foot, .admin-root .crm-calendar-head__stats { flex-wrap: wrap; }
+@container crm-calendar (max-width: 900px) {
+  .admin-root .crm-calendar-main { grid-template-columns: minmax(0, 1fr); }
+}
+@container crm-calendar (max-width: 560px) {
+  .admin-root .crm-calendar-head { padding: 12px; gap: 10px; }
+  .admin-root .crm-calendar-head__left { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; gap: 6px 12px; }
+  .admin-root .crm-calendar-head__nav { flex: 1 1 190px; min-width: 0; gap: 2px; }
+  .admin-root .crm-calendar-head__nav .admin-button { padding-inline: 4px; min-width: 32px; }
+  .admin-root .crm-calendar-head__title { flex: 1; min-width: 0; font-size: 14px; }
+  .admin-root .crm-calendar-head__stats { gap: 6px; }
+  .admin-root .crm-calendar-grid-card { padding: 8px; }
+  .admin-root :is(.crm-calendar-weekdays, .crm-calendar-grid) { gap: 3px; }
+  .admin-root .crm-calendar-cell { min-width: 0; min-height: 48px; padding: 3px 1px; }
+  .admin-root .crm-calendar-cell__top { flex-direction: column; align-items: center; gap: 1px; }
+  .admin-root .crm-calendar-cell__badge { max-width: 100%; font-size: 9px; line-height: 1; height: 15px; padding-inline: 1px; }
+  /* Every name and action remains in the selected day's list below the grid. */
+  .admin-root .crm-calendar-cell__items { display: none; }
+}
+
+@media (max-width: 640px) {
+  .admin-root .admin-content .admin-crm-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+  .admin-root .admin-content .admin-crm-summary > :is(button,div) { display:grid; grid-template-columns: minmax(0,1fr) auto; align-items:center; min-height:44px; gap:4px; padding:5px 8px; }
+  .admin-root .admin-content .admin-crm-summary > :last-child { grid-column: 1 / -1; }
+  .admin-root .admin-content .admin-crm-summary > * > svg { display:none; }
+  .admin-root .admin-trash[data-expanded=false] { padding:6px 10px; }
+  .admin-root .admin-trash[data-expanded=false] .admin-trash__header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; }
+  .admin-root .admin-trash[data-expanded=false] .admin-trash__title p { display:none; }
+  .admin-root .admin-drawer-container.crm-board-detail { inline-size:100%; max-inline-size:100%; }
+}

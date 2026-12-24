@@ -3,6 +3,7 @@ import { json } from '../_lib/http';
 import { verifyDebugSecret } from '../_lib/auth';
 import { isMissingSchemaError, migrationRequiredResponse } from '../_lib/migration-guard';
 import { enforceRateLimit } from '../_lib/rate-limit';
+import { redactSensitiveText } from '../_lib/redact';
 import type { Env } from '../_lib/types';
 
 type SummaryRow = {
@@ -98,10 +99,17 @@ function formatRows(rows: SummaryRow[]) {
   }));
 }
 
+const diagnosticsColumnsCache = new WeakMap<D1Database, { columns: Set<string>; expiresAt: number }>();
+
 async function getColumns(env: Env): Promise<Set<string>> {
   if (!env.DB) return new Set();
+  const now = Date.now();
+  const cached = diagnosticsColumnsCache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.columns;
   const columnsResult = await env.DB.prepare('PRAGMA table_info(meta_capi_diagnostics)').all<{ name: string }>();
-  return new Set((columnsResult.results || []).map((column) => column.name).filter(Boolean));
+  const columns = new Set((columnsResult.results || []).map((column) => column.name).filter(Boolean));
+  diagnosticsColumnsCache.set(env.DB, { columns, expiresAt: now + 5 * 60 * 1000 });
+  return columns;
 }
 
 function optionalColumn(columns: Set<string>, name: string, fallback = 'NULL'): string {
@@ -218,7 +226,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       );
     }
     return json(
-      { success: false, error: error instanceof Error ? error.message : String(error), since, lookback_hours: hours },
+      { success: false, error: redactSensitiveText(error instanceof Error ? error.message : String(error)), since, lookback_hours: hours },
       { status: 500, headers: { 'Cache-Control': CACHE_CONTROL.noStore } },
     );
   }

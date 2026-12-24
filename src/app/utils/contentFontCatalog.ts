@@ -905,3 +905,16 @@ export const CONTENT_FONT_CATALOG = [
     description: "Экспрессивный, но аккуратный рукописный шрифт.",
   },
 ] as const satisfies readonly ContentFontDefinition[];
+
+export type ContentFont = (typeof CONTENT_FONT_CATALOG)[number];
+export const CONTENT_FONT_OPTIONS = CONTENT_FONT_CATALOG;
+export const DISPLAY_CONTENT_FONTS = CONTENT_FONT_CATALOG;
+export const BODY_SAFE_CONTENT_FONTS = CONTENT_FONT_CATALOG.filter((font) => font.bodySafe);
+
+const CONTENT_FONT_CATALOG_BY_ID = new Map<string, ContentFont>(
+  CONTENT_FONT_CATALOG.map((font) => [font.id, font]),
+);
+
+export function getContentFontCatalogEntry(value: unknown): ContentFont {
+  return (typeof value === 'string' && CONTENT_FONT_CATALOG_BY_ID.get(value)) || CONTENT_FONT_CATALOG[0];
+}

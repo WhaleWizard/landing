@@ -520,3 +520,56 @@
   .admin-root .publication-info { flex: 1 1 100%; }
   .admin-root .publication-desk .admin-editor-toolbar { justify-content: center; }
 }
+
+/* A long upload name must not push the crop controls out of a short dialog. */
+.admin-root .admin-cropper-modal {
+  max-height: min(90dvh, calc(100dvh - 24px));
+}
+.admin-root :is(.admin-cropper-title-row, .admin-cropper-title-row > div, .admin-cropper-body > *) {
+  min-inline-size: 0;
+}
+.admin-root .admin-cropper-title-row > svg, .admin-root .admin-cropper-header > button { flex: none; }
+.admin-root .admin-cropper-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-root .admin-cropper-body { min-height: 0; overscroll-behavior: contain; }
+.admin-root .admin-cropper-canvas-wrapper { max-width: 100%; }
+.admin-root .admin-cropper-loading {
+  position: absolute; z-index: 1; inset: 0; display: grid; place-items: center;
+  padding: 8px; color: white; background: #090a10; text-align: center;
+}
+@media (max-width: 768px) {
+  .admin-root .admin-cropper-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .admin-root .admin-cropper-backdrop { padding: 12px; }
+  .admin-root :is(.admin-cropper-header, .admin-cropper-body, .admin-cropper-footer) { padding: 12px; }
+  .admin-root .admin-cropper-header { gap: 8px; }
+  .admin-root .admin-cropper-title-row { gap: 8px; }
+  .admin-root .admin-cropper-footer { gap: 6px; }
+  .admin-root .admin-cropper-footer-right { gap: 6px; }
+  .admin-root .admin-cropper-canvas-frame { min-height: 130px; }
+}
+@media (max-height: 420px) {
+  .admin-root .admin-cropper-modal { overflow-y: auto; overscroll-behavior: contain; }
+  .admin-root .admin-cropper-modal > * { flex: none; }
+  .admin-root .admin-cropper-body { overflow: visible; }
+}
+@media (max-width: 360px) {
+  .admin-root .admin-cropper-footer { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .admin-root .admin-cropper-footer-left, .admin-root .admin-cropper-footer-right { display: contents; }
+  .admin-root .admin-cropper-footer button { justify-content: center; min-width: 0; padding-inline: 4px; }
+  .admin-root .admin-cropper-footer .admin-button--primary { grid-column: 1 / -1; }
+}
+
+.admin-root .media-layout > *, .admin-root .media-folders__row, .admin-root .media-folders__row > button,
+.admin-root .media-lightbox__inner, .admin-root .media-lightbox__head > *, .admin-root .media-lightbox__foot > * { min-width:0; }
+.admin-root .media-folders__row > button > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.admin-root .media-lightbox__inner { max-width:100%; overflow-wrap:anywhere; }
+.admin-root .media-card { display:flex; flex-direction:column; }
+.admin-root .media-card__body { flex:1; min-width:0; display:flex; flex-direction:column; }
+.admin-root .media-card__actions { margin-top:auto; flex-wrap:wrap; }
+.admin-root .admin-content .admin-block-search input { box-sizing:border-box; width:100%; padding-inline-start:38px; }
+.admin-root .admin-field--check input[type=checkbox] { flex:0 0 auto; }
+@media (max-width: 640px) {
+  .admin-root .admin-sticky-actions { flex-wrap:wrap; }
+  .admin-root .admin-sticky-actions > .admin-button { min-width:0; height:auto; min-height:44px; white-space:normal; }
+}

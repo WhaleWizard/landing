@@ -139,7 +139,7 @@ test('Вебвизор разрешён только на публичных с�
   });
   assert.equal(metrikaRefererRes.headers.get('X-Frame-Options'), null);
 
-  for (const restricted of ['https://www.whalewzrd.com/admin/', 'https://www.whalewzrd.com/api/admin/overview']) {
+  for (const restricted of ['https://www.whalewzrd.com/admin/', 'https://www.whalewzrd.com/api/admin/overview', 'https://www.whalewzrd.com/admin/content-preview/']) {
     const res = await mod.onRequest({
       request: new Request(restricted, {
         headers: { Referer: 'https://metrika.yandex.ru/' },
@@ -148,8 +148,9 @@ test('Вебвизор разрешён только на публичных с�
       next: async () => html('restricted'),
       waitUntil: (p) => p,
     });
-    assert.equal(res.headers.get('X-Frame-Options'), 'SAMEORIGIN');
-    assert.match(res.headers.get('Content-Security-Policy') || '', /frame-ancestors 'self';/);
+    const preview = restricted.includes('content-preview');
+    assert.equal(res.headers.get('X-Frame-Options'), preview ? 'SAMEORIGIN' : 'DENY');
+    assert.match(res.headers.get('Content-Security-Policy') || '', preview ? /frame-ancestors 'self';/ : /frame-ancestors 'none';/);
     assert.equal(res.headers.get('X-Robots-Tag'), 'noindex, nofollow');
   }
 

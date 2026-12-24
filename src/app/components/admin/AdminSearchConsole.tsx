@@ -289,6 +289,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
                   <button
                     type="button"
                     className={`admin-pill ${metricView === 'both' ? 'admin-pill--active' : ''}`}
+                    aria-pressed={metricView === 'both'}
                     onClick={() => setMetricView('both')}
                   >
                     Клики и Показы
@@ -296,6 +297,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
                   <button
                     type="button"
                     className={`admin-pill ${metricView === 'clicks' ? 'admin-pill--active' : ''}`}
+                    aria-pressed={metricView === 'clicks'}
                     onClick={() => setMetricView('clicks')}
                   >
                     Только клики
@@ -303,6 +305,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
                   <button
                     type="button"
                     className={`admin-pill ${metricView === 'impressions' ? 'admin-pill--active' : ''}`}
+                    aria-pressed={metricView === 'impressions'}
                     onClick={() => setMetricView('impressions')}
                   >
                     Только показы
@@ -325,6 +328,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
             <button
               type="button"
               className={`admin-gsc-tab-btn ${activeTab === 'queries' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'queries'}
               onClick={() => setActiveTab('queries')}
             >
               <span>Поисковые запросы</span>
@@ -333,6 +337,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
             <button
               type="button"
               className={`admin-gsc-tab-btn ${activeTab === 'pages' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'pages'}
               onClick={() => setActiveTab('pages')}
             >
               <span>Посадочные страницы</span>
@@ -341,6 +346,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
             <button
               type="button"
               className={`admin-gsc-tab-btn ${activeTab === 'growth' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'growth'}
               onClick={() => setActiveTab('growth')}
             >
               <Sparkles size={14} className="text-amber-400" aria-hidden="true" />
@@ -350,6 +356,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
             <button
               type="button"
               className={`admin-gsc-tab-btn ${activeTab === 'setup' ? 'admin-gsc-tab-btn--active' : ''}`}
+              aria-pressed={activeTab === 'setup'}
               onClick={() => setActiveTab('setup')}
             >
               <Key size={14} aria-hidden="true" />
@@ -698,11 +705,21 @@ function GscSvgChart({
 }) {
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const instructionsId = useId();
-  const width = 800;
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(800);
+  useEffect(() => {
+    const el = chartRef.current;
+    if (!el) return;
+    const update = () => { const measured = Math.round(el.clientWidth); if (measured > 0) setWidth(measured); };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const height = 240;
   const padding = { top: 20, right: 30, bottom: 35, left: 45 };
 
-  const chartW = width - padding.left - padding.right;
+  const chartW = Math.max(1, width - padding.left - padding.right);
   const chartH = height - padding.top - padding.bottom;
 
   const maxClicks = Math.max(...points.map((p) => p.clicks), 1);
@@ -714,6 +731,9 @@ function GscSvgChart({
   const segments = useMemo(() => gscSegments(days), [days]);
 
   const getX = (index: number) => padding.left + (days.length <= 1 ? 0.5 : index / (days.length - 1)) * chartW;
+  // Distribute labels evenly, including the final day, without squeezing type on a phone.
+  const labelCount = Math.min(days.length, Math.max(2, Math.min(7, Math.floor(chartW / 48) + 1)));
+  const labelIndexes = new Set(Array.from({ length: labelCount }, (_, i) => Math.round(i * (days.length - 1) / Math.max(1, labelCount - 1))));
   const getClickY = (val: number) => padding.top + chartH - (val / maxClicks) * chartH;
   const getImpY = (val: number) => padding.top + chartH - (val / maxImpressions) * chartH;
   const baseY = (padding.top + chartH).toFixed(1);
@@ -746,6 +766,7 @@ function GscSvgChart({
 
   return (
     <div
+      ref={chartRef}
       className="admin-gsc-svg-chart-box"
       role="group"
       aria-label="График кликов и показов"
@@ -829,13 +850,14 @@ function GscSvgChart({
 
         {/* Интерактивные вертикальные зоны для hover — на каждый день, и на пропуск тоже */}
         {days.map((day, i) => {
-          const x = getX(i);
+          const left = i === 0 ? padding.left : (getX(i - 1) + getX(i)) / 2;
+          const right = i === days.length - 1 ? padding.left + chartW : (getX(i) + getX(i + 1)) / 2;
           return (
             <rect
               key={day.date}
-              x={x - chartW / (days.length * 2)}
+              x={left}
               y={padding.top}
-              width={chartW / days.length}
+              width={right - left}
               height={chartH}
               fill="transparent"
               style={{ cursor: 'pointer' }}
@@ -896,7 +918,7 @@ function GscSvgChart({
 
         {/* Подписи дат */}
         {days.map((day, i) => {
-          if (i % Math.ceil(days.length / 7) !== 0 && i !== days.length - 1) return null;
+          if (!labelIndexes.has(i)) return null;
           const x = getX(i);
           const shortDate = day.date.slice(5); // MM-DD
           return (
@@ -905,7 +927,7 @@ function GscSvgChart({
               x={x}
               y={height - 10}
               textAnchor="middle"
-              fill="#94a3b8"
+              fill="var(--adm-text-secondary)"
               fontSize="11"
               fontFamily="var(--font-mono, monospace)"
             >

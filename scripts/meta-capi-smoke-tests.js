@@ -143,13 +143,19 @@ mustContain('ViewContent/FormStart/Contact payloads', files.metaEvent, [
 ]);
 
 mustContain('Client service content ids and dedupe ids', files.consent, [
-  "content_ids: ['meta-ads']",
+    "content_ids: ['meta-ads']",
+  "content_ids: ['meta-apps']",
+  "content_ids: ['online-schools']",
   "content_ids: ['google-ads']",
   "content_ids: ['consult']",
   "content_ids: ['home']",
   "content_ids: ['calculator']",
+  "content_ids: ['roi-calculator']",
   "content_ids: ['blog']",
+  "content_ids: ['cases']",
   "content_ids: ['faq']",
+  "content_ids: ['marketing-glossary']",
+  "content_ids: ['about']",
   'function getMetaPageContent',
   "pathname.startsWith('/blog/')",
   'page-${genericId}',
@@ -586,9 +592,11 @@ assert.ok(
   'Marketing consent must be checked again before a subsequent vendor runtime',
 );
 assert.ok(
-  files.cookieConsentManager.includes('const TRACKING_RUNTIME_FALLBACK_DELAY_MS = 90_000')
-    && files.cookieConsentManager.includes('const TRACKING_RUNTIME_SCROLL_IDLE_MS = 2_000'),
-  'Third-party runtimes must stay outside the initial interaction window',
+  files.cookieConsentManager.includes('const TRACKING_RUNTIME_FALLBACK_DELAY_MS = 15_000')
+    && files.cookieConsentManager.includes('const TRACKING_RUNTIME_SCROLL_IDLE_MS = 800')
+    && files.cookieConsentManager.includes('runOnActionIntent')
+    && files.cookieConsentManager.includes('runOnExitIntent'),
+  'Third-party runtimes must stay outside initial render/LCP while capturing real clicks and exits',
 );
 assert.ok(
   !files.cookieConsentManager.includes("window.addEventListener('pointerdown', runEarly")

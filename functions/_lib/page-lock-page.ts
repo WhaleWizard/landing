@@ -274,6 +274,9 @@ h1 {
   font: 400 15px/1.4 var(--font);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
+@media (max-width: 767px) {
+  .notify input[type="email"], .notify input[type="tel"], .notify input[type="text"] { font-size: 16px; }
+}
 .notify input::placeholder { color: rgba(245, 245, 247, 0.32); }
 .notify input:focus {
   outline: none;
@@ -319,7 +322,6 @@ h1 {
   accent-color: var(--violet);
   cursor: pointer;
 }
-.consent a { color: rgba(196, 181, 253, 0.95); }
 .consent-optional { color: var(--ink-soft); }
 .consent-note {
   display: block;
@@ -465,8 +467,13 @@ input:focus-visible {
   .actions-row { flex-direction: column; }
   .btn { width: 100%; }
 }
+@media (max-width: 767px) {
+  .fineprint-links a { min-height: 44px; }
+}
+@media (hover: none) and (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .orb { animation: none; will-change: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .orb { animation: none; }
   .btn, .submit { transition: none; }
 }
 `;

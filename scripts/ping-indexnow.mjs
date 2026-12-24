@@ -6,25 +6,14 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { STATIC_ROUTES } from './config.js';
 
 const INDEXNOW_KEY = process.env.INDEXNOW_KEY || '61487b66d6dc49dabfbd628839b66215';
 const HOST = 'www.whalewzrd.com';
 const SITE_URL = `https://${HOST}`;
 
-const STATIC_ROUTES = [
-  '/',
-  '/meta-ads/',
-  '/meta-apps/',
-  '/google-ads/',
-  '/consult/',
-  '/calculator/',
-  '/roi-calculator/',
-  '/blog/',
-  '/cases/',
-  '/about/',
-  '/faq/',
-  '/marketing-glossary/',
-];
+const staticPaths = STATIC_ROUTES.map((route) => route === '/' ? '/' : route.replace(/\/+$/, '') + '/');
+
 
 const DRY_RUN = process.argv.includes('--dry-run');
 
@@ -38,7 +27,7 @@ function loadPublishedArticles() {
     try {
       const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
       const list = Array.isArray(parsed) ? parsed : parsed?.articles;
-      if (Array.isArray(list)) return { filePath, list };
+      if (Array.isArray(list) && list.length) return { filePath, list };
     } catch (err) {
       console.warn(`[IndexNow] Не удалось прочитать ${filePath}:`, err.message);
     }
@@ -50,16 +39,16 @@ const nowMs = Date.now();
 const { filePath: articlesSource, list: rawArticles } = loadPublishedArticles();
 const articleUrls = [];
 for (const a of rawArticles) {
-  if (!a || a.status === 'draft') continue;
+  if (!a || (a.status && !['published', 'scheduled'].includes(a.status))) continue;
   const publishedMs = a.publishedAt ? Date.parse(a.publishedAt) : NaN;
-  if (Number.isFinite(publishedMs) && publishedMs > nowMs) continue;
-  if (!a.slug) continue;
+  if ((a.publishedAt && !Number.isFinite(publishedMs)) || (a.status === "scheduled" && !Number.isFinite(publishedMs)) || publishedMs > nowMs) continue;
+  if (typeof a.slug !== 'string' || !a.slug || /[\\\\/#?\\s]/u.test(a.slug)) continue;
   const isCase = String(a.category || '').toLowerCase() === 'кейсы';
   const section = isCase ? 'cases' : 'blog';
   articleUrls.push(`/${section}/${a.slug}`);
 }
 
-const allUrls = Array.from(new Set([...STATIC_ROUTES, ...articleUrls])).map((path) => `${SITE_URL}${path}`);
+const allUrls = Array.from(new Set([...staticPaths, ...articleUrls])).map((path) => `${SITE_URL}${path}`);
 
 console.log(`[IndexNow] Источник статей: ${articlesSource || 'нет'}`);
 console.log(`[IndexNow] Подготовка отправки ${allUrls.length} URL для ${HOST}...`);

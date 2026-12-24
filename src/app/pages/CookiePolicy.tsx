@@ -1,3 +1,4 @@
+import { openCookieSettings } from '../consent/consent';
 import DeferredFooter from '../components/DeferredFooter';
 import Navbar from '../components/Navbar';
 import PageNav from '../components/PageNav';
@@ -48,6 +49,7 @@ export default function CookiePolicy() {
             </div>
 
             <div className="prose prose-invert prose-lg prose-headings:text-foreground prose-a:text-primary max-w-none space-y-6">
+              <button type="button" onClick={openCookieSettings} className="mb-4 inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold">Настройки Cookie</button>
               <CookiePolicyContent />
             </div>
           </div>

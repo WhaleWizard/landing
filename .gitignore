@@ -41,5 +41,9 @@ scripts/.content-entry.build.*
 
 # Временные следы и логи аудита
 localhost_*.json
+*.trace.json
+*.devtoolslog.json
+*.har
 scratch/
+.gemini/worktree-*/
 

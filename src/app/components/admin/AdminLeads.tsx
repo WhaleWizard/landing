@@ -1,3 +1,5 @@
+import { useWorkspaceNavigation, useWorkspaceGuard } from './workspace/useWorkspaceGuard';
+import { useDialogFocus, useDialogScrollLock } from '../hooks/useDialogFocus';
 import { LeadProject } from './workspace/QuickProject';
 import { joinAmounts } from './AttributionCharts';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -645,6 +647,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
   const [tags, setTags] = useState<CrmTag[]>([]);
   const [activities, setActivities] = useState<CrmActivity[]>([]);
   const [newNote, setNewNote] = useState('');
+  const savedTags = useRef('');
   const [tagDraft, setTagDraft] = useState('');
   const [taskTitle, setTaskTitle] = useState('');
   const [taskKind, setTaskKind] = useState<TaskKind>('follow_up');
@@ -653,6 +656,8 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
   const [pendingQuality, setPendingQuality] = useState<'target' | 'nontarget' | '' | null>(null);
   const pendingWrites = useRef(new Map<string, { fingerprint: string; actionId: string }>());
   const [qualityActionId, setQualityActionId] = useState('');
+  const dirtyLead = Boolean(draft && savedDraftRef.current && DRAFT_FIELDS.some((field) => draft[field] !== savedDraftRef.current![field]));
+  useWorkspaceGuard(dirtyLead || Boolean(newNote.trim() || taskTitle.trim() || tagDraft !== tags.map((tag) => tag.name).join(', ') || pendingQuality));
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -696,7 +701,10 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
       setNotes(payload.notes || []);
       setTasks(payload.tasks || []);
       setTags(payload.tags || []);
-      setTagDraft((payload.tags || []).map((item) => item.name).join(', '));
+      const oldTagText = savedTags.current;
+      const freshTagText = (payload.tags || []).map((item) => item.name).join(', ');
+      savedTags.current = freshTagText;
+      setTagDraft((typed) => !quiet || typed === oldTagText ? freshTagText : typed);
       setActivities(payload.activities || []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Не удалось открыть сделку');
@@ -1098,7 +1106,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
           </span>
         </label>
         <label className="admin-field"><span className="admin-label">Следующее действие · дата</span><input id="admin-lead-next-action-at" name="leadNextActionAt" className="admin-input" type="datetime-local" value={draft.next_action_at} onChange={(event) => setDraft({ ...draft, next_action_at: event.target.value })} /></label>
-        <label className="admin-field"><span className="admin-label">Сумма сделки, $</span><input id="admin-lead-deal-value" name="leadDealValue" className="admin-input" inputMode="decimal" value={draft.deal_value} onChange={(event) => setDraft({ ...draft, deal_value: event.target.value.replace(/[^\d.,]/g, '') })} placeholder="0" /></label>
+        <label className="admin-field"><span className="admin-label">Сумма сделки, $</span><input id="admin-lead-deal-value" name="leadDealValue" className="admin-input" inputMode="decimal" value={draft.deal_value} onChange={(event) => setDraft({ ...draft, deal_value: event.target.value })} placeholder="0" /></label>
         <label className="admin-field admin-field--wide admin-crm-next-action"><span className="admin-label">Что сделать следующим</span><textarea id="admin-lead-next-action-text" name="leadNextActionText" className="admin-input" rows={2} maxLength={240} value={draft.next_action_text} onChange={(event) => setDraft({ ...draft, next_action_text: event.target.value })} placeholder="Например: отправить медиаплан и согласовать созвон" /></label>
         {(draft.pipeline_stage === 'lost' || draft.loss_reason) ? (
           <div className="admin-field admin-field--wide">
@@ -1421,7 +1429,7 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
   const searching = Boolean(query.trim());
 
   return (
-    <section className="admin-panel admin-trash" aria-label="Корзина заявок">
+    <section className="admin-panel admin-trash" data-expanded={open} aria-label="Корзина заявок">
       <div className="admin-trash__header">
         <div className="admin-trash__title">
           <h3>Корзина<span className={`admin-trash__count ${total ? 'is-filled' : ''}`}>{total}</span></h3>
@@ -1507,6 +1515,7 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
                   <input
                     id="admin-trash-select-all"
                     name="trashSelectAll"
+                    checked={allChecked}
                     type="checkbox"
                     ref={(node) => { if (node) node.indeterminate = someChecked; }}
                     aria-label="Выбрать все заявки на экране"
@@ -1547,6 +1556,7 @@ function TrashPanel({ password, onChanged, refreshToken, inspectLead }: {
                       <label className="admin-trash__row-check">
                         <input
                           name="trashLeadId"
+                    checked={checkedIds.includes(lead.id)}
                           type="checkbox"
                           aria-label={`Выбрать заявку ${leadLabel(lead)}`}
                           onChange={(event) => setCheckedIds((current) => event.target.checked
@@ -1693,16 +1703,10 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
   // открытая с доски карточка хранится отдельно от постраничной выборки.
   const [boardLead, setBoardLead] = useState<LeadRow | null>(null);
 
-  useEffect(() => {
-    if (!boardLead) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setBoardLead(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [boardLead]);
+  const beforeLeaving = useWorkspaceNavigation();
+  const closeDeal = () => beforeLeaving(() => setBoardLead(null));
+  const drawerRef = useDialogFocus<HTMLElement>(Boolean(boardLead), closeDeal);
+  useDialogScrollLock(Boolean(boardLead));
 
   useEffect(() => {
     try {
@@ -1759,26 +1763,43 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
   }, [due, offset, priority, query, sort, stage, target?.leadId]);
 
   const listRequestRef = useRef(0);
-  // Календарь получает все открытые сделки, а не текущую страницу списка
-  // (DA-25): иначе напоминание сделки №51 было видно в сводке, но не в
-  // календаре, а после листания списка пропадали первые пятьдесят.
   const [calendarLeads, setCalendarLeads] = useState<LeadRow[] | null>(null);
+  const [calendarError, setCalendarError] = useState('');
+  const [calendarRetry, setCalendarRetry] = useState(0);
   useEffect(() => {
     if (view !== 'calendar') return undefined;
-    let active = true;
+    const controller = new AbortController();
+    setCalendarError('');
     void (async () => {
       try {
-        const response = await fetch('/api/admin/crm-leads?pipeline_stage=new,contacted,discovery,proposal&sort=priority&limit=300&offset=0', {
-          headers: { 'X-Admin-Password': password }, credentials: 'same-origin', cache: 'no-store',
-        });
-        const payload = await response.json().catch(() => null) as WorkspaceResponse | null;
-        if (active && response.ok && payload?.success) setCalendarLeads(payload.leads || []);
-      } catch {
-        // Без отдельной выборки календарь покажет то, что уже загружено списком.
+        // A calendar count is meaningful only when every scheduled record has loaded.
+        // Do not substitute the filtered 50-row list for a failed calendar fetch.
+        const rows = new Map<number, LeadRow>();
+        const limit = 300;
+        for (let offset = 0; ; offset += limit) {
+          const response = await fetch(`/api/admin/crm-leads?pipeline_stage=new,contacted,discovery,proposal&sort=priority&limit=${limit}&offset=${offset}`, {
+            headers: { 'X-Admin-Password': password }, credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+          });
+          const page = await response.json().catch(() => null) as WorkspaceResponse | null;
+          if (controller.signal.aborted) return;
+          if (!response.ok || !page?.success || !Array.isArray(page.leads)) throw new Error('Не удалось загрузить календарь целиком.');
+          for (const lead of page.leads) rows.set(lead.id, lead);
+          const total = page.pagination?.total;
+          if (typeof total === 'number' ? offset + page.leads.length >= total : page.leads.length < limit) break;
+          if (page.leads.length !== limit || offset + limit > 100_000) throw new Error('Ответ CRM неполный. Обновите календарь.');
+        }
+        const completed = [...rows.values()];
+        setCalendarLeads(completed);
+        setBoardLead((current) => current ? rows.get(current.id) ?? current : null);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setCalendarLeads(null);
+          setCalendarError(error instanceof Error ? error.message : 'Не удалось загрузить календарь.');
+        }
       }
     })();
-    return () => { active = false; };
-  }, [view, password, leads]);
+    return () => controller.abort();
+  }, [view, password, leads, calendarRetry]);
   const load = useCallback(async (quiet = false) => {
     // Ответ принимается только от последнего запроса (DA-08): поздний ответ
     // старого поиска иначе подменял список, хотя в поле уже другой запрос.
@@ -2100,7 +2121,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
             title={item.hint}
             aria-pressed={view === item.value}
             className={view === item.value ? 'is-active' : ''}
-            onClick={() => setView(item.value)}
+            onClick={() => beforeLeaving(() => setView(item.value))}
           >
             {item.label}
           </button>
@@ -2112,14 +2133,18 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
 
       {view === 'calendar' ? (
         <>
-          <CrmCalendar
-            leads={calendarLeads ?? leads}
-            onOpenLead={(leadId) => setBoardLead((calendarLeads ?? leads).find((lead) => lead.id === leadId) ?? null)}
-          />
+          {calendarError ? (
+            <div className="admin-notice admin-notice--warning crm-calendar-load-error" role="alert">
+              <span>{calendarError}</span>{' '}
+              <button type="button" className="admin-button admin-button--compact" onClick={() => setCalendarRetry((n) => n + 1)}>Повторить</button>
+            </div>
+          ) : calendarLeads ? (
+            <CrmCalendar leads={calendarLeads} onOpenLead={(leadId) => setBoardLead(calendarLeads.find((lead) => lead.id === leadId) ?? null)} />
+          ) : <div className="admin-panel p-4" role="status">Загружаем календарь сделок…</div>}
           {boardLead ? (
             <AdminOverlay><div className="admin-drawer-portal">
-              <div className="admin-drawer-backdrop" onClick={() => setBoardLead(null)} />
-              <aside className="admin-drawer-container crm-board-detail" role="dialog" aria-modal="true" aria-label="Карточка сделки">
+              <div className="admin-drawer-backdrop" onClick={closeDeal} />
+              <aside ref={drawerRef} tabIndex={-1} className="admin-drawer-container crm-board-detail" role="dialog" aria-modal="true" aria-label="Карточка сделки">
                 <div className="admin-drawer-header crm-board-detail__head">
                   <div className="admin-drawer-header__title">
                     <span className={`admin-priority-dot is-${boardLead.priority}`} />
@@ -2134,7 +2159,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
                   <button
                     type="button"
                     className="admin-button admin-button--quiet admin-drawer-close"
-                    onClick={() => setBoardLead(null)}
+                    onClick={closeDeal}
                     title="Закрыть панель (Escape)"
                     aria-label="Закрыть панель"
                   >
@@ -2176,8 +2201,8 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
           />
           {boardLead ? (
             <AdminOverlay><div className="admin-drawer-portal">
-              <div className="admin-drawer-backdrop" onClick={() => setBoardLead(null)} />
-              <aside className="admin-drawer-container crm-board-detail" role="dialog" aria-modal="true" aria-label="Карточка сделки">
+              <div className="admin-drawer-backdrop" onClick={closeDeal} />
+              <aside ref={drawerRef} tabIndex={-1} className="admin-drawer-container crm-board-detail" role="dialog" aria-modal="true" aria-label="Карточка сделки">
                 <div className="admin-drawer-header crm-board-detail__head">
                   <div className="admin-drawer-header__title">
                     <span className={`admin-priority-dot is-${boardLead.priority}`} />
@@ -2192,7 +2217,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
                   <button
                     type="button"
                     className="admin-button admin-button--quiet admin-drawer-close"
-                    onClick={() => setBoardLead(null)}
+                    onClick={closeDeal}
                     title="Закрыть панель (Escape)"
                     aria-label="Закрыть панель"
                   >
@@ -2301,6 +2326,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
                 <input
                   id="admin-crm-select-all"
                   name="crmSelectAll"
+                    checked={allOnPageChecked}
                   type="checkbox"
                   ref={(node) => { if (node) node.indeterminate = someOnPageChecked; }}
                   aria-label="Выбрать все заявки на странице"
@@ -2309,7 +2335,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
                 />
               </label>
             ) : null}
-            <strong>{total} сделок</strong>
+            <strong>{withPlural(total, ['сделка', 'сделки', 'сделок'])}</strong>
             <span>{pageStart}–{pageEnd}</span>
             <div className="admin-crm-fields-wrap" ref={fieldsMenuRef}>
               <button
@@ -2408,7 +2434,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
                   />
                 </label>
                 <div className="admin-crm-lead-card-wrap">
-                  <button type="button" className="admin-crm-lead" aria-current={selectedId === lead.id ? 'true' : undefined} onClick={() => setSelectedId(lead.id)}>
+                  <button type="button" className="admin-crm-lead" aria-current={selectedId === lead.id ? 'true' : undefined} onClick={() => beforeLeaving(() => setSelectedId(lead.id))}>
                   <div className="admin-crm-lead__top">
                     <span className={`admin-priority-dot is-${lead.priority}`} title={`Приоритет: ${priorityLabel(lead.priority)}`} />
                     <strong>{lead.name || 'Без имени'}</strong>
@@ -2458,7 +2484,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
                         CAPI: {lead.quality_meta_status}
                       </span>
                     ) : null}
-                    {Number(lead.open_tasks_count || 0) ? <span>{lead.open_tasks_count} задач</span> : null}
+                    {Number(lead.open_tasks_count || 0) ? <span>{withPlural(Number(lead.open_tasks_count), ['задача', 'задачи', 'задач'])}</span> : null}
                   </div>
                   {cardFields.tags && lead.crm_tags?.length ? (
                     <div className="admin-tag-list">

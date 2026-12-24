@@ -425,6 +425,7 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
               <select
                 id="client-launchpad-category"
                 name="customStepCategory"
+                value={newCategory}
                 aria-label="Категория шага"
                 className="admin-input text-xs py-1"
                 onChange={(e) => setNewCategory(e.target.value as LaunchpadCategory)}
@@ -436,6 +437,7 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
               <select
                 id="client-launchpad-priority"
                 name="customStepPriority"
+                value={newPriority}
                 aria-label="Приоритет шага"
                 className="admin-input text-xs py-1"
                 onChange={(e) => setNewPriority(e.target.value as LaunchpadPriority)}

@@ -13,9 +13,9 @@ globalThis.caches ??= { default: { match: async () => undefined, put: async () =
 // а не закешированный. Нужно там, где модуль держит собственный кеш состояния
 // схемы: иначе колонки первой тестовой базы утекли бы в следующую.
 async function importTypeScript(path, { fresh = false } = {}) {
-  const source = readFileSync(path, 'utf8');
-  const compiled = await transform(source, { loader: 'ts', format: 'esm', target: 'es2022' });
-  const code = fresh ? `${compiled.code}\n//${randomUUID()}` : compiled.code;
+  const compiled = await build({entryPoints:[path],bundle:true,platform:'node',format:'esm',target:'es2022',write:false});
+  const text = compiled.outputFiles[0].text;
+  const code = fresh ? text+'\n//'+randomUUID() : text;
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
 
@@ -507,7 +507,7 @@ test('lead storage rejects a missing binding and configured D1 failures as retry
 });
 
 test('retry consent can only downgrade and preserves the original receipt', async () => {
-  const { applyConsentDowngrade } = await importTypeScript('src/app/utils/leadRetryConsent.ts');
+  const { applyConsentDowngrade } = await bundleTypeScript('src/app/utils/leadRetryConsent.ts');
   const original = {
     event_id: 'queued-event',
     name: 'Lead',
@@ -536,6 +536,11 @@ test('retry consent can only downgrade and preserves the original receipt', asyn
     screen_width: 1440,
   };
 
+  const legacy = applyConsentDowngrade({ ...original, page_path: '/meta-ads/?email=marker@example.test', entry_path: '/blog/marker%40example.test', lead_source_page: '/#marker', utm_source: 'marker@example.test'}, {categories:{marketing:true}});
+  assert.equal(legacy.page_path, '/meta-ads/');
+  assert.equal(legacy.entry_path, '/');
+  assert.equal(legacy.lead_source_page, '/');
+  assert.equal(legacy.utm_source, undefined);
   const stillGranted = applyConsentDowngrade(original, { categories: { marketing: true } });
   assert.equal(stillGranted.marketing_consent, true);
   assert.equal(stillGranted.consent_timestamp, original.consent_timestamp);
@@ -822,9 +827,9 @@ test('на полной production-схеме заявка принимаетс�
   assert.equal(stored.repeat, false);
 
   const row = sqlite.prepare('SELECT dedupe_email, dedupe_phone, dedupe_telegram FROM leads').get();
-  // +998 90 123 45 67 -> 998901234567 -> последние десять цифр.
+  // Международный префикс участвует в идентичности контакта.
   assert.equal(row.dedupe_email, 'petr@mail.ru', 'почта приводится к нижнему регистру');
-  assert.equal(row.dedupe_phone, '8901234567', 'телефон приводится к последним десяти цифрам');
+  assert.equal(row.dedupe_phone, '+998901234567', 'код страны сохраняется');
   assert.equal(row.dedupe_telegram, 'petr', 'у телеграма снимается собака и регистр');
 });
 
@@ -1081,7 +1086,8 @@ test('G-70: queued lead fires browser trackLead on confirmed retry and skips pix
     const storageMod = await import(`data:text/javascript;base64,${Buffer.from(`${builtStorage.outputFiles[0].text}\n//${randomUUID()}`).toString('base64')}`);
     dom.window.localStorage.setItem(storageMod.CONSENT_KEY, JSON.stringify({
       version: 1,
-      updatedAt: Date.now(),
+      timestamp: Date.now(),
+      expiresAt: Date.now() + 86400000,
       source: 'user',
       region: 'UZ',
       categories: { necessary: true, analytics: true, marketing: true },
@@ -1136,4 +1142,35 @@ test('G-70: queued lead fires browser trackLead on confirmed retry and skips pix
     }
     dom.window.close();
   }
+});
+
+test('audit remediation: retry grants can only downgrade per original purpose, URLs and external referrers are minimized', async () => {
+  const {applyConsentDowngrade} = await bundleTypeScript('src/app/utils/leadRetryConsent.ts');
+  const sample = {email:'person@example.test', analytics_consent:true, marketing_consent:true, ga_client_id:'123.456', yandex_client_id:'12345678', fbp:'fake-browser', page_url:'https://user:pass@example.test/page?utm_source=demo&arbitrary=PRIVATE#secret', referrer:'https://ref.test/private/path?token=PRIVATE'};
+  for (const analytics of [true,false]) for (const marketing of [true,false]) {
+    const value=applyConsentDowngrade(sample,{categories:{analytics,marketing}});
+    assert.equal(value.analytics_consent,analytics);
+    assert.equal(Boolean(value.ga_client_id),analytics);
+    assert.equal(Boolean(value.yandex_client_id),analytics);
+    assert.equal(Boolean(value.fbp),marketing);
+    assert.equal(value.email,sample.email); // Necessary contact input still reaches CRM.
+    if(marketing) {assert.equal(value.page_url, 'https://example.test/page?utm_source=demo');assert.equal(value.referrer,'https://ref.test/');}
+    assert.ok(!JSON.stringify(value).includes('PRIVATE'));
+    assert.equal(applyConsentDowngrade({...sample,analytics_consent:false}, {categories:{analytics,marketing}}).ga_client_id,undefined);
+  }
+});
+
+test('audit remediation: public lead receipt does not disclose CRM contact history', async () => {
+  const {onRequestPost} = await bundleTypeScript('functions/api/lead.ts');
+  const {sqlite,d1} = createProductionLeadDatabase();
+  try {
+    for (const event_id of ['enum-first','enum-repeat','enum-repeat']) {
+      const result = await onRequestPost({request: new Request('https://www.whalewzrd.com/api/lead', {method:'POST',headers:{origin:'https://www.whalewzrd.com','content-type':'application/json'},body:JSON.stringify({event_id,name:'Fixture',email:'enum@example.test',marketing_consent:false})}),env:{DB:d1},waitUntil:()=>{}});
+      assert.equal(result.status,200);
+      const body=await result.json();
+      assert.equal(body.durable,true);
+      assert.ok(!('submissions_count' in body) && !('repeat' in body));
+    }
+    assert.equal(sqlite.prepare("SELECT submissions_count FROM leads WHERE dedupe_email='enum@example.test'").get().submissions_count,2);
+  } finally {sqlite.close();}
 });
