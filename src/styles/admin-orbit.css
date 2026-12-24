@@ -645,4 +645,7 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
 }
 @media (max-height: 400px) {
   .admin-confirm__card .admin-confirm__actions { position:sticky; bottom:0; z-index:1; background:var(--adm-surface-elevated); }
+  /* Reauthentication inputs and live errors must never slide under its action row. */
+  .admin-confirm__card.admin-session-dialog__card { scroll-padding-block: 8px; }
+  .admin-confirm__card.admin-session-dialog__card .admin-confirm__actions { position:static; z-index:auto; }
 }

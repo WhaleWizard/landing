@@ -334,6 +334,7 @@ function AdminSessionDialog({ open, initialPassword, onClose, onRestored }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   useDialogScrollLock(open);
 
   // Каждое открытие начинается с чистого листа: старый код уже не подойдёт.
@@ -344,6 +345,10 @@ function AdminSessionDialog({ open, initialPassword, onClose, onRestored }: {
     setCodeRequired(false);
     setError('');
   }, [initialPassword, open]);
+
+  useEffect(() => {
+    if (open && error) errorRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [open, error]);
 
   if (!open) return null;
 
@@ -378,7 +383,7 @@ function AdminSessionDialog({ open, initialPassword, onClose, onRestored }: {
 
   return (
     <div className="admin-confirm" role="dialog" aria-modal="true" aria-label="Сессия истекла">
-      <div ref={dialogRef} tabIndex={-1} className="admin-confirm__card">
+      <div ref={dialogRef} tabIndex={-1} className="admin-confirm__card admin-session-dialog__card">
         <div className="admin-confirm__head">
           <span className="admin-confirm__icon" aria-hidden="true"><LogIn /></span>
           <div>
@@ -428,7 +433,7 @@ function AdminSessionDialog({ open, initialPassword, onClose, onRestored }: {
               />
             </div>
           )}
-          {error && <p className="admin-login__error" role="alert">{error}</p>}
+          {error && <p ref={errorRef} className="admin-login__error" role="alert">{error}</p>}
           <div className="admin-confirm__actions">
             <button type="button" className="admin-button admin-button--quiet" onClick={onClose} disabled={busy}>Позже</button>
             <button type="submit" className="admin-button admin-button--primary" disabled={busy}>

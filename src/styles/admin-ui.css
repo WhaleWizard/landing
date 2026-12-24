@@ -12091,11 +12091,35 @@ body[data-admin-theme] .planner-weekpick :is(button):focus-visible {
 
 @media (max-width: 720px) {
   .admin-root .alerts__list li {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-areas: "icon body body" ". meta meta" ". go dismiss";
+  }
+
+  .admin-root .alerts__icon {
+    grid-area: icon;
+    align-self: start;
+  }
+
+  .admin-root .alerts__body {
+    grid-area: body;
+    overflow-wrap: anywhere;
   }
 
   .admin-root .alerts__meta {
-    grid-column: 2 / -1;
+    grid-area: meta;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-root .alerts__list li > .admin-button {
+    grid-area: go;
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .admin-root .alerts__list li > .admin-icon-button {
+    grid-area: dismiss;
+    justify-self: end;
   }
 }
 
