@@ -170,9 +170,9 @@ function PublishSchedulePanel({
         Безопасный темп — 2–3 статьи/день; ускорение до 4–5/день включается в разделе «Индексация и Sitemap» при индексации Google &ge; 90%.
       </p>
 
-      <div className="flex items-center justify-between gap-2 text-xs">
+      <div className="flex items-center justify-between gap-2 text-xs schedule-selection-summary">
         <span>Выбрано {selected.length} из {candidates.length}</span>
-        <span className="flex gap-3">
+        <span className="flex gap-3 schedule-selection-actions">
           <button type="button" className="text-[var(--adm-primary)]" disabled={saving} onClick={() => { setSelection(new Map(candidates.map((a) => [selectionKey(a), true]))); resetPlan(); }}>Все</button>
           <button type="button" className="text-[var(--adm-primary)]" disabled={saving} onClick={() => { setSelection(new Map(candidates.map((a) => [selectionKey(a), false]))); resetPlan(); }}>Ни одной</button>
         </span>

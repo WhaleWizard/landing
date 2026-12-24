@@ -618,3 +618,14 @@
   .admin-root .media-lightbox__head > strong { white-space: normal; overflow-wrap: anywhere; }
   .admin-root .media-lightbox__head > .admin-icon-button { min-inline-size: 44px; min-block-size: 44px; }
 }
+
+
+/* Scheduler bulk selection must stay reachable when the label and counts grow. */
+.admin-root .schedule-selection-summary,
+.admin-root .schedule-selection-actions { flex-wrap: wrap; }
+.admin-root .schedule-selection-actions { min-width: 0; max-width: 100%; }
+.admin-root .schedule-selection-actions > button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
