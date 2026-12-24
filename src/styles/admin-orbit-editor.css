@@ -575,3 +575,46 @@
   .admin-root .admin-sticky-actions { flex-wrap:wrap; }
   .admin-root .admin-sticky-actions > .admin-button { min-width:0; height:auto; min-height:44px; white-space:normal; }
 }
+
+
+/* CMS preview keeps the authored download-button minimum when there is room. */
+.admin-root .publication-preview [data-ww-block="downloadButton"] > a {
+  min-width: min(260px, 100%) !important;
+  max-width: 100%;
+}
+.admin-root .publication-preview [data-ww-block="downloadButton"] > a > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Share intrinsic metric column widths across rows, not hard-coded digit counts.
+   Compact layouts and engines without subgrid retain their existing stacked/flex layout. */
+@media (min-width: 900px) {
+  @supports (grid-template-columns: subgrid) {
+    .admin-root .content-perf__list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(3, max-content) auto;
+      column-gap: var(--adm-space-2);
+    }
+    .admin-root .content-perf__list > li,
+    .admin-root .content-perf__list > li > button {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+    .admin-root .content-perf__numbers {
+      display: grid;
+      grid-column: 2 / span 3;
+      grid-template-columns: subgrid;
+    }
+  }
+}
+
+
+/* Reserve a real close hitbox even when the original upload filename is long. */
+.admin-root .media-lightbox__head > .admin-icon-button { flex: none; }
+@media (max-width: 640px), (pointer: coarse) {
+  .admin-root .media-lightbox__head { align-items: flex-start; }
+  .admin-root .media-lightbox__head > strong { white-space: normal; overflow-wrap: anywhere; }
+  .admin-root .media-lightbox__head > .admin-icon-button { min-inline-size: 44px; min-block-size: 44px; }
+}
