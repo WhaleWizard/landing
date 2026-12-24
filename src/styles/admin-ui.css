@@ -21874,9 +21874,25 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
   .admin-root .admin-idx-channels-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* All three registry actions stay visible after the jump. A hidden
+     horizontal scrollbar made the last two practically undiscoverable. */
   .admin-root .admin-idx-tabs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
+    overflow: visible;
   }
+  .admin-root .admin-idx-tabs button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    justify-content: flex-start;
+    white-space: normal;
+    text-align: start;
+  }
+  .admin-root .admin-idx-tabs button > svg { flex: none; }
+  .admin-root .admin-idx-tabs button > span:not(.admin-idx-tab-count) { min-width: 0; }
+  .admin-root .admin-idx-tabs .admin-idx-tab-count { margin-inline-start: auto; }
   .admin-root .admin-idx-channel__title {
     white-space: normal;
   }
