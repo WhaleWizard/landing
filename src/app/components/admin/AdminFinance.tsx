@@ -4,7 +4,7 @@ import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorksp
 import { invoiceIsOverdue, invoiceReceipts, invoiceReceived, invoiceOutstanding, type WorkPayment, type WorkspaceTarget } from '../../../../shared/admin-workspace';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
-  ArrowRight, ChartColumn, Clock3, CircleDollarSign, Handshake, Plus, Receipt, RefreshCw, Save, Trash2, Trophy, Wallet, Pencil,
+  ArrowRight, ChartColumn, ChevronDown, Clock3, CircleDollarSign, Handshake, Plus, Receipt, RefreshCw, Save, Trash2, Trophy, Wallet, Pencil,
 } from 'lucide-react';
 import { AdminDecimalInput, AdminSelect } from './AdminUI';
 import { AdminBlank, AdminSectionSkeleton, confirmAsk, notify } from './AdminFeedback';
@@ -259,6 +259,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
   const [newClientName,setNewClientName] = useState('');
   const requestKeys=useRef(new Map<string,string>()),requestLock=useRef(false),workspaceEventSource=useRef(Symbol('finance'));
   const [tab, setTab] = useState<Tab>('invoices');
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
@@ -621,7 +622,15 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
 
       {error && <div className="admin-notice admin-notice--danger" role="alert">{error}</div>}
 
-      <div className="adm-tiles orbit-finance-tiles">
+      {tab === 'control' && (
+        <button type="button" className="admin-button admin-button--secondary finance__overview-toggle"
+          aria-expanded={mobileSummaryOpen} aria-controls="finance-overview"
+          onClick={() => setMobileSummaryOpen((open) => !open)}>
+          <span>Общая сводка · все клиенты</span>
+          <ChevronDown aria-hidden="true" />
+        </button>
+      )}
+      <div id="finance-overview" className={`adm-tiles orbit-finance-tiles${tab === 'control' && !mobileSummaryOpen ? ' finance__overview--collapsed' : ''}`}>
         <div className="adm-tile">
           <span className="adm-tile__title"><Receipt aria-hidden="true" /> Ждём оплаты</span>
           <strong className="adm-tile__value">{formatMoney(summary.outstanding)}</strong>

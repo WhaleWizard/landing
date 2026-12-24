@@ -1862,3 +1862,36 @@ test('PFX-CRM-N04/N05: danger solid uses contrasting token and checklist long de
   }
   assert.match(css,/\.admin-root \.client-launchpad__item-desc\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
+
+test('CRM-PX-02: compact payment summary toggles without changing global/scoped data or filter behavior', async () => {
+  const one={id:41,number:'Т-41',kind:'retainer',client_id:1,work_id:3,note:'',currency:'USD',amount:100,status:'issued',payments:[]};
+  const two={id:42,number:'Т-42',kind:'retainer',client_id:2,work_id:4,note:'',currency:'UZS',amount:2500000,status:'issued',payments:[]};
+  const data={success:true,today:'2026-12-24',clients:[{id:1,name:'Клиент Один'},{id:2,name:'Клиент Два'}],work:[{id:3,client_id:1,title:'Аудит'},{id:4,client_id:2,title:'Другая услуга'}],tasks:[],months:[],activity:[],resources:[],invoices:[one,two]};
+  const calls=mockFetch([['/api/admin/finance',financePayload({connectedWorkspace:true,invoices:[one,two],clients:data.clients,work:data.work})],['/api/admin/workspace',data]]);
+  const v=await mount(finance.AdminFinance,{password:'fixture',target:{section:'finance',clientId:1,workId:3,tab:'all',nonce:1}});
+  try{
+    await settle();
+    const root=v.container, toggle=root.querySelector('.finance__overview-toggle'),global=root.querySelector('#finance-overview');
+    assert.ok(toggle);assert.equal(toggle.getAttribute('aria-controls'),global.id);assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    assert.ok(global.classList.contains('finance__overview--collapsed'));
+    const globalText=global.textContent, scoped=root.querySelector('.ws-stat-grid').textContent;
+    assert.match(globalText,/100/);assert.match(globalText,/UZS/);
+    assert.match(scoped,/100/);assert.doesNotMatch(scoped,/2.500.000/);
+    const scope=root.querySelector('.ws-payment-scope');
+    assert.match(scope.textContent,/Клиент Один/);assert.match(scope.textContent,/Аудит/);
+    assert.match(scope.textContent,/Поиск и фильтр статуса меняют список счетов/);
+    await click(toggle);assert.equal(toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(global.classList.contains('finance__overview--collapsed'),false);assert.equal(global.textContent,globalText);
+    await click(toggle);assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    const search=root.querySelector('#ws-payments-search');await type(search,'Не существует');
+    assert.equal(buttonByText(root,'Т-41'),undefined);assert.equal(root.querySelector('.ws-stat-grid').textContent,scoped);
+    await type(search,'');assert.ok(buttonByText(root,'Т-41'));assert.equal(buttonByText(root,'Т-42'),undefined);
+    await click(buttonByText(root,'Счета'));await settle();
+    assert.equal(root.querySelector('.finance__overview-toggle'),null);
+    assert.equal(global.classList.contains('finance__overview--collapsed'),false);
+    assert.deepEqual(calls.filter(x=>x.method==='POST'),[]);
+  } finally {await v.unmount();}
+  const css=readFileSync('src/styles/admin-orbit-analytics.css','utf8');
+  assert.match(css,/\.finance > \.finance__overview-toggle\s*\{\s*display:\s*none/);
+  assert.match(css,/@media \(max-width: 767px\)\s*\{[\s\S]*?\.finance > \.finance__overview--collapsed\s*\{\s*display:\s*none/);
+});

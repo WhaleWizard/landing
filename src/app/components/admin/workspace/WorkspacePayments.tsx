@@ -120,6 +120,12 @@ export function WorkspacePayments({
         />
       ) : (
         <>
+          <p className="admin-meta ws-payment-scope">
+            <strong>Итоги выбранных клиентов и проектов</strong>
+            <span>{clientId === "all" ? "Все клиенты" : lookup.clients.get(Number(clientId)) || `Клиент №${clientId}`}
+              {" · "}{workId === "all" ? "Все проекты и услуги" : lookup.work.get(Number(workId)) || `Проект №${workId}`}</span>
+            <span>Поиск и фильтр статуса меняют список счетов, а не эти итоги.</span>
+          </p>
           <WorkspaceStats invoices={scoped} today={data.today} />
           <div className="admin-panel ws-filter-panel">
             <div className="ws-toolbar">

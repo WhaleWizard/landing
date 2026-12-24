@@ -503,3 +503,21 @@
   .admin-root .admin-content .admin-idx-action-grid { display:flex; flex-wrap:wrap; min-width:0; }
   .admin-root .admin-content :is(.admin-idx-hero-actions,.admin-idx-action-grid) > .admin-button { flex:1 1 9rem; min-width:0; white-space:normal; height:auto; min-height:44px; }
 }
+
+/* На телефоне контроль оплат — рабочий список, общая сводка остаётся по одному нажатию.
+   На десктопе и остальных финансовых вкладках ничего не скрывается. */
+.admin-root .finance > .finance__overview-toggle { display: none; }
+@media (max-width: 767px) {
+  .admin-root .finance > .finance__overview-toggle {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    justify-content: space-between;
+    white-space: normal;
+    text-align: start;
+  }
+  .admin-root .finance > .finance__overview-toggle[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  .admin-root .finance > .finance__overview--collapsed { display: none; }
+}

@@ -722,3 +722,20 @@
   .ws-root .ws-tabs > button { min-height:44px; white-space:normal; }
   .ws-root .ws-form-actions > button { flex:1 1 150px; }
 }
+
+/* Scope caption belongs only to the mobile payment list. Preserve the full
+   currency groups, controls and desktop card sizing. */
+.admin-root .finance .ws-payment-scope { display: none; }
+@media (max-width: 767px) {
+  .admin-root .finance .ws-payment-scope {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .admin-root .finance .ws-payment-scope strong { color: var(--adm-text-primary); }
+  .admin-root .finance .ws-payment-scope + .ws-stat-grid { gap: 8px; }
+  .admin-root .finance .ws-payment-scope + .ws-stat-grid .ws-stat { padding: 14px; }
+  .admin-root .finance .ws-payment-scope + .ws-stat-grid .ws-stat__value { margin-block: 8px 4px; }
+}
