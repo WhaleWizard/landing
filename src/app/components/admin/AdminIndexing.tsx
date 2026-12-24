@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, CheckCircle2, Clock3, Copy, ExternalLink,
+  AlertTriangle, ArrowDown, CheckCircle2, Clock3, Copy, ExternalLink,
   Gauge, Globe, History, Info, Link2, Play, Radar, RefreshCw, Search, Send,
   ServerCog, Sparkles, Wrench, X,
 } from 'lucide-react';
@@ -942,6 +942,20 @@ export default {
 
       {data && (
         <>
+          {/* Быстрый переход сохраняет существующую структуру настроек и реестра.
+              На мобильном пользователю не нужно сначала пролистывать автопилот. */}
+          <button
+            type="button"
+            className="admin-button admin-button--secondary admin-idx-registry-jump"
+            onClick={() => {
+              const target = document.getElementById('admin-indexing-registry');
+              target?.scrollIntoView({ block: 'start' });
+              target?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
+            }}
+          >
+            <span>К страницам, подключениям и журналу</span><ArrowDown size={16} aria-hidden="true" />
+          </button>
+
           {/* 4 KPI-плитки */}
           <div className="admin-idx-kpis">
             <div className="admin-idx-kpi">
@@ -1723,7 +1737,7 @@ export default {
           })()}
 
           {/* Переключатель вкладок */}
-          <div className="admin-segmented admin-idx-tabs" role="group" aria-label="Разделы индексации">
+          <div id="admin-indexing-registry" className="admin-segmented admin-idx-tabs" role="group" aria-label="Разделы индексации">
             <button
               type="button"
               aria-pressed={activeTab === 'pages'}

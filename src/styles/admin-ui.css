@@ -7666,6 +7666,12 @@ body[data-admin-theme] .planner-weekpick :is(button):focus-visible {
   color: var(--adm-viz-2);
 }
 
+/* The chart cyan remains unchanged for marks/graphs; regular 13px text
+   needs its own accessible tone on a white card. */
+.admin-root[data-theme='light'] .adm-spend__totals {
+  color: color-mix(in srgb, var(--adm-viz-2) 72%, var(--adm-text-primary));
+}
+
 .admin-root .adm-spend__body {
   display: flex;
   flex-direction: column;
@@ -13134,9 +13140,16 @@ body[data-admin-theme] .admin-cmdk__foot kbd {
     padding-inline-start: 10px;
   }
 
+  /* Keep scores close to the long address on narrow screens. The button still
+     contains the full path for assistive tech; the expanded result contains the
+     complete clickable URL. Do not turn the 270-character slug into 11 rows. */
   .admin-root .perf-row__path {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     white-space: normal;
     overflow-wrap: anywhere;
+    overflow: hidden;
   }
 
   .admin-root .perf-row__chips {
@@ -18300,21 +18313,33 @@ body[data-admin-theme] .planner-weekpick {
 .admin-root .admin-gsc-search-input {
   width: 100%;
   padding-left: 32px;
-  padding-right: 28px;
+  padding-right: 48px;
   height: 36px;
   font-size: 0.8125rem;
 }
 
+/* Match the input's height and reserve its own horizontal touch target. */
 .admin-root .admin-gsc-search-clear {
   position: absolute;
-  right: 8px;
+  right: 0;
   top: 50%;
   transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  min-height: 36px;
   background: transparent;
   border: none;
+  border-radius: 8px;
   color: var(--adm-text-secondary);
   cursor: pointer;
-  padding: 3px;
+  padding: 0;
+}
+
+.admin-root .admin-gsc-search-clear:focus-visible {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: -3px;
 }
 
 .admin-root .admin-gsc-filter-chips {
@@ -20636,6 +20661,46 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
   border-radius: var(--adm-radius-card);
 }
 
+/* One label/value/progress/footer grid per visual KPI row.
+   Native subgrid aligns differently sized labels and values without cropping.
+   Small screens retain the natural height of their one-column cards. */
+@media (min-width: 601px) {
+  .admin-root .admin-idx-kpi {
+    display: grid;
+    grid-template-rows: minmax(26px, auto) auto 4px auto;
+    align-content: start;
+    gap: 8px;
+  }
+
+  .admin-root .admin-idx-kpi > .admin-idx-kpi__top { grid-row: 1; }
+  .admin-root .admin-idx-kpi > .admin-idx-kpi__val-row,
+  .admin-root .admin-idx-kpi > .admin-idx-kpi__value { grid-row: 2; align-self: start; }
+  .admin-root .admin-idx-kpi > .admin-idx-progress { grid-row: 3; }
+  .admin-root .admin-idx-kpi > .admin-idx-kpi__sub { grid-row: 4; align-self: start; }
+
+  @supports (grid-template-rows: subgrid) {
+    .admin-root .admin-idx-kpi {
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+    }
+  }
+}
+
+.admin-root .admin-idx-registry-jump {
+  align-self: flex-start;
+  max-width: 100%;
+  width: fit-content;
+  min-height: 44px;
+  white-space: normal;
+  text-align: start;
+}
+
+.admin-root .admin-idx-registry-jump > svg { flex: none; }
+
+.admin-root #admin-indexing-registry {
+  scroll-margin-top: calc(var(--adm-sticky-top) + 46px);
+}
+
 .admin-root .admin-idx-kpi__top {
   display: flex;
   align-items: center;
@@ -21734,12 +21799,19 @@ html:has(.admin-root .admin-editor-actions) { scroll-padding-bottom: 120px; }
   margin-top: 8px;
 }
 
+/* Native disclosure remains a summary (not a nested button). Expand its
+   pointer target from 18px to 44px while retaining the marker and text. */
 .admin-root .admin-idx-run-urls summary {
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
   color: var(--adm-primary);
   width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  padding-block: 12px;
+  line-height: 20px;
+  box-sizing: border-box;
 }
 
 .admin-root .admin-idx-run-urls__list {
