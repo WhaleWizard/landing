@@ -1822,3 +1822,43 @@ test('PFX-CRM-N03: finance tab change cannot discard an unsubmitted receipt with
     assert.deepEqual(calls.filter(x=>x.method==='POST'),[]);
   } finally {await v.unmount();}
 });
+
+test('PFX-CRM-N02: custom checklist step has visible native labels and preserves optional description', async () => {
+  const { ClientLaunchpad } = await bundle(`export { default as ClientLaunchpad } from './src/app/components/admin/ClientLaunchpad';`);
+  const id=991112;
+  const customKey='ww_client_launchpad_custom_'+id;
+  localStorage.removeItem(customKey);
+  const v=await mount(ClientLaunchpad,{clientId:id,clientName:'Тестовый клиент'});
+  try {
+    await click(buttonByText(v.container,'Добавить индивидуальный пункт для клиента'));
+    const form=v.container.querySelector('.client-launchpad__add-form');
+    const title=form.querySelector('#client-launchpad-title'),desc=form.querySelector('#client-launchpad-desc');
+    assert.equal(title.labels[0].textContent.trim(),'Название шага');
+    assert.equal(desc.labels[0].textContent.trim(),'Описание (необязательно)');
+    assert.equal(buttonByText(form,'Сохранить').disabled,true);
+    await type(title,'Тестовый шаг'); await type(desc,'Тестовое описание');
+    assert.equal(buttonByText(form,'Сохранить').disabled,false);
+    await act(async()=>form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true})));
+    const saved=JSON.parse(localStorage.getItem(customKey)).meta_leads.at(-1);
+    assert.equal(saved.title,'Тестовый шаг');assert.equal(saved.desc,'Тестовое описание');
+    assert.equal(saved.category,'tracking');assert.equal(saved.priority,'important');
+  } finally {await v.unmount();localStorage.removeItem(customKey);localStorage.removeItem('ww_client_launchpad_'+id);}
+});
+
+test('PFX-CRM-N04/N05: danger solid uses contrasting token and checklist long descriptions opt into wrap', () => {
+  const css=readFileSync('src/styles/admin-ui.css','utf8');
+  const match=[...css.matchAll(/\.admin-root \.admin-button--danger-solid\s*\{([^}]+)\}/g)];
+  assert.equal(match.length,2);
+  assert.ok(match.every(([,rule])=>/background:\s*var\(--adm-danger-solid\)/.test(rule)&&/color:\s*#fff/.test(rule)));
+  assert.match(css,/\.admin-button--danger-solid:hover:not\(:disabled\)\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--adm-danger-solid\) 86%, #000\)/);
+  const theme=readFileSync('src/styles/admin-theme.css','utf8');
+  const tokens=[...theme.matchAll(/--adm-danger-solid:\s*#([a-f0-9]{6})\b/gi)].map(m=>m[1]);
+  assert.ok(tokens.length>=2);
+  for(const hex of tokens) {
+    const rgb=Buffer.from(hex,'hex');
+    const linear=[...rgb].map(v=>v/255<=0.04045?v/255/12.92:((v/255+0.055)/1.055)**2.4);
+    const luminance=linear[0]*0.2126+linear[1]*0.7152+linear[2]*0.0722;
+    assert.ok(1.05/(luminance+0.05)>=4.5,'white on #'+hex);
+  }
+  assert.match(css,/\.admin-root \.client-launchpad__item-desc\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});

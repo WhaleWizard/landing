@@ -3349,13 +3349,13 @@ body[data-admin-theme] .admin-font-grid > .admin-muted {
 .admin-root .admin-button--danger-solid {
   border-color: transparent;
   color: #fff;
-  background: var(--adm-danger);
+  background: var(--adm-danger-solid);
 }
 
 .admin-root .admin-button--danger-solid:hover:not(:disabled) {
   color: #fff;
   border-color: transparent;
-  background: color-mix(in srgb, var(--adm-danger) 86%, #000);
+  background: color-mix(in srgb, var(--adm-danger-solid) 86%, #000);
 }
 
 .admin-root .admin-crm-list__selectall {
@@ -10563,7 +10563,7 @@ body[data-admin-theme] .planner-weekpick :is(button):focus-visible {
 .admin-root .admin-button--danger-solid {
   border-color: transparent;
   color: #fff;
-  background: var(--adm-danger);
+  background: var(--adm-danger-solid);
 }
 
 .admin-root .admin-button--danger:hover:not(:disabled) {
@@ -17404,6 +17404,11 @@ body[data-admin-theme] .planner-weekpick {
 .admin-root .client-launchpad__item-body {
   flex: 1;
   min-width: 0;
+}
+
+/* Длинные UTM-параметры остаются читаемыми внутри карточки даже на 320 px. */
+.admin-root .client-launchpad__item-desc {
+  overflow-wrap: anywhere;
 }
 
 .admin-root .client-launchpad__item-title {

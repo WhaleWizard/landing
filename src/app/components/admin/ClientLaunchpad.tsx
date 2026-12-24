@@ -405,21 +405,27 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
         </button>
       ) : (
         <form onSubmit={handleAddCustomItem} className="client-launchpad__add-form mt-3 p-3 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-surface-subtle)] space-y-2">
-          <input
-            id="client-launchpad-title"
-            name="customStepTitle"
-            className="admin-input text-xs w-full"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            autoFocus
-          />
-          <input
-            id="client-launchpad-desc"
-            name="customStepDesc"
-            className="admin-input text-xs w-full"
-            value={newDesc}
-            onChange={(e) => setNewDesc(e.target.value)}
-          />
+          <label className="admin-field" htmlFor="client-launchpad-title">
+            <span className="admin-label">Название шага</span>
+            <input
+              id="client-launchpad-title"
+              name="customStepTitle"
+              className="admin-input text-xs w-full"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              autoFocus
+            />
+          </label>
+          <label className="admin-field" htmlFor="client-launchpad-desc">
+            <span className="admin-label">Описание (необязательно)</span>
+            <input
+              id="client-launchpad-desc"
+              name="customStepDesc"
+              className="admin-input text-xs w-full"
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+            />
+          </label>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <select
