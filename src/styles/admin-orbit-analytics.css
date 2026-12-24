@@ -480,7 +480,19 @@
 /* На телефоне сумма в сумах не должна выходить за края карточки,
    а полный источник и URL доступны без наведения мышью. */
 .admin-root .report { container: monthly-report / inline-size; }
+/* Align the regular selects with adjacent 44px inputs only inside actual
+   finance forms; compact filter/toolbar selects deliberately keep their size. */
+.admin-root .finance .finance__form .admin-select-trigger:not(.admin-select-trigger--compact) {
+  min-height: 44px;
+  height: 44px;
+}
 .admin-root .report .adm-tile__value { white-space: normal; overflow-wrap: anywhere; }
+/* Preserve the mobile sizing and let large monetary figures wrap within
+   their content box on the five-column desktop report. */
+.admin-root .report > .adm-tiles--money .adm-tile .adm-tile__value {
+  min-width: 0;
+  font-size: min(clamp(26px, 2.3vw, 32px), 20cqi);
+}
 .admin-root .report__list li > span { white-space: normal; overflow-wrap: anywhere; }
 @container monthly-report (max-width: 560px) {
   .admin-root .report > .adm-tiles--money { grid-template-columns: minmax(0, 1fr); }

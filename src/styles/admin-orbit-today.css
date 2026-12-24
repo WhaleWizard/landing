@@ -438,6 +438,19 @@
   .admin-root .today-inbox { grid-area: 1 / 1 / 3 / 2; }
   .admin-root .today-agenda { grid-area: 1 / 2 / 2 / 4; }
   .admin-root .today-activity { grid-area: 1 / 4 / 2 / 5; }
+  /* These three headings occupy the same top grid row. Keep their top
+     insets and baselines consistent; do not force equal card body heights. */
+  .admin-root[data-theme] .today .today-work .adm-card:is(.today-focus, .today-plan, .today-sources) {
+    padding-block-start: clamp(14px, 1.1vw, 19px);
+  }
+  /* Twilight adds a 3px top accent to the plan card (others: 1px).
+     Keep the accent; compensate only its extra two pixels in this row. */
+  .admin-root[data-theme='dark'] .today .today-work .adm-card.today-plan {
+    padding-block-start: calc(clamp(14px, 1.1vw, 19px) - 2px);
+  }
+  .admin-root .today .today-work :is(.today-focus, .today-plan, .today-sources) > .adm-card__head--row {
+    align-items: flex-start;
+  }
   /* Длинный рейтинг не увеличивает строку с планом и заметкой. */
   .admin-root .today-activity:has(.today-sources):has(.today-pages .today-rank) {
     align-self: stretch;
