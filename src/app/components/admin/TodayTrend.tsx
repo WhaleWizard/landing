@@ -84,7 +84,7 @@ export default function TodayTrend({ points, gaps }: { points: TodayPoint[]; gap
             {previous.length > 0 && <path d={curve(previous, ceiling)} fill="none" stroke="var(--adm-text-secondary)"
               strokeWidth={1.5} strokeDasharray="2 5" vectorEffect="non-scaling-stroke" />}
             <path d={line + ' V170 H0 Z'} fill={`url(#${id}fill)`} />
-            <path key={key + days} className="today-trend__line" pathLength="1" d={line} fill="none"
+            <path key={key + days} className="today-trend__line" d={line} fill="none"
               stroke={`url(#${id}line)`} strokeWidth={3} vectorEffect="non-scaling-stroke" />
           </svg>
           <div className="today-trend__pointer" style={{ left: x + '%' }} data-shown={hover !== null}>
