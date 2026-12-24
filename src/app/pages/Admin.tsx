@@ -2946,6 +2946,7 @@ export default function Admin() {
                   {/* Настройки входа живут рядом с остальными проверками
                       здоровья: это тоже «всё ли в порядке», а не отдельный
                       раздел меню. */}
+                  <h1 className="sr-only">Проверка сайта и безопасность</h1>
                   <AdminSecurity />
                   <AdminHealth password={password} />
                 </div>

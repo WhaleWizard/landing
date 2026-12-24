@@ -1097,3 +1097,19 @@ test('authored campaign destinations keep their own partner query/fragment witho
   assert.equal(toCanonicalUrl('/consult?ref=partner#form'),'https://www.whalewzrd.com/consult/');
   for (const input of ['https://external.example.test/a','//external.example.test','mailto:demo@example.test','/path\\\\invalid','']) assert.equal(buildLink(input),'');
 });
+
+test('shell P2: light success notice contrast, honest missing-schema text, and health heading hierarchy', async () => {
+  const feedback = await source('src/app/components/admin/AdminFeedback.tsx');
+  const color = feedback.match(/style=\{theme === 'light' \? \(\{ '--success-text': '(#[0-9a-f]{6})'/i)?.[1];
+  assert.ok(color, 'Scoped light theme only; dark Sonner colors stay unchanged');
+  const rgb = color.slice(1).match(/../g).map(x => parseInt(x,16));
+  const luma = pixels => pixels.map(v => v/255).map(v => v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4)
+    .reduce((sum,v,i) => sum+v*[0.2126,0.7152,0.0722][i],0);
+  // Actual color of Sonner 2.x light success background from synthetic atlas.
+  assert.ok((luma([236,253,243])+0.05)/(luma(rgb)+0.05) >= 4.5);
+  const security = await source('src/app/components/admin/AdminSecurity.tsx');
+  assert.match(security,/Пока состояние защиты не подтверждено, вход по одному паролю недоступен/);
+  assert.doesNotMatch(security,/вход по паролю\s+продолжает работать/);
+  const admin = await source('src/app/pages/Admin.tsx');
+  assert.match(admin,/adminView === 'health'[\s\S]{0,750}<h1 className="sr-only">Проверка сайта и безопасность<\/h1>\s*<AdminSecurity \/>\s*<AdminHealth/);
+});

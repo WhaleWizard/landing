@@ -204,8 +204,7 @@ export default function AdminSecurity() {
         </div>
       ) : statusError || !state ? null : state.migrationRequired ? (
         <p className="admin-meta">
-          Двухфакторная защита требует миграции <code>0036_admin_2fa.sql</code>. Примените её в консоли D1 — вход по паролю
-          продолжает работать.
+          Для проверки двухфакторной защиты нужна миграция <code>0036_admin_2fa.sql</code>. Примените её в консоли D1. Пока состояние защиты не подтверждено, вход по одному паролю недоступен.
         </p>
       ) : state?.enabled ? (
         <form className="admin-security-form" onSubmit={(e) => { e.preventDefault(); void disable(); }}>

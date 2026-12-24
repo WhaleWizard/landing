@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
 import { AlertTriangle, HelpCircle } from 'lucide-react';
 import WhaleMark from '../brand/WhaleMark';
@@ -25,6 +25,9 @@ export function AdminToaster({ theme }: { theme: 'light' | 'dark' }) {
   return (
     <Toaster
       theme={theme}
+      // Sonner light success text was 4.26:1 on its own background (13px).
+      // Keep the familiar green hue with a stronger 5.50:1 contrast.
+      style={theme === 'light' ? ({ '--success-text': '#007627' } as CSSProperties) : undefined}
       position="bottom-right"
       offset={mobile ? { bottom } : undefined}
       mobileOffset={{ bottom }}
