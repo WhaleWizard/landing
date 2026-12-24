@@ -1113,3 +1113,22 @@ test('shell P2: light success notice contrast, honest missing-schema text, and h
   const admin = await source('src/app/pages/Admin.tsx');
   assert.match(admin,/adminView === 'health'[\s\S]{0,750}<h1 className="sr-only">Проверка сайта и безопасность<\/h1>\s*<AdminSecurity \/>\s*<AdminHealth/);
 });
+
+test('publication refresh preserves structured expiry; only duplicate auth notice is replaced by sign-in dialog', async (t) => {
+  const api = await bundle(['src/app/components/hooks/useArticlesApi.ts']);
+  let reply = {status:401, payload:{success:false,error:'Сессия истекла',code:'SESSION_EXPIRED'}};
+  t.mock.method(globalThis,'fetch',async () => Response.json(reply.payload,{status:reply.status}));
+  const check = async (expected) => {
+    await assert.rejects(api.fetchAdminArticles(''), error => {
+      assert.ok(error instanceof api.AdminPublicationRequestError);
+      assert.equal(error.status,reply.status);
+      assert.equal(error.code,reply.payload.code);
+      assert.equal(admin.isLostAdminSession('/api/admin/articles',error.status,{code:error.code,error:error.message},false),expected);
+      return true;
+    });
+  };
+  await check(true);
+  reply={status:503,payload:{success:false,error:'Unavailable',code:'AUTH_STORAGE_UNAVAILABLE'}};
+  await check(false);
+  assert.match(adminSource,/if \(error instanceof AdminPublicationRequestError && isLostAdminSession\('\/api\/admin\/articles'[\s\S]{0,430}setSessionExpired\(true\);\s*return;\s*}\s*notify.error\('Не удалось обновить публикации'/);
+});

@@ -1,4 +1,4 @@
-import type { ScheduleRequestItem } from '../components/hooks/useArticlesApi';
+import { AdminPublicationRequestError, type ScheduleRequestItem } from '../components/hooks/useArticlesApi';
 // Стили админки живут здесь, а не в глобальном index.css: иначе их 74 КБ
 // попадают в блокирующую рендер таблицу стилей каждой публичной страницы.
 //
@@ -1672,6 +1672,7 @@ export default function Admin() {
 
   // Header, command palette and directory all refresh the same publication list.
   // Deduplicate repeated clicks and surface failures instead of dropping a rejected promise.
+  const [sessionExpired, setSessionExpired] = useState(false);
   const refreshingPublications = useRef(false);
   const [isRefreshingPublications, setIsRefreshingPublications] = useState(false);
   const refreshPublications = useCallback(async () => {
@@ -1682,7 +1683,13 @@ export default function Admin() {
       await forceRefreshAdminArticles(password);
       await refreshHealth();
       notify.success('Публикации обновлены');
-    } catch {
+    } catch (error) {
+      if (error instanceof AdminPublicationRequestError && isLostAdminSession('/api/admin/articles', error.status, { code: error.code, error: error.message }, Boolean(password))) {
+        // The sign-in dialog already tells the owner this exact failure and
+        // to retry after login. A duplicate toast covers its controls on short screens.
+        setSessionExpired(true);
+        return;
+      }
       notify.error('Не удалось обновить публикации', 'Проверьте соединение и попробуйте ещё раз.');
     } finally {
       refreshingPublications.current = false;
@@ -1705,7 +1712,6 @@ export default function Admin() {
   // Сессия кончилась посреди работы (12 часов, не продлевается). Раньше
   // разделы сыпали «session_required», формы входа не было, а перезагрузка
   // теряла несохранённые правки. Перехват смотрит только на /api/admin/*.
-  const [sessionExpired, setSessionExpired] = useState(false);
   const passwordRef = useRef(password);
   passwordRef.current = password;
 

@@ -82,6 +82,14 @@ interface AdminArticlesResponse {
   success: boolean;
   articles: Article[];
   error?: string;
+  code?: string;
+}
+
+export class AdminPublicationRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+    this.name = 'AdminPublicationRequestError';
+  }
 }
 
 function articleIdentityKey(article: Article, index: number): string {
@@ -244,7 +252,7 @@ export const fetchAdminArticles = async (password: string): Promise<Article[]> =
 
   const payload = (await res.json().catch(() => null)) as AdminArticlesResponse | null;
   if (!res.ok || !payload?.success) {
-    throw new Error(payload?.error || `HTTP ${res.status}`);
+    throw new AdminPublicationRequestError(payload?.error || `HTTP ${res.status}`, res.status, payload?.code);
   }
 
   return sanitizeAdminArticles(asArticleArray(payload.articles));
