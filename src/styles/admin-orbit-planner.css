@@ -424,6 +424,24 @@
   .admin-root .planner-summary .planner-chart:not(:has(details[open])) { grid-template-columns: minmax(0, 1fr) auto; }
 }
 .admin-root .planner-summary .planner-table-view > summary { text-align: center; font-size: 12px; }
+/* The native summary is the only control that opens the progress table.
+   Keep its compact desktop presentation, but give narrow screens a full
+   touch target instead of the 18px text-only row. */
+@container planner (max-width: 560px) {
+  .admin-root .planner-summary .planner-table-view > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 44px;
+    padding-block: 8px;
+    box-sizing: border-box;
+  }
+  .admin-root .planner-summary .planner-table-view > summary:focus-visible {
+    outline: 2px solid var(--adm-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
 .admin-root .planner-summary .planner-col__value { transform: translateX(-50%); margin-bottom: 0; font-weight: 600; }
 .admin-root .planner-summary .planner-col__label { font-size: 13px; }
 .admin-root .planner-summary .planner-col__track,
