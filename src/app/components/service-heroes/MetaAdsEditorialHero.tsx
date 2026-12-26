@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import type { HeroContent } from '../../types/hero';
 import HeroTitleEffect, { heroTitleLinesForDisplay, resolveHeroTitleLines } from '../HeroTitleEffect';
 import { useScrollTo } from '../hooks/useScrollTo';
@@ -108,18 +108,20 @@ function MetaAdsEditorialHero({ content, settledEntrance: _settledEntrance = fal
                   style={managedTitleStyle(content.typography)}
                 >
                   {resolvedTitle.map((resolved, index) => (
-                    <HeroTitleEffect
-                      as="span"
-                      key={`line-${index}`}
-                      className={resolved.line.tone === 'accent' ? 'meta-editorial-hero__title-accent' : undefined}
-                      style={resolved.style}
-                      text={resolved.line.text}
-                      effect={resolved.effect}
-                      speed={resolved.speed}
-                      delayMs={resolved.delayMs}
-                    >
-                      {resolved.line.text}
-                    </HeroTitleEffect>
+                    <Fragment key={`line-${index}`}>
+                      <HeroTitleEffect
+                        as="span"
+                        className={resolved.line.tone === 'accent' ? 'meta-editorial-hero__title-accent' : undefined}
+                        style={resolved.style}
+                        text={resolved.line.text}
+                        effect={resolved.effect}
+                        speed={resolved.speed}
+                        delayMs={resolved.delayMs}
+                      >
+                        {resolved.line.text}
+                      </HeroTitleEffect>
+                      {index < resolvedTitle.length - 1 ? ' ' : null}
+                    </Fragment>
                   ))}
                 </h1>
 

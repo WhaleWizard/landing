@@ -351,24 +351,56 @@ function absoluteArticleImage(path = ''): string {
 
 
 
+function countArticleWords(html = ''): number {
+  const plain = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
+  return plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+}
+
 function buildArticleStructuredData(article: Article, routeBase: '/blog' | '/cases') {
   const canonical = `${SITE_URL}${routeBase}/${article.slug}`;
   const publishedDate = toIsoDate(article.publishedAt) || toIsoDate(article.date);
   const modifiedDate = effectiveArticleModified(article);
+  const wordCount = countArticleWords(article.content);
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': routeBase === '/cases' ? 'Article' : 'BlogPosting',
     headline: buildArticleSeoTitle(article),
     description: buildArticleSeoDescription(article),
+    inLanguage: 'ru',
     image: [absoluteArticleImage(article.image)],
     ...(publishedDate ? { datePublished: publishedDate } : {}),
     ...(modifiedDate ? { dateModified: modifiedDate } : {}),
-    mainEntityOfPage: canonical,
-    author: { '@type': 'Person', name: 'Руслан (Whale Wizard)', url: `${SITE_URL}/about/`, sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'] },
+    ...(wordCount > 0 ? { wordCount } : {}),
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': canonical,
+    },
+    isPartOf: {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+    },
+    author: {
+      '@type': 'Person',
+      '@id': `${SITE_URL}/about/#ruslan`,
+      name: 'Руслан (Whale Wizard)',
+      jobTitle: 'Таргетолог и performance-маркетолог',
+      url: `${SITE_URL}/about/`,
+      sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
+    },
     publisher: {
       '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
       name: 'Whale Wizard',
       logo: { '@type': 'ImageObject', url: `${SITE_URL}/images/brand/whale-wizard.png` },
+    },
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      cssSelector: article.summary?.trim() ? ['h1', '.ww-article-summary'] : ['h1'],
     },
     keywords: article.tags || [],
     articleSection: article.category,
@@ -1107,7 +1139,7 @@ function BlogPageComponent() {
             )}
 
             {selectedArticle.summary && (
-              <aside className="mb-8 rounded-2xl border border-primary/30 bg-primary/[0.08] p-5 sm:p-6">
+              <aside className="ww-article-summary mb-8 rounded-2xl border border-primary/30 bg-primary/[0.08] p-5 sm:p-6">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-[0.1em] text-primary">Ключевой вывод</p>
                 <p className="text-sm md:text-base text-foreground/90 leading-relaxed">{typographText(selectedArticle.summary)}</p>
               </aside>

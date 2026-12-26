@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import ConsultDeskScene from './ConsultDeskScene';
 import type { HeroContent } from '../../types/hero';
@@ -86,18 +87,20 @@ function ConsultStudioHero({ content, secondaryTarget = 'services', settledEntra
                   style={managedTitleStyle(content.typography)}
                 >
                   {resolvedTitle.map((resolved, index) => (
-                    <HeroTitleEffect
-                      as="span"
-                      key={`line-${index}`}
-                      className={resolved.line.tone === 'accent' ? 'consult-studio-hero__title-accent' : undefined}
-                      style={resolved.style}
-                      text={resolved.line.text}
-                      effect={resolved.effect}
-                      speed={resolved.speed}
-                      delayMs={resolved.delayMs}
-                    >
-                      {resolved.line.text}
-                    </HeroTitleEffect>
+                    <Fragment key={`line-${index}`}>
+                      <HeroTitleEffect
+                        as="span"
+                        className={resolved.line.tone === 'accent' ? 'consult-studio-hero__title-accent' : undefined}
+                        style={resolved.style}
+                        text={resolved.line.text}
+                        effect={resolved.effect}
+                        speed={resolved.speed}
+                        delayMs={resolved.delayMs}
+                      >
+                        {resolved.line.text}
+                      </HeroTitleEffect>
+                      {index < resolvedTitle.length - 1 ? ' ' : null}
+                    </Fragment>
                   ))}
                 </h1>
 

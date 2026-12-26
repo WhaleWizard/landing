@@ -205,7 +205,19 @@ test('every generated HTML route has one coherent SEO contract', () => {
     assert.equal(attribute(twitterUrls[0], 'content'), expectedCanonical, `${route}: twitter:url mismatch`);
 
     assert.equal((html.match(/<h1\b/gi) || []).length, 1, `${route}: expected exactly one H1`);
+    const h1Match = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+    const h1PlainText = (h1Match?.[1] || '').replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;|\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    assert.doesNotMatch(
+      h1PlainText,
+      /(?::[А-Яа-яЁёA-Za-z]|[а-яё][А-ЯЁ])/,
+      `${route}: H1 contains glued words between lines: "${h1PlainText}"`,
+    );
     assert.doesNotMatch(html, /\bPROBE\b/, `${route}: probe marker leaked into generated HTML`);
+
+    const llmsAlternates = alternates.filter(
+      (tag) => attribute(tag, 'type') === 'text/plain' && attribute(tag, 'href') === `${SITE_URL}/llms.txt`,
+    );
+    assert.equal(llmsAlternates.length, 1, `${route}: expected one llms.txt alternate discovery link`);
 
     const jsonLd = parseJsonLd(head, route);
     const ids = jsonLd.map((item) => item.id).filter(Boolean);
@@ -216,14 +228,28 @@ test('every generated HTML route has one coherent SEO contract', () => {
     } else {
       assert.ok(types.includes('Organization'), `${route}: missing organization schema`);
       assert.ok(types.includes('WebSite'), `${route}: missing website schema`);
+      const website = jsonLd.find((item) => item.value?.['@type'] === 'WebSite')?.value;
+      assert.equal(website?.['@id'], `${SITE_URL}/#website`, `${route}: WebSite must carry canonical @id`);
+      assert.equal(website?.publisher?.['@id'], `${SITE_URL}/#organization`, `${route}: WebSite must reference Organization @id`);
       indexableCanonicals.add(expectedCanonical);
     }
 
     if (/^\/(blog|cases)\/[^/]+$/.test(route)) {
-      assert.equal(jsonLd.filter((item) => item.id === 'ld-article').length, 1, `${route}: expected one article schema`);
+      const articleLd = jsonLd.filter((item) => item.id === 'ld-article');
+      assert.equal(articleLd.length, 1, `${route}: expected one article schema`);
+      assert.equal(articleLd[0].value?.author?.['@id'], `${SITE_URL}/about/#ruslan`, `${route}: article author must link to /about/#ruslan`);
+      assert.equal(articleLd[0].value?.isPartOf?.['@id'], `${SITE_URL}/#website`, `${route}: article must link isPartOf to /#website`);
+      assert.ok(articleLd[0].value?.wordCount > 0, `${route}: article schema must include positive wordCount`);
+      assert.equal(articleLd[0].value?.speakable?.['@type'], 'SpeakableSpecification', `${route}: article schema must include speakable`);
       assert.equal(jsonLd.filter((item) => item.id === 'ld-breadcrumbs').length, 1, `${route}: expected one breadcrumb schema`);
       assert.equal(meta(head, 'property', 'og:type').map((tag) => attribute(tag, 'content'))[0], 'article', `${route}: og:type must be article`);
       assert.equal(meta(head, 'property', 'article:published_time').length, 1, `${route}: missing published time`);
+    }
+    if (route === '/blog' || route === '/cases') {
+      const collection = jsonLd.find((item) => item.value?.['@type'] === 'CollectionPage')?.value;
+      assert.ok(collection, `${route}: static catalog HTML must include CollectionPage schema`);
+      assert.equal(collection?.isPartOf?.['@id'], `${SITE_URL}/#website`, `${route}: CollectionPage must link isPartOf`);
+      assert.equal(collection?.publisher?.['@id'], `${SITE_URL}/#organization`, `${route}: CollectionPage must link publisher`);
     }
     const articleSeeds = [...head.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
       .filter(([, attrs]) => attribute(`<script ${attrs}>`, 'id') === 'ww-article-seed')
@@ -244,6 +270,9 @@ test('every generated HTML route has one coherent SEO contract', () => {
       const profile = parseJsonLd(html, route).find(({ value }) => value?.['@type'] === 'ProfilePage');
       assert.equal(profile?.value.mainEntity.name, 'Руслан');
       assert.equal(profile?.value.mainEntity.alternateName, 'Whale Wizard');
+      assert.equal(profile?.value.mainEntity.worksFor?.['@id'], `${SITE_URL}/#organization`);
+      assert.equal(profile?.value.isPartOf?.['@id'], `${SITE_URL}/#website`);
+      assert.doesNotMatch(String(profile?.value.name || ''), /\u00A0/);
       assert.match(html, /data-ww-first-screen="\/about"/);
       assert.match(head, /"key":"site:about"/);
     }

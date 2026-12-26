@@ -321,3 +321,23 @@ test('DA-152, DA-153: заголовок из одних поясняющих с
     assert.doesNotMatch(document.querySelector('h1').textContent, /подпись/, `${route}: поясняющие — под заголовком, а не в нём`);
   }
 });
+
+test('Phase 7 GEO/AEO: multiline hero H1 separates block spans with whitespace across all hero components', async () => {
+  const multilineHero = {
+    ...homeOverride.hero,
+    titleLines: [
+      { text: 'Продвижение онлайн-школ' },
+      { text: 'в Instagram и Google Ads', tone: 'accent' },
+    ],
+  };
+  for (const [route, key] of [
+    ['/online-schools', 'service:online-schools'],
+    ['/meta-ads', 'service:meta-ads'],
+    ['/meta-apps', 'service:meta-apps'],
+    ['/consult', 'service:consult'],
+  ]) {
+    const { document } = parseHTML(await renderRoute(route, { siteContent: { key, content: { hero: multilineHero } } }));
+    const h1Text = document.querySelector('h1').textContent.replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    assert.equal(h1Text, 'Продвижение онлайн-школ в Instagram и Google Ads', `${route}: multiline H1 lines must be space-separated for crawlers`);
+  }
+});

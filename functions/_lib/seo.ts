@@ -152,6 +152,90 @@ function safeJsonLd(value: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
+function countArticleWords(html = ''): number {
+  const plain = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
+  return plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+}
+
+export function organizationJsonLd(siteUrl: string): string {
+  return safeJsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': `${siteUrl}/#organization`,
+    name: 'Whale Wizard',
+    url: siteUrl,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${siteUrl}/images/brand/whale-wizard.png`,
+    },
+    image: `${siteUrl}/og-image-v2.jpg`,
+    description: 'Таргетолог Meta Ads и специалист по Google Ads: настройка и ведение рекламы в Instagram, Facebook и Google под заявки, продажи и установки приложений.',
+    alternateName: ['WhaleWzrd', 'whalewzrd.com'],
+    email: 'white@whalewzrd.com',
+    contactPoint: {
+      '@type': 'ContactPoint',
+      email: 'white@whalewzrd.com',
+      contactType: 'customer support',
+      areaServed: 'Worldwide',
+      availableLanguage: ['Russian'],
+    },
+    knowsAbout: [
+      'Meta Ads',
+      'Instagram Ads',
+      'Facebook Ads',
+      'Google Ads',
+      'Performance Max',
+      'Google Shopping',
+      'Meta Conversions API (CAPI)',
+      'SKAdNetwork',
+      'Google Analytics 4',
+      'Google Tag Manager',
+      'Продвижение мобильных приложений в Meta Ads',
+      'AppsFlyer',
+      'Adjust',
+      'Лидогенерация для инфобизнеса и онлайн-школ',
+      'Юнит-экономика и расчет ROMI',
+    ],
+    founder: {
+      '@type': 'Person',
+      '@id': `${siteUrl}/about/#ruslan`,
+      name: 'Руслан',
+      alternateName: 'Whale Wizard',
+      jobTitle: 'Таргетолог и performance-маркетолог',
+      url: `${siteUrl}/about/`,
+    },
+    sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
+  });
+}
+
+export function websiteJsonLd(siteUrl: string): string {
+  return safeJsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${siteUrl}/#website`,
+    name: 'Whale Wizard',
+    url: siteUrl,
+    inLanguage: 'ru',
+    publisher: {
+      '@type': 'Organization',
+      '@id': `${siteUrl}/#organization`,
+    },
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: `${siteUrl}/blog/?search={search_term_string}`,
+      },
+      'query-input': 'required name=search_term_string',
+    },
+  });
+}
+
 export function articleJsonLd(siteUrl: string, article: Article, sectionPath = getArticleSectionPath(article)): string {
   const canonical = `${siteUrl}${sectionPath}/${article.slug}`;
   const image = toAbsoluteUrl(siteUrl, resolveArticleImage(article.image)?.src || article.image || '/og-image-v2.jpg');
@@ -159,6 +243,7 @@ export function articleJsonLd(siteUrl: string, article: Article, sectionPath = g
   // а dateModified — двигаться при правках.
   const publishedDate = toIsoDate(article.publishedAt) || toIsoDate(article.date);
   const modifiedDate = effectiveArticleModified(article);
+  const wordCount = countArticleWords(article.content || '');
 
   return safeJsonLd(
     {
@@ -170,13 +255,20 @@ export function articleJsonLd(siteUrl: string, article: Article, sectionPath = g
       image: [image],
       ...(publishedDate ? { datePublished: publishedDate } : {}),
       ...(modifiedDate ? { dateModified: modifiedDate } : {}),
+      ...(wordCount > 0 ? { wordCount } : {}),
       mainEntityOfPage: {
         '@type': 'WebPage',
         '@id': canonical,
       },
+      isPartOf: {
+        '@type': 'WebSite',
+        '@id': `${siteUrl}/#website`,
+      },
       author: {
         '@type': 'Person',
+        '@id': `${siteUrl}/about/#ruslan`,
         name: 'Руслан (Whale Wizard)',
+        jobTitle: 'Таргетолог и performance-маркетолог',
         url: `${siteUrl}/about/`,
         sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
       },
@@ -188,6 +280,10 @@ export function articleJsonLd(siteUrl: string, article: Article, sectionPath = g
           '@type': 'ImageObject',
           url: `${siteUrl}/images/brand/whale-wizard.png`,
         },
+      },
+      speakable: {
+        '@type': 'SpeakableSpecification',
+        cssSelector: article.summary?.trim() ? ['h1', '.ww-article-summary'] : ['h1'],
       },
       keywords: article.tags || [],
       ...(isCaseArticle(article) && article.caseData?.niche ? { about: { '@type': 'Thing', name: article.caseData.niche } } : {}),
@@ -381,11 +477,14 @@ export function renderArticleHtml(
   <meta name="twitter:url" content="${escapeHtml(canonical)}" />
   <link rel="canonical" href="${escapeHtml(canonical)}" />
   <link rel="alternate" type="application/rss+xml" title="Whale Wizard Blog Feed" href="/feed.xml" />
+  <link rel="alternate" type="text/plain" title="Whale Wizard LLMs Context" href="${escapeHtml(`${siteUrl}/llms.txt`)}" />
   <link rel="alternate" hreflang="ru" href="${escapeHtml(canonical)}" />
   <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
-  <script type="application/ld+json">${articleJsonLd(siteUrl, article, sectionPath)}</script>
-  <script type="application/ld+json">${breadcrumbJsonLd(siteUrl, article, sectionPath)}</script>
-  ${faqJson ? `<script type="application/ld+json">${faqJson}</script>` : ''}
+  <script id="ld-organization" type="application/ld+json">${organizationJsonLd(siteUrl)}</script>
+  <script id="ld-website" type="application/ld+json">${websiteJsonLd(siteUrl)}</script>
+  <script id="ld-article" type="application/ld+json">${articleJsonLd(siteUrl, article, sectionPath)}</script>
+  <script id="ld-breadcrumbs" type="application/ld+json">${breadcrumbJsonLd(siteUrl, article, sectionPath)}</script>
+  ${faqJson ? `<script id="ld-faq-page" type="application/ld+json">${faqJson}</script>` : ''}
 </head>
 <body>
   <main>
@@ -399,7 +498,7 @@ export function renderArticleHtml(
         <p><strong>Категория:</strong> ${escapeHtml(article.category)} | <strong>Дата:</strong> ${escapeHtml(articleDateLabel(article))}${article.readTime ? ` | <strong>Время чтения:</strong> ${escapeHtml(formatReadTime(article.readTime))}` : ''}</p>
         ${hasCover ? `<figure><img src="${escapeHtml(ogImage)}" alt="${escapeHtml(article.title)}" loading="eager" /></figure>` : ''}
       </header>
-      ${article.summary ? `<aside><h2>Краткий ответ</h2><p>${escapeHtml(article.summary)}</p></aside>` : ''}
+      ${article.summary ? `<aside class="ww-article-summary"><h2>Краткий ответ</h2><p>${escapeHtml(article.summary)}</p></aside>` : ''}
       ${keyTakeaways.length > 0 ? `<section><h2>Ключевые тезисы</h2><ul>${keyTakeaways.map((point) => `<li>${escapeHtml(point)}</li>`).join('')}</ul></section>` : ''}
       <section>
 ${safeContent}
@@ -526,6 +625,15 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
     description,
     url: canonical,
     inLanguage: 'ru',
+    isPartOf: {
+      '@type': 'WebSite',
+      '@id': `${siteUrl}/#website`,
+    },
+    publisher: {
+      '@type': 'Organization',
+      '@id': `${siteUrl}/#organization`,
+      name: 'Whale Wizard',
+    },
     mainEntity: {
       '@type': 'ItemList',
       numberOfItems: totalCount,
@@ -559,10 +667,13 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
   ${prevUrl ? `<link rel="prev" href="${escapeHtml(prevUrl)}" />` : ''}
   ${nextUrl ? `<link rel="next" href="${escapeHtml(nextUrl)}" />` : ''}
   <link rel="alternate" type="application/rss+xml" title="Whale Wizard Blog Feed" href="/feed.xml" />
+  <link rel="alternate" type="text/plain" title="Whale Wizard LLMs Context" href="${escapeHtml(`${siteUrl}/llms.txt`)}" />
   <link rel="alternate" hreflang="ru" href="${escapeHtml(canonical)}" />
   <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
-  <script type="application/ld+json">${breadcrumbJson}</script>
-  <script type="application/ld+json">${collectionJson}</script>
+  <script id="ld-organization" type="application/ld+json">${organizationJsonLd(siteUrl)}</script>
+  <script id="ld-website" type="application/ld+json">${websiteJsonLd(siteUrl)}</script>
+  <script id="ld-breadcrumbs" type="application/ld+json">${breadcrumbJson}</script>
+  <script id="ld-collection" type="application/ld+json">${collectionJson}</script>
 </head>
 <body>
   <main>

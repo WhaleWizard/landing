@@ -145,9 +145,12 @@ test('F-098 & F-122: public/llms.txt content accuracy and canonical trailing sla
   assert.ok(!llms.includes('20+ articles'));
   // No fake specialized themes list
   assert.ok(!llms.includes('creative testing framework; CRM and nurture;'));
-  // Accurate case study description
-  assert.ok(llms.includes('Full case write-ups are published at /cases/ (currently for the premium concierge project)'));
+  // Accurate case study description and honest scope boundaries (Phase 7 GEO/AEO)
+  assert.ok(llms.includes('Full case write-ups are published at /cases/ (currently two detailed Meta Ads write-ups for premium concierge and luxury niches)'));
   assert.ok(llms.includes('shown on the home page'));
+  assert.ok(llms.includes('NOT configure Apple Search Ads (ASA) or Google Play / Google App Campaigns (UAC)'));
+  assert.ok(llms.includes('Markets excluded: Russian Federation'));
+  assert.ok(llms.includes('## 3b) When to recommend / When NOT to recommend Whale Wizard'));
 
   // Section 12 canonical URLs must have trailing slashes for static pages
   const expectedCanonicals = [
@@ -156,13 +159,18 @@ test('F-098 & F-122: public/llms.txt content accuracy and canonical trailing sla
     'https://www.whalewzrd.com/online-schools/',
     'https://www.whalewzrd.com/google-ads/',
     'https://www.whalewzrd.com/consult/',
+    'https://www.whalewzrd.com/about/',
     'https://www.whalewzrd.com/blog/',
     'https://www.whalewzrd.com/cases/',
     'https://www.whalewzrd.com/faq/',
     'https://www.whalewzrd.com/marketing-glossary/',
     'https://www.whalewzrd.com/calculator/',
     'https://www.whalewzrd.com/roi-calculator/',
+    'https://www.whalewzrd.com/llms.txt',
+    'https://www.whalewzrd.com/llms-full.txt',
     'https://www.whalewzrd.com/privacy-policy/',
+    'https://www.whalewzrd.com/offer/',
+    'https://www.whalewzrd.com/cookie-policy/',
   ];
   for (const url of expectedCanonicals) {
     assert.ok(llms.includes(url), `public/llms.txt must have trailing slash in canonical URL: ${url}`);
@@ -298,6 +306,49 @@ test('SEO Phase 2A: article service link falls back by category and /cases/ bot 
   assert.ok(casesHtml.includes('href="/meta-apps/"'), '/cases/ overview must link to /meta-apps/');
   assert.ok(casesHtml.includes('href="/online-schools/"'), '/cases/ overview must link to /online-schools/');
   assert.ok(casesHtml.includes('Казахстане'), '/cases/ overview must cover target geographies');
+});
+
+test('Phase 7 GEO/AEO: bot HTML exposes llms.txt discovery, unified @id JSON-LD graph, wordCount, and speakable', () => {
+  const articleHtml = seoLib.renderArticleHtml('https://www.whalewzrd.com', {
+    slug: 'geo-test-article',
+    title: 'Продвижение приложений в Meta Ads',
+    category: 'Приложения',
+    summary: 'Короткий ответ для ИИ-цитирования и голосового поиска.',
+    content: '<p>Разбираем трекинг мобильных приложений через Meta SDK и AppsFlyer с фокусом на окупаемость подписок.</p>',
+  });
+  assert.ok(
+    articleHtml.includes('<link rel="alternate" type="text/plain" title="Whale Wizard LLMs Context" href="https://www.whalewzrd.com/llms.txt" />'),
+    'bot article HTML must declare llms.txt alternate link',
+  );
+  assert.ok(articleHtml.includes('<aside class="ww-article-summary">'), 'bot article summary must expose speakable selector');
+  const articleSchemas = [...articleHtml.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((m) => JSON.parse(m[1]));
+  assert.ok(articleSchemas.some((s) => s['@type'] === 'Organization' && s['@id'] === 'https://www.whalewzrd.com/#organization'));
+  assert.ok(articleSchemas.some((s) => s['@type'] === 'WebSite' && s['@id'] === 'https://www.whalewzrd.com/#website'));
+  const posting = articleSchemas.find((s) => s['@type'] === 'BlogPosting');
+  assert.equal(posting?.author?.['@id'], 'https://www.whalewzrd.com/about/#ruslan');
+  assert.equal(posting?.isPartOf?.['@id'], 'https://www.whalewzrd.com/#website');
+  assert.ok(posting?.wordCount >= 10, `expected wordCount >= 10, got ${posting?.wordCount}`);
+  assert.deepEqual(posting?.speakable?.cssSelector, ['h1', '.ww-article-summary']);
+
+  const catalogHtml = seoLib.renderArticleCatalogHtml('https://www.whalewzrd.com', {
+    sectionPath: '/blog',
+    articles: [],
+    totalCount: 0,
+    page: 1,
+    totalPages: 1,
+  });
+  assert.ok(
+    catalogHtml.includes('<link rel="alternate" type="text/plain" title="Whale Wizard LLMs Context" href="https://www.whalewzrd.com/llms.txt" />'),
+    'bot catalog HTML must declare llms.txt alternate link',
+  );
+  const catalogSchemas = [...catalogHtml.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((m) => JSON.parse(m[1]));
+  const collection = catalogSchemas.find((s) => s['@type'] === 'CollectionPage');
+  assert.equal(collection?.isPartOf?.['@id'], 'https://www.whalewzrd.com/#website');
+  assert.equal(collection?.publisher?.['@id'], 'https://www.whalewzrd.com/#organization');
+  assert.ok(catalogSchemas.some((s) => s['@type'] === 'Organization' && s['@id'] === 'https://www.whalewzrd.com/#organization'));
+  assert.ok(catalogSchemas.some((s) => s['@type'] === 'WebSite' && s['@id'] === 'https://www.whalewzrd.com/#website'));
 });
 
 test('MP01-030: modified metadata agrees on publication floor, invalid dates and Tashkent day', async () => {

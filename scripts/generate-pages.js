@@ -766,7 +766,7 @@ function buildOrganizationJsonLd() {
       'SKAdNetwork',
       'Google Analytics 4',
       'Google Tag Manager',
-      'Продвижение мобильных приложений',
+      'Продвижение мобильных приложений в Meta Ads',
       'AppsFlyer',
       'Adjust',
       'Лидогенерация для инфобизнеса и онлайн-школ',
@@ -788,9 +788,14 @@ function buildWebsiteJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${SITE_URL}/#website`,
     name: 'Whale Wizard',
     url: SITE_URL,
     inLanguage: 'ru',
+    publisher: {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+    },
     potentialAction: {
       '@type': 'SearchAction',
       target: {
@@ -843,12 +848,18 @@ function buildGlossaryJsonLd(terms = []) {
   };
 }
 
+function countWords(text = '') {
+  const clean = String(text || '').replace(/&nbsp;/gi, ' ').trim();
+  return clean ? clean.split(/\s+/).filter(Boolean).length : 0;
+}
+
 function buildArticleJsonLd(article) {
   const path = getArticlePath(article);
   const canonical = `${SITE_URL}${path}`;
   // datePublished — дата первой публикации, dateModified двигается при правках.
   const publishedDate = toIsoDate(article.publishedAt) || toIsoDate(article.date);
   const modifiedDate = effectiveArticleModified(article);
+  const wordCount = countWords(stripHtml(article.content || ''));
   return {
     '@context': 'https://schema.org',
     '@type': isCaseArticle(article) ? 'Article' : 'BlogPosting',
@@ -861,13 +872,20 @@ function buildArticleJsonLd(article) {
     image: [toAbsoluteUrl(articleStructuredImage(article))],
     ...(publishedDate ? { datePublished: publishedDate } : {}),
     ...(modifiedDate ? { dateModified: modifiedDate } : {}),
+    ...(wordCount > 0 ? { wordCount } : {}),
     mainEntityOfPage: {
       '@type': 'WebPage',
       '@id': canonical,
     },
+    isPartOf: {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+    },
     author: {
       '@type': 'Person',
+      '@id': `${SITE_URL}/about/#ruslan`,
       name: 'Руслан (Whale Wizard)',
+      jobTitle: 'Таргетолог и performance-маркетолог',
       url: `${SITE_URL}/about/`,
       sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
     },
@@ -879,6 +897,10 @@ function buildArticleJsonLd(article) {
         '@type': 'ImageObject',
         url: `${SITE_URL}/images/brand/whale-wizard.png`,
       },
+    },
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      cssSelector: article.summary?.trim() ? ['h1', '.ww-article-summary'] : ['h1'],
     },
     keywords: article.tags || [],
     ...(isCaseArticle(article) && article.caseData?.niche ? { about: { '@type': 'Thing', name: article.caseData.niche } } : {}),
@@ -974,6 +996,7 @@ function renderJsonLdScripts(schemas = []) {
     if (type === 'DefinedTermSet') return 'ld-marketing-glossary';
     if (type === 'Article' || type === 'BlogPosting') return 'ld-article';
     if (type === 'BreadcrumbList') return 'ld-breadcrumbs';
+    if (type === 'CollectionPage') return 'ld-collection';
     if (type === 'Service') return 'ld-service';
     return '';
   };
@@ -2062,7 +2085,7 @@ function heroSupportingText(hero = {}) {
 // поиск и ИИ-ответы сопоставляют страницу с тем, что печатает клиент.
 const SERVICE_TYPE_LABELS = {
   'meta-ads': 'Таргетированная реклама в Instagram и Facebook (Meta Ads)',
-  'meta-apps': 'Продвижение мобильных приложений в Meta Ads',
+  'meta-apps': 'Продвижение мобильных приложений в Meta Ads (iOS и Android)',
   'online-schools': 'Продвижение онлайн-школ в Meta Ads и Google Ads',
   'google-ads': 'Контекстная реклама в Google Ads',
   consult: 'Консультация по рекламе и аудит рекламного кабинета',
@@ -2393,13 +2416,42 @@ async function renderArticleListPage({ articles, seedArticles = articles, route,
     throw new Error(`Server-rendered ${route} has no h1: the generated first screen is incomplete.`);
   }
 
+  const collectionUrl = `${SITE_URL}${withTrailingSlashIfStaticRoute(route)}`;
+  const collectionJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title.replace(/\s*\|\s*Whale Wizard$/i, ''),
+    description,
+    url: collectionUrl,
+    inLanguage: 'ru',
+    isPartOf: {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+    },
+    publisher: {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: 'Whale Wizard',
+    },
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: articles.length,
+      itemListElement: seedArticles.map((article, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        url: `${SITE_URL}${getArticlePath(article)}`,
+        name: article.title,
+      })),
+    },
+  };
+
   writeRoute(
     route,
     htmlTemplate({
       title,
       description,
       canonicalPath: route,
-      extraJsonLd: [buildStaticBreadcrumbJsonLd(route, BREADCRUMB_LABELS[route] || h1)],
+      extraJsonLd: [buildStaticBreadcrumbJsonLd(route, BREADCRUMB_LABELS[route] || h1), collectionJsonLd],
       // The generated list and React's first frame use the same build snapshot.
       // Runtime summaries then revalidate it silently after mount.
       headExtra: renderArticleSeed(seedSummaries),
@@ -2583,9 +2635,9 @@ function writeRobots() {
   // осознанно, ни закрыть отдельного робота было нельзя. Сейчас доступ открыт
   // всем перечисленным — чтобы ответы про рекламу ссылались на этот сайт, — и
   // каждому явно показан путь к машинному описанию.
-  const aiAgents = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-User',
+  const aiAgents = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User',
     'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot',
-    'Bytespider', 'meta-externalagent', 'Amazonbot', 'YandexAdditional'];
+    'Bytespider', 'meta-externalagent', 'Amazonbot', 'YandexAdditional', 'DuckAssistBot', 'MistralAI-User'];
 
   const robots = `User-agent: *
 Allow: /

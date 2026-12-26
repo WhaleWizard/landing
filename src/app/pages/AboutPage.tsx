@@ -152,7 +152,7 @@ export default function AboutPage() {
     <>
       <SEO title={content.seo.title} description={content.seo.description} url="/about/" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{
-        __html: JSON.stringify({ ...ABOUT_PROFILE, name: content.seo.title }).replace(/</g, '\\u003c'),
+        __html: JSON.stringify({ ...ABOUT_PROFILE, name: content.seo.title.replace(/\u00A0/g, ' ') }).replace(/</g, '\\u003c'),
       }} />
       <Navbar variant="content" />
       <AboutBody content={content} />

@@ -1,4 +1,4 @@
-import { memo, Suspense, useCallback, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, memo, Suspense, useCallback, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { m, useReducedMotion } from 'motion/react';
 import { ArrowRight, TrendingUp, Target, Zap, BarChart3, Sparkles, Braces, Database } from 'lucide-react';
 import { Button } from './ui/button';
@@ -342,6 +342,7 @@ const LeftContent = memo(({
       (() => {
         const displayLines = heroTitleLinesForDisplay(content.titleLines) || [];
         const resolvedTitleLines = resolveHeroTitleLines(displayLines, titleAnimation, { display: 'block' });
+        const headingLines = resolvedTitleLines.filter((resolved) => resolved.line.tone !== 'supporting');
         return (
           <div>
             <h1
@@ -352,15 +353,15 @@ const LeftContent = memo(({
               className={`w-full max-w-none text-[19px] min-[360px]:text-[21px] sm:text-[25px] md:text-[32px] lg:text-[32px] xl:text-[35px] font-semibold md:font-bold leading-[1.12] tracking-[-0.025em] md:tracking-[-0.03em] ${managedTitleClasses(content.typography, 'hero')}`}
               style={managedTitleStyle(content.typography)}
             >
-              {resolvedTitleLines.map((resolved, index) => {
+              {headingLines.map((resolved, index) => (
                 // Ключ по позиции, а не по тексту: иначе правка буквы пересоздаёт
                 // строку и эффект появления запускается заново — в предпросмотре
                 // это выглядело как исчезающий и обрезанный заголовок.
-                if (resolved.line.tone === 'supporting') return null;
-                return (
+                // Пробел между блочными span не влияет на вёрстку, но не даёт
+                // поисковикам и ИИ-краулерам склеивать соседние строки H1 в одно слово.
+                <Fragment key={`line-${index}`}>
                   <HeroTitleEffect
                     as="span"
-                    key={`line-${index}`}
                     className={`block [overflow-wrap:anywhere] ${resolved.line.tone === 'accent' ? 'bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent pb-[0.18em] -mb-[0.18em]' : ''}`}
                     style={resolved.style}
                     text={resolved.line.text}
@@ -370,8 +371,9 @@ const LeftContent = memo(({
                   >
                     {resolved.line.text}
                   </HeroTitleEffect>
-                );
-              })}
+                  {index < headingLines.length - 1 ? ' ' : null}
+                </Fragment>
+              ))}
             </h1>
             {resolvedTitleLines.map((resolved, index) => {
               if (resolved.line.tone !== 'supporting') return null;

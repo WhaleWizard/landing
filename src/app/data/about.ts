@@ -35,6 +35,10 @@ export const ABOUT_PROFILE = {
   url: aboutUrl,
   name: ABOUT_SEO.title,
   inLanguage: 'ru',
+  isPartOf: {
+    '@type': 'WebSite',
+    '@id': 'https://www.whalewzrd.com/#website',
+  },
   mainEntity: {
     '@type': 'Person',
     '@id': `${aboutUrl}#ruslan`,
@@ -42,6 +46,10 @@ export const ABOUT_PROFILE = {
     alternateName: 'Whale Wizard',
     jobTitle: 'Таргетолог и performance-маркетолог',
     url: aboutUrl,
+    worksFor: {
+      '@type': 'Organization',
+      '@id': 'https://www.whalewzrd.com/#organization',
+    },
     knowsAbout: [
       'Meta Ads',
       'Instagram Ads',
@@ -49,7 +57,7 @@ export const ABOUT_PROFILE = {
       'Google Ads',
       'Meta Conversions API (CAPI)',
       'SKAdNetwork',
-      'Продвижение мобильных приложений',
+      'Продвижение мобильных приложений в Meta Ads',
       'Лидогенерация для онлайн-школ и инфобизнеса',
       'Performance-маркетинг и юнит-экономика',
     ],

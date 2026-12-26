@@ -103,7 +103,15 @@ export default function SEO({
       putSchema('ld-service', { '@context': 'https://schema.org', '@type': 'Service', name: title, description, url: absoluteUrl, provider: { '@id': SITE_URL + '/#organization' } });
     }
     if (!noIndex && ['/blog', '/cases'].includes(currentNormalizedPath) && ![...document.head.querySelectorAll('script[type="application/ld+json"]')].some(n => n.textContent?.includes('"CollectionPage"'))) {
-      putSchema('ld-collection', { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: absoluteUrl });
+      putSchema('ld-collection', {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: title,
+        url: absoluteUrl,
+        inLanguage: 'ru',
+        isPartOf: { '@type': 'WebSite', '@id': `${SITE_URL}/#website` },
+        publisher: { '@type': 'Organization', '@id': `${SITE_URL}/#organization` },
+      });
     }
     if (jsonLd) (Array.isArray(jsonLd) ? jsonLd : [jsonLd]).forEach((entry, i) => putSchema(entry['@type'] === 'FAQPage' ? 'ld-faq-page' : 'ld-route-' + i, entry));
 
@@ -206,7 +214,7 @@ export default function SEO({
         'SKAdNetwork',
         'Google Analytics 4',
         'Google Tag Manager',
-        'Продвижение мобильных приложений',
+        'Продвижение мобильных приложений в Meta Ads',
         'AppsFlyer',
         'Adjust',
         'Лидогенерация для инфобизнеса и онлайн-школ',
@@ -234,9 +242,14 @@ export default function SEO({
     upsertJsonLd('ld-website', {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
       name: siteTitle,
       url: SITE_URL,
       inLanguage: 'ru',
+      publisher: {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
+      },
       potentialAction: {
         '@type': 'SearchAction',
         target: {
