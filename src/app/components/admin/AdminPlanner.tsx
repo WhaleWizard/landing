@@ -144,6 +144,9 @@ function formatSavedAt(iso: string | null): string {
 
 /* ---------- Мелкие элементы управления ---------- */
 
+// Сотни полей недели могут менять высоту в одном проходе браузера.
+const nativeTextareaSizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
+
 function AutoTextarea({
   value,
   onChange,
@@ -165,7 +168,7 @@ function AutoTextarea({
   focusOnMount?: boolean;
   rows?: number;
 }) {
-  const ref = useAutosizeTextarea(value, rows);
+  const ref = useAutosizeTextarea(value, rows, Infinity, nativeTextareaSizing);
 
   const autoId = useId();
 

@@ -1,3 +1,4 @@
+import { invoiceDescription } from "../invoiceDisplay";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Bell, ChevronRight, Plus, Receipt, RotateCcw } from "lucide-react";
 import {
@@ -55,8 +56,8 @@ export default function WorkspaceInvoice({
           </AdminButton>
           <h2>Счёт {invoice.number || `№ ${invoice.id}`}</h2>
           <p className="admin-meta">
-            {invoice.note || work?.title || invoice.kind} ·{" "}
-            {invoice.period || date(invoice.issued_at)}
+            {invoiceDescription(invoice, work?.title)}
+            {!invoice.period && ` · ${date(invoice.issued_at)}`}
           </p>
         </div>
         <InvoiceStatus invoice={invoice} today={data.today} />

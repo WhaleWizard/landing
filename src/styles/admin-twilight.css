@@ -82,6 +82,8 @@ body[data-admin-theme='dark'] :is(.orbit-directory, .admin-cmdk, .admin-shortcut
   background: var(--g-plate);
   border-color: var(--adm-border-subtle);
 }
+.admin-root[data-theme='dark'] .clients__reasons.is-critical { color: #ffa8ba; }
+
 .admin-root[data-theme='dark'] .admin-button--primary,
 .admin-root[data-theme='dark'] .admin-button--primary:hover:not(:disabled) {
   background: var(--g-action);

@@ -13,7 +13,7 @@ import {
 import { AdminButton, AdminSelect } from "../AdminUI";
 import { AdminBlank, AdminSectionSkeleton } from "../AdminFeedback";
 import { useWorkspace } from "./useWorkspace";
-import { money, WorkspacePanel, WorkspaceStats } from "./WorkspaceUI";
+import { date, money, WorkspacePanel, WorkspaceStats } from "./WorkspaceUI";
 import { InvoiceTable, TaskList } from "./WorkspaceTables";
 import WorkspaceInvoice from "./WorkspaceInvoice";
 
@@ -121,10 +121,12 @@ export function WorkspacePayments({
       ) : (
         <>
           <p className="admin-meta ws-payment-scope">
-            <strong>Итоги выбранных клиентов и проектов</strong>
+            <strong>{data.historySince
+              ? `История с ${date(data.historySince)} и все открытые счета`
+              : "Итоги по загруженным счетам"}</strong>
             <span>{clientId === "all" ? "Все клиенты" : lookup.clients.get(Number(clientId)) || `Клиент №${clientId}`}
               {" · "}{workId === "all" ? "Все проекты и услуги" : lookup.work.get(Number(workId)) || `Проект №${workId}`}</span>
-            <span>Поиск и фильтр статуса меняют список счетов, а не эти итоги.</span>
+            <span>Поиск и фильтр статуса меняют список счетов только в таблице.</span>
           </p>
           <WorkspaceStats invoices={scoped} today={data.today} />
           <div className="admin-panel ws-filter-panel">

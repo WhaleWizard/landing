@@ -95,7 +95,10 @@ export default function RemoveCrmRecord({ password, kind, id, onRemoved, disable
   };
 
   return (
-    <button type="button" className="admin-button admin-button--danger" disabled={disabled || busy} onClick={() => void remove()}>
+    // Во время запроса повторный запуск блокирует pending. Оставляем точку возврата
+    // фокуса для отмены диалога с клавиатуры.
+    <button type="button" className="admin-button admin-button--danger" disabled={disabled}
+      aria-disabled={busy || disabled || undefined} aria-busy={busy || undefined} onClick={() => void remove()}>
       <Trash2 aria-hidden="true" /> {label}
     </button>
   );

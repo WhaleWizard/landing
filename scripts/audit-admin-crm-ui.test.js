@@ -1727,6 +1727,42 @@ test('заголовок списка CRM согласует 1, 2, 5, 11 и 21 �
   } finally {localStorage.removeItem('ww-admin-crm-view');}
 });
 
+test('карточка CRM группирует контакты отдельно от открытия заявки и напоминает о шаге только в работе', async () => {
+  localStorage.setItem('ww-admin-crm-view', 'list');
+  const contact = { phone: '+998900000001', telegram_username: 'test', next_action_at: null };
+  const leads = [boardLead(1, 'new', contact), boardLead(2, 'archived', contact)];
+  mockFetch([
+    ['/api/admin/crm-leads', { ...crmLeadsPayload(), leads, pagination: { total: 2 } }],
+    ['/api/admin/lead-crm', { success: true, lead: leads[0], notes: [], tasks: [], tags: [], activities: [] }],
+    ['/api/admin/lead-trash', { success: true, leads: [], pagination: { total: 0 } }],
+  ]);
+  const view = await mount(leadsModule.AdminLeads, { password: 'fixture' });
+  try {
+    await wait(340);
+    const cards = view.container.querySelectorAll('.admin-crm-lead-card-wrap');
+    assert.equal(cards.length, 2);
+    assert.match(cards[0].textContent, /Нет следующего шага/);
+    assert.doesNotMatch(cards[1].textContent, /Нет следующего шага/);
+    for (const card of cards) {
+      assert.equal(card.querySelector('.admin-crm-lead a'), null);
+      assert.equal(card.querySelectorAll('.admin-crm-lead__quick-bar[role="group"] a[aria-label]').length, 3);
+    }
+    const all = view.container.querySelector('.admin-crm-list__selectall input');
+    const rows = [...view.container.querySelectorAll('input[name="crmLeadId"]')];
+    assert.equal(rows.length, 2);
+    await click(rows[0]);
+    assert.equal(all.indeterminate, true);
+    await click(all);
+    assert.equal(all.indeterminate, false);
+    assert.ok(rows.every(row => row.checked));
+    await click(all);
+    assert.ok(rows.every(row => !row.checked));
+  } finally {
+    await view.unmount();
+    localStorage.removeItem('ww-admin-crm-view');
+  }
+});
+
 test('SH-07: malformed or ambiguous prices cannot turn into another charge', () => {
   for (const raw of ['-25000', '−25000', '1e3', '15abc', '1,234', '1,23,4', '9007199254740992'])
     assert.deepEqual(leadsModule.parseDealValue(raw), { ok:false, value:null }, raw);
@@ -1830,7 +1866,7 @@ test('PFX-CRM-N02: custom checklist step has visible native labels and preserves
   localStorage.removeItem(customKey);
   const v=await mount(ClientLaunchpad,{clientId:id,clientName:'Тестовый клиент'});
   try {
-    await click(buttonByText(v.container,'Добавить индивидуальный пункт для клиента'));
+    await click(buttonByText(v.container,'Добавить свой пункт'));
     const form=v.container.querySelector('.client-launchpad__add-form');
     const title=form.querySelector('#client-launchpad-title'),desc=form.querySelector('#client-launchpad-desc');
     assert.equal(title.labels[0].textContent.trim(),'Название шага');
@@ -1867,7 +1903,7 @@ test('CRM-PX-02: compact payment summary toggles without changing global/scoped 
   const one={id:41,number:'Т-41',kind:'retainer',client_id:1,work_id:3,note:'',currency:'USD',amount:100,status:'issued',payments:[]};
   const two={id:42,number:'Т-42',kind:'retainer',client_id:2,work_id:4,note:'',currency:'UZS',amount:2500000,status:'issued',payments:[]};
   const data={success:true,today:'2026-12-24',clients:[{id:1,name:'Клиент Один'},{id:2,name:'Клиент Два'}],work:[{id:3,client_id:1,title:'Аудит'},{id:4,client_id:2,title:'Другая услуга'}],tasks:[],months:[],activity:[],resources:[],invoices:[one,two]};
-  const calls=mockFetch([['/api/admin/finance',financePayload({connectedWorkspace:true,invoices:[one,two],clients:data.clients,work:data.work})],['/api/admin/workspace',data]]);
+  const calls=mockFetch([['/api/admin/finance',financePayload({connectedWorkspace:true,invoices:[one,two],clients:data.clients,work:data.work})],['/api/admin/workspace',{...data,historySince:'2026-01-01'}]]);
   const v=await mount(finance.AdminFinance,{password:'fixture',target:{section:'finance',clientId:1,workId:3,tab:'all',nonce:1}});
   try{
     await settle();
@@ -1878,6 +1914,8 @@ test('CRM-PX-02: compact payment summary toggles without changing global/scoped 
     assert.match(globalText,/100/);assert.match(globalText,/UZS/);
     assert.match(scoped,/100/);assert.doesNotMatch(scoped,/2.500.000/);
     const scope=root.querySelector('.ws-payment-scope');
+    assert.match(scope.textContent,/История с 1 янв.*2026.*и все открытые счета/);
+    assert.match(scoped,/Просроченных счетов нет/);
     assert.match(scope.textContent,/Клиент Один/);assert.match(scope.textContent,/Аудит/);
     assert.match(scope.textContent,/Поиск и фильтр статуса меняют список счетов/);
     await click(toggle);assert.equal(toggle.getAttribute('aria-expanded'),'true');

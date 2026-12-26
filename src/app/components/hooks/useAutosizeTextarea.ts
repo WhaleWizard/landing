@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-export function useAutosizeTextarea(value: string, rows: number, maxHeight = Infinity) {
+export function useAutosizeTextarea(value: string, rows: number, maxHeight = Infinity, nativeSizing = false) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const measure = useCallback(() => {
     const element = ref.current;
@@ -10,9 +10,12 @@ export function useAutosizeTextarea(value: string, rows: number, maxHeight = Inf
     element.style.height = `${Math.min(element.scrollHeight + borderHeight, maxHeight)}px`;
   }, [maxHeight]);
 
-  useLayoutEffect(() => { measure(); }, [measure, rows, value]);
+  useLayoutEffect(() => {
+    if (!nativeSizing) measure();
+  }, [measure, rows, value, nativeSizing]);
 
   useEffect(() => {
+    if (nativeSizing) return;
     const element = ref.current;
     if (!element) return;
     let frame = 0;
@@ -42,7 +45,7 @@ export function useAutosizeTextarea(value: string, rows: number, maxHeight = Inf
       document.fonts?.removeEventListener('loadingdone', schedule);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [measure]);
+  }, [measure, nativeSizing]);
 
   return ref;
 }

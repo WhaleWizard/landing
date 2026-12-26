@@ -105,6 +105,7 @@ export interface WorkMonth {
 export interface WorkspaceData {
   success: boolean;
   today: string;
+  historySince?: string;
   clients: WorkClient[];
   work: ClientWork[];
   invoices: WorkInvoice[];

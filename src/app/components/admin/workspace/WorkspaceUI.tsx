@@ -95,6 +95,7 @@ export function WorkspaceStats({
   today: string;
   client?: boolean;
 }) {
+  const overdueInvoices = client ? [] : invoices.filter((i) => invoiceIsOverdue(i, today));
   const groups = [
     {
       title: "Получено",
@@ -103,7 +104,7 @@ export function WorkspaceStats({
         currency: i.currency,
         amount: invoiceReceived(i),
       })),
-      note: "Фактические поступления",
+      note: "По дате поступления денег",
     },
     {
       title: client ? "Из них разовые" : "Осталось получить",
@@ -119,10 +120,9 @@ export function WorkspaceStats({
     {
       title: client ? "Осталось получить" : "Из них просрочено",
       icon: Clock3,
-      items: invoices
-        .filter((i) => client || invoiceIsOverdue(i, today))
+      items: (client ? invoices : overdueInvoices)
         .map((i) => ({ currency: i.currency, amount: invoiceOutstanding(i) })),
-      note: client ? "По выставленным счетам" : "Срок оплаты уже прошёл",
+      note: client ? "По выставленным счетам" : overdueInvoices.length ? "Срок оплаты прошёл" : "Просроченных счетов нет",
     },
   ];
   return (

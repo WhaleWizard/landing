@@ -113,6 +113,107 @@
 .admin-root .crm-column .crm-card__move button { color: var(--adm-text-secondary); }
 .admin-root .crm-column .crm-card__move button:disabled { color: var(--adm-text-tertiary); opacity: .48; }
 
+.admin-root .crm-view-tools { display: contents; }
+@media (min-width: 1024px) {
+  .admin-root .admin-crm-list {
+    --lead-gutter: 8px;
+    --lead-select-size: 28px;
+    --lead-select-gap: 9px;
+  }
+  .admin-root .admin-crm-list__header {
+    padding-inline-start: var(--lead-gutter);
+    column-gap: var(--lead-select-gap);
+  }
+  .admin-root .admin-crm-list__items { padding-inline: var(--lead-gutter); }
+  .admin-root .admin-crm-lead-row {
+    grid-template-columns: var(--lead-select-size) minmax(0, 1fr);
+    column-gap: var(--lead-select-gap);
+  }
+  .admin-root .admin-crm-list__selectall,
+  .admin-root .admin-crm-lead__check {
+    inline-size: var(--lead-select-size);
+    min-block-size: 44px;
+    justify-content: center;
+  }
+  .admin-root :is(.admin-crm-lead__check,.admin-crm-list__selectall,.admin-trash__row-check,.admin-trash__selectall) input[type="checkbox"] {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    width: 17px;
+    height: 17px;
+    min-height: 17px;
+    border-radius: 5px;
+    border: 1.5px solid color-mix(in srgb, var(--adm-primary) 55%, var(--adm-text-tertiary));
+    background: var(--adm-surface-subtle);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+  .admin-root :is(.admin-crm-list,.admin-trash) label:hover input[type="checkbox"]:not(:disabled) {
+    border-color: var(--adm-primary-strong);
+  }
+  .admin-root :is(.admin-crm-lead__check,.admin-crm-list__selectall,.admin-trash__row-check,.admin-trash__selectall) input[type="checkbox"]:is(:checked,:indeterminate) {
+    background: var(--adm-primary-strong);
+    border-color: transparent;
+    color: var(--adm-surface-elevated);
+  }
+  .admin-root :is(.admin-crm-lead__check,.admin-crm-list__selectall,.admin-trash__row-check,.admin-trash__selectall) input:checked::after {
+    content: '';
+    width: 6px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .admin-root :is(.admin-crm-list__selectall,.admin-trash__selectall) input:indeterminate::after {
+    content: '';
+    width: 9px;
+    height: 2px;
+    background: currentColor;
+    border: 0;
+    transform: none;
+  }
+  .admin-root :is(.admin-crm-list,.admin-trash) input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--adm-primary-strong);
+    outline-offset: 3px;
+  }
+}
+@media (min-width: 1024px) and (forced-colors: active) {
+  .admin-root :is(.admin-crm-list,.admin-trash) label input[type="checkbox"] { appearance: auto; }
+  .admin-root :is(.admin-crm-list,.admin-trash) label input[type="checkbox"]::after { content: none; }
+}
+@container admin-main (min-width: 900px) {
+  .admin-root .crm-view-tools:has(.admin-trash[data-expanded="false"]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .admin-root .crm-view-tools .admin-trash[data-expanded="false"] {
+    display: contents;
+  }
+  .admin-root .admin-trash[data-expanded="false"] .admin-trash__header {
+    align-items: center;
+    gap: 8px;
+  }
+  .admin-root .admin-trash[data-expanded="false"] .admin-trash__title { order: 1; }
+  .admin-root .admin-trash[data-expanded="false"] .admin-trash__title :is(p, h3 > span:first-child) { display: none; }
+  .admin-root .crm-dupes { padding: 12px 16px; }
+  .admin-root .crm-dupes header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+  .admin-root .crm-dupes li { column-gap: 18px; }
+  .admin-root .crm-card .crm-card__move {
+    gap: 8px;
+    padding: 6px 10px 8px;
+  }
+  .admin-root .crm-card .crm-card__move button {
+    border: 1px solid var(--adm-border-subtle);
+    border-radius: 8px;
+  }
+  .admin-root .crm-card .crm-card__move button:disabled { border-color: transparent; }
+}
+
 /* Одна сводка с разделителями вместо нескольких панелей. */
 .admin-root .admin-content .admin-crm-summary {
   overflow: clip;

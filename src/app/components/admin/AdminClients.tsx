@@ -3,7 +3,7 @@ import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorksp
 import { WorkspaceClient } from './AdminWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, CalendarClock, CircleDollarSign, ExternalLink, FileText, KeyRound,
+  ArrowLeft, ArrowRight, CalendarClock, CircleAlert, CircleDollarSign, ClipboardCheck, ExternalLink, FileText, KeyRound,
   NotebookPen, Plus, RefreshCw, Save, Trash2, Upload, UserPlus, Users, X, Briefcase,
 } from 'lucide-react';
 import { AdminDecimalInput, AdminSelect } from './AdminUI';
@@ -173,6 +173,18 @@ function formatMoney(amount: number, currency: string): string {
   return `${Math.round(amount).toLocaleString('ru-RU')} ${currency}`;
 }
 
+function reportReason(reason: string): string {
+  return reason.replace(/^Отчёт за (\d{4}-\d{2}) не отправлен/, (_, month: string) => `Не отправлен отчёт за ${formatMonth(month)}`).replace(/^Следующее касание просрочено/, 'Связь с клиентом просрочена');
+}
+
+function reasonSection(reason: string): DetailSection | 'projects' | undefined {
+  if (/^Отчёт за \d{4}-\d{2} не отправлен:/.test(reason)) return 'projects';
+  if (/^(Отчёт за |Цена лида )/.test(reason)) return 'reports';
+  if (reason.startsWith('Договор ')) return 'contract';
+  if (reason.startsWith('Следующее касание ')) return 'scope';
+  if (reason.startsWith('Пауза ')) return 'profile';
+}
+
 function formatMonth(month: string): string {
   const [year, monthPart] = month.split('-').map(Number);
   if (!year || !monthPart) return month;
@@ -260,6 +272,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   const [caseBuilderPending, setCaseBuilderPending] = useState(false);
   const [selectedId, setSelectedClient] = useState<number | null>(null);
   const [detailSection, setDetailSection] = useState<DetailSection>('profile');
+  const detailSwitch = useRef<HTMLDivElement>(null);
   const activeClient = useRef<number | null>(null);
   const clientRequest = useRef(0);
   const detailRefresh = useRef(0);
@@ -671,7 +684,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       { key: 'contract', title: 'Договор', icon: CircleDollarSign },
       { key: 'scope', title: 'Услуги', icon: Briefcase },
       { key: 'reports', title: 'Отчёты', icon: CalendarClock, count: months.length, pending: !!monthDraft },
-      ...(draft.id > 0 ? [{ key: 'checklist' as const, title: 'Чек-лист', icon: KeyRound }] : []),
+      ...(draft.id > 0 ? [{ key: 'checklist' as const, title: 'Чек-лист', icon: ClipboardCheck }] : []),
       { key: 'access', title: 'Доступы', icon: KeyRound, count: access.length, pending: !!accessDraft.trim() },
       { key: 'notes', title: 'Памятки', icon: NotebookPen, count: notes.length, pending: !!noteDraft.trim() },
     ];
@@ -684,8 +697,8 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
           <div className="client-details__summary">
             <h2>{draft.name.trim() || (draft.id ? 'Карточка клиента' : 'Новый клиент')}</h2>
             <p>
-              {draft.company && <span>{draft.company}</span>}
-              <span>{STATUS_OPTIONS.find(option => option.value === draft.status)?.label}</span>
+              <span className="client-details__status" data-status={draft.status}>{STATUS_OPTIONS.find(option => option.value === draft.status)?.label}</span>
+              {draft.company && draft.company.trim() !== draft.name.trim() && <span>{draft.company}</span>}
               {draft.retainer_amount > 0 && <span>Ставка {draft.retainer_amount.toLocaleString('ru-RU')} {draft.retainer_currency} / мес.</span>}
             </p>
           </div>
@@ -730,13 +743,33 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
 
         {draft.healthReasons && draft.healthReasons.length > 0 && (
           <section className={`clients__health is-${draft.health}`} role="status">
-            <strong>{HEALTH_LABEL[draft.health || 'ok']}</strong>
-            <ul>{draft.healthReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+            <strong><CircleAlert aria-hidden="true" />{draft.health === 'critical' ? 'Требует действий' : 'Стоит проверить'}</strong>
+            <ul>{draft.healthReasons.map((reason, index) => {
+              const dest = reasonSection(reason);
+              const targetTab = sections.find(section => section.key === dest);
+              return (
+                <li key={index}>
+                  <span>{reportReason(reason)}</span>
+                  {dest === 'projects' && onNavigate && connectedWorkspace ? (
+                    <button type="button" className="admin-button admin-button--compact" onClick={() => beforeNavigate(() => onNavigate({ section: 'projects', clientId: draft.id, returnTo: { section: 'clients', clientId: draft.id } }))}>
+                      Проекты клиента <ArrowRight aria-hidden="true" />
+                    </button>
+                  ) : dest && dest !== 'projects' && targetTab && detailSection !== dest && draft.id > 0 ? (
+                    <button type="button" className="admin-button admin-button--compact" aria-controls={`client-detail-${dest}`} onClick={() => {
+                      setDetailSection(dest);
+                      detailSwitch.current?.querySelector<HTMLButtonElement>(`[aria-controls="client-detail-${dest}"]`)?.focus();
+                    }}>
+                      Открыть {dest === 'profile' ? 'профиль' : targetTab.title.toLowerCase()} <ArrowRight aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}</ul>
           </section>
         )}
 
         {/* Скрытая панель остаётся в DOM, чтобы сохранить незаконченный ввод. */}
-        <div className="client-details__switch" role="group" aria-label="Разделы карточки клиента">
+        <div ref={detailSwitch} className="client-details__switch" role="group" aria-label="Разделы карточки клиента">
           {sections.slice(0, draft.id > 0 ? sections.length : 3).map(({ key, title, icon: Icon, count, pending }) => (
             <button key={key} type="button" aria-pressed={detailSection === key} aria-controls={`client-detail-${key}`} onClick={() => setDetailSection(key)}>
               <Icon aria-hidden="true" />{title}
@@ -747,7 +780,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
         {draftChanged && <p className="admin-hint" role="status">Есть несохранённые изменения в карточке клиента.</p>}
         <section className="admin-panel adm-card" id="client-detail-profile" hidden={detailSection !== 'profile'}>
           <header className="adm-card__head">
-            <h3 className="admin-card-title"><Users aria-hidden="true" /> Основное</h3>
+            <h3 className="admin-card-title"><Users aria-hidden="true" /> Данные клиента</h3>
             {localTime && <p className="admin-hint">Сейчас у клиента {localTime}</p>}
           </header>
           <div className="admin-crm-form-grid">
@@ -766,7 +799,9 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 <input id="admin-client-paused-until" name="clientPausedUntil" className="admin-input" type="date" value={draft.paused_until || ''} onChange={(e) => setDraft({ ...draft, paused_until: e.target.value || null })} />
               </label>
             )}
-            <label className="admin-field"><span className="admin-label">Где общаетесь</span>
+          </div>
+          <div className="admin-crm-form-grid client-details__contact">
+            <label className="admin-field"><span className="admin-label">Канал связи</span>
               <input id="admin-client-contact-method" name="clientContactMethod" className="admin-input" maxLength={40} placeholder="Telegram, WhatsApp, почта" value={draft.contact_method} onChange={(e) => setDraft({ ...draft, contact_method: e.target.value })} />
             </label>
             <label className="admin-field"><span className="admin-label">Контакт</span>
@@ -1147,8 +1182,8 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
             <span className="admin-hint">Просроченный отчёт, касание или договор.</span>
           </div>
           <div className="adm-tile">
-            <span className="adm-tile__title">Средний срок жизни</span>
-            <strong className="adm-tile__value">{summary.averageLifetimeDays ? `${Math.round(summary.averageLifetimeDays / 30)} мес.` : '—'}</strong>
+            <span className="adm-tile__title">Средний срок работы</span>
+            <strong className="adm-tile__value">{summary.averageLifetimeDays ? (summary.averageLifetimeDays < 30 ? 'Менее месяца' : `${Math.round(summary.averageLifetimeDays / 30)} мес.`) : '—'}</strong>
             <span className="admin-hint">Сколько в среднем клиент остаётся с вами.</span>
           </div>
         </div>
@@ -1188,7 +1223,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 <span className="clients__meta">
                   {client.status === 'paused' ? 'на паузе'
                     : client.status === 'finished' ? 'завершён'
-                    : client.workspaceSummary ? 'отчёты в проектах' : client.relationship_type==='one_off' ? 'разовые обращения' : client.lastReportMonth ? `отчёт за ${client.lastReportMonth}` : 'отчётов не было'}
+                    : client.workspaceSummary ? 'отчёты в проектах' : client.relationship_type==='one_off' ? 'разовые обращения' : client.lastReportMonth ? `отчёт за ${formatMonth(client.lastReportMonth)}` : 'отчётов не было'}
                 </span>
               </button>
               {connectedWorkspace && onNavigate && (
@@ -1202,7 +1237,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 </div>
               )}
               {client.healthReasons && client.healthReasons.length > 0 && (
-                <p className={`clients__reasons is-${client.health}`}>{client.healthReasons.join(' · ')}</p>
+                <p className={`clients__reasons is-${client.health}`}>{client.healthReasons.map(reportReason).join(' · ')}</p>
               )}
             </li>
           ))}

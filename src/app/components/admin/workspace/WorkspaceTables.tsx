@@ -1,3 +1,4 @@
+import { invoiceDescription } from "../invoiceDisplay";
 import { ArrowUpRight, Check } from "lucide-react";
 import type {
   WorkInvoice,
@@ -62,8 +63,7 @@ export function InvoiceTable({
                     {i.number || `№ ${i.id}`}
                   </button>
                   <span className="admin-meta ws-cell-note">
-                    {i.note || w?.title || i.kind}
-                    {i.period ? ` · ${i.period}` : ""}
+                    {invoiceDescription(i, w?.title)}
                   </span>
                 </td>
                 <td>

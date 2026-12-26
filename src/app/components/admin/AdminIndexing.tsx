@@ -1064,7 +1064,7 @@ export default {
                 onClick={() => void runAction('run_daily_now')}
               >
                 <Play size={15} aria-hidden="true" />
-                <span>{busyAction === 'run_daily_now' ? 'Выполняю дневную индексацию…' : 'Запустить дневную индексацию сейчас'}</span>
+                <span>{busyAction === 'run_daily_now' ? 'Идёт индексация…' : 'Запустить дневную индексацию'}</span>
               </button>
 
               <div className="admin-idx-action-grid">
@@ -1240,7 +1240,7 @@ export default {
                       type="number"
                       min={1}
                       max={200}
-                      aria-label="Дневной лимит URL в сутки"
+                      aria-label="Лимит URL в сутки"
                       className="admin-input"
                       value={dailyLimit}
                       onChange={(e) => setDailyLimit(e.target.value)}
@@ -1686,7 +1686,7 @@ export default {
                       disabled={Boolean(busyAction) || qr.activeQueueCount === 0 || !apPreview || autopilotRevision.current.edited !== autopilotRevision.current.saved}
                       onClick={() => void runAction('apply_autopilot_schedule')}
                     >
-                      {busyAction === 'apply_autopilot_schedule' ? 'Пересчитываю…' : 'Применить темп к очереди сейчас'}
+                      {busyAction === 'apply_autopilot_schedule' ? 'Пересчитываю…' : 'Применить темп к очереди'}
                     </button>
                   </div>
                 </form>
@@ -1753,7 +1753,7 @@ export default {
               onClick={() => setActiveTab('connections')}
             >
               <ServerCog size={15} aria-hidden="true" />
-              <span>Подключения и авто-крон</span>
+              <span>Подключения и расписание</span>
             </button>
             <button
               type="button"

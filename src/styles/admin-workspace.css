@@ -723,9 +723,57 @@
   .ws-root .ws-form-actions > button { flex:1 1 150px; }
 }
 
-/* Scope caption belongs only to the mobile payment list. Preserve the full
-   currency groups, controls and desktop card sizing. */
-.admin-root .finance .ws-payment-scope { display: none; }
+/* Keep the scope next to the figures, separate from the monthly overview. */
+.admin-root .finance .ws-payment-scope {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.admin-root .finance .ws-payment-scope strong { color: var(--adm-text-primary); }
+@media (min-width: 1024px) {
+  .admin-root .finance .ws-payment-scope > span:last-child { margin-inline-start: auto; }
+  .admin-root .finance .ws-payment-scope + .ws-stat-grid { margin-block-start: -8px; }
+  .admin-root .finance .ws-stat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 12px;
+    padding: 14px 18px;
+  }
+  .admin-root .finance .ws-stat .ws-stat__value {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+    font-size: clamp(18px, 1.42vw, 25px);
+    justify-content: flex-end;
+  }
+  .admin-root .finance .ws-stat .ws-money { white-space: normal; overflow-wrap: anywhere; }
+  /* When a value wraps to several currencies, keep all three labels and
+     explanations on matching baselines, including the empty overdue total. */
+  .admin-root .ws-stat-grid:has(.ws-money + .ws-money) .ws-stat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+  }
+  .admin-root .ws-stat-grid:has(.ws-money + .ws-money) .ws-stat__value {
+    grid-area: auto;
+    justify-content: flex-start;
+  }
+  .admin-root .ws-panel__body > .ws-linked-row + .admin-button { margin-block-start: 12px; }
+  .admin-root :is(.finance,.ws-table) .adm-data-table :is(th,td).is-numeric {
+    padding-inline: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-root :is(.finance,.ws-table) .adm-data-table .is-numeric + :is(th,td):not(.is-numeric) {
+    padding-inline-start: 18px;
+    border-inline-start: 1px solid var(--adm-border-subtle);
+  }
+  .admin-root .finance__row-actions { justify-content: flex-end; gap: 8px; }
+}
 @media (max-width: 767px) {
   .admin-root .finance .ws-payment-scope {
     display: grid;
@@ -734,7 +782,6 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .admin-root .finance .ws-payment-scope strong { color: var(--adm-text-primary); }
   .admin-root .finance .ws-payment-scope + .ws-stat-grid { gap: 8px; }
   .admin-root .finance .ws-payment-scope + .ws-stat-grid .ws-stat { padding: 14px; }
   .admin-root .finance .ws-payment-scope + .ws-stat-grid .ws-stat__value { margin-block: 8px 4px; }

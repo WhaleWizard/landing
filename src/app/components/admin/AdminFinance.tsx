@@ -1,3 +1,4 @@
+import { KIND_LABEL, type InvoiceKind } from './invoiceDisplay';
 import { joinAmounts } from './AttributionCharts';
 import { WorkspacePayments } from './workspace/WorkspacePayments';
 import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorkspaceGuard';
@@ -22,20 +23,6 @@ import { AdminBlank, AdminSectionSkeleton, confirmAsk, notify } from './AdminFee
 
 type Tab = 'control' | 'invoices' | 'totals' | 'time';
 type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'cancelled';
-
-/**
- * За что деньги. Абонентка — то, чем были все счета до миграции 0041, поэтому
- * она же значение по умолчанию: подписать старый счёт иначе значило бы соврать.
- */
-type InvoiceKind = 'retainer' | 'consultation' | 'audit' | 'setup' | 'other';
-
-const KIND_LABEL: Record<InvoiceKind, string> = {
-  retainer: 'Абонентка',
-  consultation: 'Консультация',
-  audit: 'Аудит',
-  setup: 'Настройка',
-  other: 'Другое',
-};
 
 const KIND_OPTIONS = (Object.keys(KIND_LABEL) as InvoiceKind[]).map((value) => ({ value, label: KIND_LABEL[value] }));
 
@@ -606,7 +593,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
         <div>
           <h2 className="admin-title"><Wallet aria-hidden="true" /> Финансы</h2>
           <p className="admin-subtitle">
-            Поступления учитываются в день оплаты счёта. Суммы выигранных сделок смотрите в CRM.
+            Поступления считаются по дате оплаты. Суммы сделок видны в CRM.
           </p>
         </div>
         <div className="finance__head-actions">
@@ -642,7 +629,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
           <span className="adm-tile__title"><Wallet aria-hidden="true" /> Получено в этом месяце</span>
           <strong className="adm-tile__value">{formatMoney(summary.receivedThisMonth)}</strong>
           <span className="admin-hint">
-            {settings.tax_rate > 0 ? `Отложить на налог: ${formatMoney(summary.tax)}` : 'Ставка налога не задана — налог не считается.'}
+            {settings.tax_rate > 0 ? `Отложить на налог: ${formatMoney(summary.tax)}` : 'Налог не учтён. Укажите ставку в «Итогах».'}
           </span>
         </div>
         <div className="adm-tile">
@@ -682,7 +669,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
           <header className="adm-card__head adm-card__head--row">
             <div>
               <h3 className="admin-card-title"><Receipt aria-hidden="true" /> Счета</h3>
-              <p className="admin-hint">У абонентки счета из месяца в месяц одинаковые — выставляйте их разом.</p>
+              <p className="admin-hint">За выбранный месяц можно сразу выставить все регулярные счета.</p>
             </div>
             <div className="finance__head-actions">
               {oneOffSales && (

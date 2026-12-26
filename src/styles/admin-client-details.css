@@ -1,7 +1,7 @@
 .admin-root .clients.client-details {
   container: client-details / inline-size;
   width: 100%;
-  max-width: 1160px;
+  max-width: 1520px;
   min-width: 0;
   margin-inline: auto;
   gap: 14px;
@@ -55,6 +55,90 @@
 .admin-root .client-details .admin-crm-form-grid { gap: 12px 18px; }
 .admin-root .client-details .admin-field { min-width: 0; }
 .admin-root .client-details .admin-field--check { white-space: normal; }
+.admin-root .client-details .clients__health strong {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  text-transform: none;
+}
+.admin-root .client-details .clients__health strong svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.admin-root .client-details .clients__health li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-root .client-details .clients__health li > .admin-button { margin-inline-start: auto; }
+@container client-details (min-width: 880px) {
+  .admin-root .client-details .clients__detail-head { gap: 12px 18px; }
+  .admin-root .client-details .clients__detail-actions { gap: 8px; }
+  .admin-root .client-details__summary h2 { font-size: 24px; line-height: 1.25; }
+  .admin-root .client-details__summary p { align-items: center; gap: 6px 16px; }
+  .admin-root .client-details__status { display: inline-flex; align-items: center; gap: 7px; }
+  .admin-root .client-details__status::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--adm-text-tertiary);
+  }
+  .admin-root .client-details__status[data-status="active"]::before { background: var(--adm-success); }
+  .admin-root .client-details__status[data-status="paused"]::before { background: var(--adm-warning); }
+  .admin-root .client-details .clients__health {
+    display: grid;
+    align-items: center;
+    grid-template-columns: max-content minmax(0, 1fr);
+    padding: 10px 16px;
+    gap: 18px;
+    min-height: 56px;
+    border-radius: 12px;
+  }
+  .admin-root .client-details .clients__health strong {
+    font-size: 14px;
+    line-height: 1.45;
+    margin: 0;
+    padding-inline-end: 18px;
+    border-inline-end: 1px solid var(--adm-border);
+  }
+  .admin-root[data-theme="dark"] .client-details .clients__health.is-critical strong { color: #ffa8ba; }
+  .admin-root .client-details .clients__health ul {
+    padding: 0;
+    gap: 8px;
+    list-style: none;
+    color: var(--adm-text-primary);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .admin-root .client-details .clients__health li > span { flex: 1 1 260px; }
+  .admin-root .client-details .clients__health li + li {
+    padding-block-start: 8px;
+    border-block-start: 1px solid var(--adm-border-subtle);
+  }
+  .admin-root .client-details > .admin-panel { padding: clamp(20px, 1.6vw, 28px); }
+  .admin-root .client-details .admin-crm-form-grid { gap: 18px 24px; }
+  .admin-root .client-details .admin-field { gap: 8px; }
+  .admin-root .client-details .admin-field > .admin-label { font-size: 13px; }
+  .admin-root .client-details .admin-field :is(.admin-input, .admin-select-trigger) { min-height: 46px; }
+  .admin-root .client-details #client-detail-profile .admin-crm-form-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .admin-root #client-detail-profile .admin-field:not(.admin-field--wide) { grid-column: span 3; }
+  .admin-root #client-detail-profile .client-details__contact .admin-field:not(.admin-field--wide),
+  .admin-root #client-detail-profile .admin-crm-form-grid:has(#admin-client-paused-until) .admin-field:nth-child(n + 3) {
+    grid-column: span 2;
+  }
+  .admin-root #client-detail-profile .admin-field--wide { grid-column: 1 / -1; }
+  .admin-root #client-detail-profile .client-details__contact {
+    border-top: 1px solid var(--adm-border-subtle);
+    padding-top: 18px;
+  }
+}
 @container client-details (min-width: 760px) {
   .admin-root .client-details #client-detail-scope .admin-field--wide { grid-column: auto; }
 }

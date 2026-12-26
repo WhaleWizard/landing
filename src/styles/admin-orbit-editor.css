@@ -452,14 +452,15 @@
   .admin-root .publication-category { flex: 1 1 180px; }
   .admin-root .publication-info { width: 100%; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
   .admin-root .publication-commands { width: 100%; }
-  .admin-root .publication-commands > button:not(.publication-link) { flex: 1; }
+  .admin-root .publication-commands > button:not(.publication-link) { flex: 1 1 auto; min-width: min-content; }
   .admin-root .publication-desk .admin-editor-toolbar > div { width: 100%; justify-content: space-between; }
 }
 @container article-workspace (max-width: 500px) {
   .admin-root .publication-desk :is(.publication-bar,.admin-editor-toolbar) { padding: 8px; gap: 8px; }
   .admin-root .publication-desk .publication-bar > button:first-child { padding-inline: 10px; }
   .admin-root .publication-desk .publication-bar > button:first-child span { display: none; }
-  .admin-root .publication-commands button { padding-inline: 8px; font-size: 13px; }
+  .admin-root .publication-commands button { padding-inline: 6px; font-size: 13px; }
+  .admin-root .publication-commands .publication-link { flex: 0 0 44px; }
   .admin-root .publication-desk .publication-commands > button:not(.publication-link) svg { display: none; }
   .admin-root .publication-desk .publication-settings-toggle { width: 100%; }
   .admin-root .publication-preview { padding-inline: 8px; }
@@ -569,11 +570,25 @@
 /* Long folder segments must wrap inside the metadata row, not be clipped by the card. */
 .admin-root .media-card__body > .admin-meta { overflow-wrap: anywhere; }
 .admin-root .media-card__actions { margin-top:auto; flex-wrap:wrap; }
+.admin-root .media-card__actions > .admin-button:has(> svg:only-child):not(.flex-1) {
+  padding-inline: 0;
+  flex: 0 0 40px;
+}
+.admin-root .media-card__actions > .admin-button.flex-1 { flex: 1 1 86px; }
 .admin-root .admin-content .admin-block-search input { box-sizing:border-box; width:100%; padding-inline-start:38px; }
 .admin-root .admin-field--check input[type=checkbox] { flex:0 0 auto; }
 @media (max-width: 640px) {
   .admin-root .admin-sticky-actions { flex-wrap:wrap; }
   .admin-root .admin-sticky-actions > .admin-button { min-width:0; height:auto; min-height:44px; white-space:normal; }
+  .admin-root .admin-site-preview__actions .admin-button,
+  .admin-root .admin-sticky-actions > .admin-button {
+    gap: 4px;
+    padding-inline: 5px;
+    white-space: normal;
+    text-wrap: balance;
+    height: auto;
+    min-height: 44px;
+  }
 }
 
 

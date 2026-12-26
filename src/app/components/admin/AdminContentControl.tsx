@@ -2098,7 +2098,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
           title="Визуальное сравнение текущих правок с сохранённой версией (Diff)"
         >
           <GitCompare aria-hidden="true" />
-          <span>Сравнить (Diff)</span>
+          <span>Сравнить версии</span>
           {changedSections.size > 0 && (
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300">
               {changedSections.size}

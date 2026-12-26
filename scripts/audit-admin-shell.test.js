@@ -737,7 +737,7 @@ test('F-PHASE3-CONTENT: витрина статей, сплит-превью, в
   // 3. Пункт 12: визуальный Diff
   assert.match(contentControlSource, /AdminContentDiffModal/, 'модальное окно визуального diff');
   assert.match(contentControlSource, /computeSectionDiff/, 'расчёт различий между версиями');
-  assert.match(contentControlSource, /Сравнить \(Diff\)/, 'кнопка вызова Diff в тулбаре');
+  assert.match(contentControlSource, /Сравнить версии/, 'кнопка сравнения версий на панели редактора');
 
   // 4. Пункт 13: порядок секций и скрытие (глазок)
   assert.match(contentControlSource, /toggleSectionVisibility/, 'переключатель видимости секций');

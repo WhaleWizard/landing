@@ -398,10 +398,10 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
       {!isAdding ? (
         <button
           type="button"
-          className="admin-button admin-button--quiet admin-button--compact w-full justify-center mt-3"
+          className="admin-button admin-button--quiet admin-button--compact w-full justify-center mt-3 client-checklist-add"
           onClick={() => setIsAdding(true)}
         >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Добавить индивидуальный пункт для клиента
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Добавить свой пункт
         </button>
       ) : (
         <form onSubmit={handleAddCustomItem} className="client-launchpad__add-form mt-3 p-3 rounded-lg border border-[var(--adm-border)] bg-[var(--adm-surface-subtle)] space-y-2">
