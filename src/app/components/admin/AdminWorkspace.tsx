@@ -1,4 +1,5 @@
 import QuickProject from './workspace/QuickProject';
+import { DeskActions } from './workspace/ClientDesk';
 import RemoveCrmRecord from './workspace/RemoveCrmRecord';
 import { typographText } from "../../utils/typography";
 import {
@@ -263,6 +264,10 @@ export default function AdminWorkspace({
         <div className="ws-toolbar">
           {work ? (
             <>
+            {client && <DeskActions store={store} clientId={client.id} workId={work.id}
+              payment={data.invoices.some(i=>i.client_id===client.id && invoiceOutstanding(i)>0)}
+              canRenew={work.billing==='monthly' && work.status==='active' && work.amount>0}
+              disabled={!!form || invoiceDirty || paymentDirty} />}
             <AdminButton
               tone="quiet"
               onClick={() => openForm({ kind: "work", work })}
@@ -1036,6 +1041,8 @@ export function WorkspaceClient({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <DeskActions store={store} clientId={client.id} label="Сводка и история"
+            payment={invoices.some(i=>invoiceOutstanding(i)>0)} disabled={!!form || invoiceDirty || paymentDirty}/>
           {/* Кнопка была только в полной карточке, на шаг глубже обзора (FX-02). */}
           {onCreateCase && <AdminButton tone="quiet" onClick={()=>beforeNavigate(()=>onCreateCase())}>Собрать кейс</AdminButton>}
           <AdminButton onClick={()=>beforeNavigate(()=>onEdit?.())}>Карточка и договор</AdminButton>

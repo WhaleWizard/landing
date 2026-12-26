@@ -50,6 +50,7 @@ export interface WorkClient {
   retainer_currency?: string;
   billing_day?: number | null;
   lead_service?: string | null;
+  lead_created_at?: string | null;
   deal_value?: number | null;
   deal_currency?: string | null;
   id: number;
@@ -129,7 +130,7 @@ export interface WorkspaceData {
       status: string;
       note: string;
     }>;
-    notes: Array<{ id: number; client_id: number; body: string }>;
+    notes: Array<{ id: number; client_id: number; body: string; created_at?: string }>;
     months: Array<Record<string, unknown>>;
     crmTasks: Array<{
       id: number;

@@ -86,6 +86,71 @@ const shared = await load("shared/admin-workspace.ts");
 const planner = await load("functions/api/admin/planner.ts");
 const today = "2026-10-31";
 
+const journey = await load("src/app/components/admin/workspace/clientJourney.ts");
+
+test("Продление на январь сохраняет день оплаты, выставляет ровно один счёт без поступления", async () => {
+  const { sqlite, db } = create();
+  const cid = client(sqlite);
+  const { workId } = await logic.workspaceMutation(db,quick(cid,{intent:'start'}),today);
+  sqlite.prepare("UPDATE client_work SET billing_day=7 WHERE id=?").run(workId);
+  const work = sqlite.prepare("SELECT * FROM client_work WHERE id=?").get(workId);
+  const period = journey.nextMonth("2026-12-29");
+  assert.equal(period, "2027-01");
+  const body = {...journey.renewalPayload(work,period),request_key:randomUUID()};
+  const result = await logic.workspaceMutation(db,body,today);
+  assert.deepEqual(await logic.workspaceMutation(db,body,today),result);
+  await assert.rejects(logic.workspaceMutation(db,{...body,request_key:randomUUID()},today));
+  const invoices = await logic.readLedgerInvoices(db);
+  assert.equal(invoices.length,1);
+  assert.equal(invoices[0].due_at,"2027-01-07");
+  assert.equal(invoices[0].status,"issued");
+  assert.equal(shared.invoiceReceived(invoices[0]),0);
+  assert.equal(journey.renewalBills(invoices,work,period)[0].id,result.invoiceId);
+  sqlite.close();
+});
+
+test("Общий счёт блокирует повторное продление, платёж защищён от старого остатка", async () => {
+  const { sqlite, db } = create();
+  const cid=client(sqlite);
+  const {workId}=await logic.workspaceMutation(db,quick(cid,{intent:'start'}),today);
+  const work=sqlite.prepare("SELECT * FROM client_work WHERE id=?").get(workId);
+  await invoice(db,cid,{kind:"retainer",period:"2026-11",due_at:"2026-11-04"});
+  await invoice(db,client(sqlite,"Ася"));
+  const bills=await logic.readLedgerInvoices(db);
+  assert.equal(journey.openBills(bills,cid,workId).length,1);
+  const [common]=journey.renewalBills(bills,work,"2026-11");
+  assert.equal(common.work_id,null);
+  await assert.rejects(logic.workspaceMutation(db,{...journey.renewalPayload(work,"2026-11"),request_key:randomUUID()},today));
+  const body={...journey.paymentPayload(common,200.25,today,"Аванс"),request_key:randomUUID()};
+  await assert.rejects(logic.workspaceMutation(db,{...body,client_id:999},today));
+  const paid=await logic.workspaceMutation(db,body,today);
+  assert.deepEqual(await logic.workspaceMutation(db,body,today),paid);
+  await assert.rejects(logic.workspaceMutation(db,{...body,request_key:randomUUID()},today));
+  const [updated]=journey.openBills(await logic.readLedgerInvoices(db),cid);
+  assert.equal(shared.invoiceOutstanding(updated),999.75);
+  const events=journey.calendarItems(today,[updated],[work]);
+  assert.deepEqual(events.map(e=>[e.kind,e.day,e.amount]),[
+    ['payment','2026-10-31',200.25],['due','2026-11-04',999.75]
+  ]);
+  sqlite.close();
+});
+
+test("История изолирует клиента, исключает двойной запуск и отменённые поступления", () => {
+  const data={clients:[{id:1,lead_id:5,lead_created_at:today,lead_service:'Аудит'}],
+    common:{notes:[{client_id:1,created_at:today,body:'договорились'}],months:[]},
+    work:[{id:7,client_id:1,title:'Ведение',created_at:today}],
+    activity:[{client_id:1,kind:'work',text:'Создано: Ведение',created_at:today}],
+    months:[{work_id:8,report_sent_at:today},{work_id:7,month:'2026-10',report_sent_at:today}],
+    invoices:[{id:1,client_id:1,issued_at:today,currency:'USD',amount:1200,status:'issued',
+      payments:[{amount_cents:10000,paid_on:today,voided_at:today,void_reason:'ошибка'}]},
+      {id:2,client_id:2,issued_at:today,currency:'EUR',amount:10}]};
+  const rows=journey.historyFor(data,1,{lead:{id:5},notes:[],activities:[{type:'pipeline_stage_changed',from:'new',to:'won',created_at:today}]});
+  assert.equal(rows[0].detail,'Аудит');
+  assert.deepEqual(rows.map(x=>x.group),['talk','talk','talk','project','project','money','money']);
+  assert.match(rows[1].detail,/Выиграна/);
+  assert.equal(rows.filter(row=>row.title.startsWith('Получено')).length,0);
+});
+
 test('planner rejects stale creation, update and clear against the current week', async () => {
   const { sqlite, db } = create();
   try {

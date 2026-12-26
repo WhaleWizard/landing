@@ -1,4 +1,5 @@
 import { invoiceDescription } from "../invoiceDisplay";
+import { DeskActions } from "./ClientDesk";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Bell, ChevronRight, Plus, Receipt, RotateCcw } from "lucide-react";
 import {
@@ -60,7 +61,11 @@ export default function WorkspaceInvoice({
             {!invoice.period && ` · ${date(invoice.issued_at)}`}
           </p>
         </div>
-        <InvoiceStatus invoice={invoice} today={data.today} />
+        <div className="cd-actions">
+          <InvoiceStatus invoice={invoice} today={data.today} />
+          {client && <DeskActions store={store} clientId={client.id} invoiceId={invoice.id}
+            label="О клиенте" disabled={mode !== "view"} />}
+        </div>
       </div>
       <div className="ws-breadcrumb">
         {client ? (

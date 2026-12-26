@@ -240,6 +240,12 @@ async function quickProject(db: D1Database, body: Record<string, unknown>, today
   };
   const saved = await replay();
   if (saved) return saved;
+  // Продление выставляет счёт по текущей ставке. Срок проекта и день оплаты
+  // за следующий месяц могут быть совершенно разными датами.
+  const renewal = body.renewal === true;
+  if (renewal && (intent !== 'issue' || !work || work.status !== 'active' || billing !== 'monthly' ||
+      work.amount !== amount || period < today.slice(0, 7))) throw conflict();
+  const due = renewal && work ? `${period}-${String(work.billing_day).padStart(2, '0')}` : null;
   // Повтор после потери ответа при возобновлении работы не меняет запись повторно.
   if (work && intent === 'start' && work.status === 'active' && work.revision === revisionValue(body.revision) + 1 &&
       work.title === title && work.service === service && work.billing === billing && work.amount === amount)
@@ -281,13 +287,13 @@ async function quickProject(db: D1Database, body: Record<string, unknown>, today
   if (intent !== 'start') {
     const kind = billing === 'monthly' ? 'retainer' : ['consultation','audit','setup'].includes(service) ? service : 'other';
     if (!invoiceId) {
-      queries.push(db.prepare(`INSERT INTO invoices(client_id,work_id,period,amount,currency,issued_at,status,note,kind,request_key)
-        SELECT client_id,id,?,?,currency,?,'issued',title,?,? FROM client_work w
+      queries.push(db.prepare(`INSERT INTO invoices(client_id,work_id,period,amount,currency,issued_at,due_at,status,note,kind,request_key)
+        SELECT client_id,id,?,?,currency,?,?,'issued',title,?,? FROM client_work w
         WHERE id IN (${workSql}) AND NOT EXISTS (
           SELECT 1 FROM invoices i WHERE i.client_id=w.client_id AND i.status!='cancelled'
             AND (i.work_id=w.id OR (i.work_id IS NULL AND i.kind='retainer' AND w.billing='monthly'))
             AND (w.billing='one_off' OR i.period=?))`)
-        .bind(period,amount,day,kind,key,...workArgs,period));
+        .bind(period,amount,day,due,kind,key,...workArgs,period));
     } else {
       if (intent !== 'pay') throw conflict();
       queries.push(db.prepare(`UPDATE invoices SET status='issued',issued_at=COALESCE(issued_at,?),updated_at=datetime('now')
@@ -547,12 +553,19 @@ export async function workspaceMutation(
       throw new WorkspaceError(
         "Сумма должна быть больше нуля и не превышать остаток",
       );
-    const result = await db
-      .prepare(
-        "INSERT OR IGNORE INTO invoice_payments(invoice_id,amount_cents,paid_on,note,request_key) VALUES(?,?,?,?,?)",
-      )
-      .bind(id, Math.round(amount * 100), day, note, key)
-      .run();
+    // Сверка в самом INSERT защищает от одновременной частичной оплаты
+    // из второй вкладки, даже когда обе суммы помещаются в исходный остаток.
+    const args = [id, Math.round(amount * 100), day, note, key];
+    const insert = "INSERT OR IGNORE INTO invoice_payments(invoice_id,amount_cents,paid_on,note,request_key)";
+    const result = body.expected_received_cents === undefined
+      ? await db.prepare(insert + " VALUES(?,?,?,?,?)").bind(...args).run()
+      : await db.prepare(insert + ` SELECT ?,?,?,?,? FROM invoices i
+          WHERE i.id=? AND i.status='issued' AND i.client_id=? AND i.work_id IS ?
+          AND i.currency=? AND i.amount=? AND i.period IS ?
+          AND COALESCE((SELECT SUM(amount_cents) FROM invoice_payments
+            WHERE invoice_id=i.id AND voided_at IS NULL),0)=?`)
+        .bind(...args, id, positiveId(body.client_id), positiveId(body.work_id, true),
+          body.currency, body.invoice_amount, body.period ?? null, body.expected_received_cents).run();
     if (result.meta?.changes === 0) {
       const competing = await readPayment();
       if (competing) return replay(competing);

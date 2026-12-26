@@ -1,6 +1,7 @@
 import { useWorkspaceNavigation, useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { useDialogFocus, useDialogScrollLock } from '../hooks/useDialogFocus';
 import { LeadProject } from './workspace/QuickProject';
+import { DeskActions } from './workspace/ClientDesk';
 import { joinAmounts } from './AttributionCharts';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import AdminOverlay from './AdminOverlay';
@@ -630,6 +631,7 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
   // Автооценка пересчитывается из самой заявки и ничего не перезаписывает:
   // ручной ползунок остаётся главным, кнопка «Применить» — предложением.
   const autoScore = useMemo(() => suggestLeadScore(lead), [lead]);
+  const leaveProject = useWorkspaceNavigation();
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [clientLink, setClientLink] = useState<{ id: number; name: string } | null>(null);
   const [clientBusy, setClientBusy] = useState(false);
@@ -1036,6 +1038,19 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
         {lead.budget ? <span>Бюджет: {lead.budget}</span> : null}
         {lead.utm_source ? <span>{lead.utm_source}{lead.utm_medium ? ` / ${lead.utm_medium}` : ''}{lead.utm_campaign ? ` · ${lead.utm_campaign}` : ''}</span> : null}
       </div>
+      {clientLink && <div className="cd-in-lead">
+        <div className="cd-actions">
+          <button type="button" className="cd-link" aria-label="Открыть карточку клиента" onClick={() => onOpenClients?.(lead.id)} disabled={!onOpenClients}>
+            <Users aria-hidden="true"/>{clientLink.name}
+          </button>
+          <DeskActions key={clientLink.id} password={password} clientId={clientLink.id} label="Сводка и история" payment />
+          <button type="button" className="admin-button" aria-expanded={paymentOpen}
+            onClick={() => paymentOpen ? leaveProject(() => setPaymentOpen(false)) : setPaymentOpen(true)}>
+            {paymentOpen ? 'Свернуть' : 'Проект и оплата'}
+          </button>
+        </div>
+        {paymentOpen && <LeadProject key={clientLink.id} password={password} clientId={clientLink.id} />}
+      </div>}
       {lead.message ? <blockquote className="admin-crm-message">{lead.message}</blockquote> : null}
 
       <div className="adm-inset flex flex-wrap items-center gap-2 p-3">
@@ -1057,30 +1072,14 @@ function LeadDetail({ lead, password, onChanged, editingReady, onOpenClients }: 
         {qualityHistory.length ? <details className="admin-disclosure admin-quality-history"><summary><span>История сигналов Meta · {qualityHistory.length}</span><ChevronRight aria-hidden="true" /></summary><div className="admin-quality-history__list">{qualityHistory.map((item) => { const state = qualityHistoryState(item); return <div key={item.event_id}><span>{item.event_name}{item.current ? ' · текущая' : ''}{item.previous_submission ? ' · прошлое обращение' : ''}</span><span className={`admin-state admin-state--${state.tone}`}>{state.label}</span><small>{qualityReasonLabel(item.reason) || (item.sent_at ? formatDate(new Date(item.sent_at * 1000).toISOString()) : item.updated_at ? formatDate(item.updated_at) : 'Без дополнительной информации')}</small></div>; })}</div></details> : null}
       </div>
 
-      <div className="admin-crm-client">
+      {!clientLink && <div className="admin-crm-client">
         <div>
-          <strong>{clientLink ? 'Карточка клиента' : 'Переход в клиенты'}</strong>
-          <span>
-            {clientLink
-              ? 'Чтобы предоплата попала в финансы, запишите её в счёте клиента.'
-              : 'Перенесём контакты в карточку клиента и отметим сделку как выигранную.'}
-          </span>
+          <strong>Переход в клиенты</strong>
+          <span>Перенесём контакты в карточку клиента и отметим сделку как выигранную.</span>
         </div>
-        {clientLink ? (
-          <button type="button" className="admin-button admin-button--quiet" onClick={() => onOpenClients?.(lead.id)} disabled={!onOpenClients}>
-            <Users aria-hidden="true" /> Открыть карточку клиента
-          </button>
-        ) : (
-          <button type="button" className="admin-button admin-button--primary" disabled={clientBusy || saving || !editingReady} onClick={() => void convertToClient()}>
-            <UserPlus aria-hidden="true" /> {clientBusy ? 'Завожу…' : 'Стал клиентом'}
-          </button>
-        )}
-      </div>
-      {clientLink && <div className="admin-stack">
-        <button type="button" className="admin-button admin-button--primary" aria-expanded={paymentOpen} onClick={() => setPaymentOpen(v => !v)}>
-          {paymentOpen ? 'Скрыть проект и оплату' : 'Проект и оплата'}
+        <button type="button" className="admin-button admin-button--primary" disabled={clientBusy || saving || !editingReady} onClick={() => void convertToClient()}>
+          <UserPlus aria-hidden="true" /> {clientBusy ? 'Завожу…' : 'Стал клиентом'}
         </button>
-        {paymentOpen && <LeadProject key={clientLink.id} password={password} clientId={clientLink.id} />}
       </div>}
 
       <div className="admin-crm-form-grid">
@@ -1689,7 +1688,7 @@ export default function AdminLeads({ password, onOpenClients, onNavigate, target
   useEffect(() => {
     if (!checkedIds.length) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('[role="dialog"]'))) {
         setCheckedIds([]);
       }
     };

@@ -1,0 +1,130 @@
+/* Клиент остаётся поверх исходного списка. Палитра и типографика берутся из темы. */
+.admin-root .cd-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.admin-root .cd-in-lead { display:grid; gap:12px; padding:12px 14px; border:1px solid var(--adm-border-subtle); border-radius:12px; background:var(--adm-surface-raised) }
+.admin-root .cd-in-lead .cd-actions { gap:8px }
+.admin-root .cd-in-lead .cd-link { flex:1 0 100%; min-width:0; overflow-wrap:anywhere; padding-bottom:3px }
+.admin-root .cd-in-lead .cd-link svg { width:17px; height:17px; flex:none }
+.admin-root .cd-in-lead .admin-button { min-height:38px; padding:7px 10px; font-size:14px }
+.admin-root .cd-in-lead .desk-trigger:has(svg.lucide-wallet) { color:var(--adm-success) }
+.admin-root .cd-shade {
+  position:fixed; inset:0; z-index:1200; background:rgb(3 6 26 / .49);
+  display:flex; justify-content:flex-end;
+}
+.admin-root .cd-desk {
+  width:min(536px,100%); min-height:0; border-inline-start:1px solid var(--adm-border-strong);
+  background:linear-gradient(156deg,var(--adm-primary-tint),transparent 29%),var(--adm-surface-raised);
+  color:var(--adm-text-primary); box-shadow:-12px 0 54px #050a261c;
+  display:flex; flex-direction:column; font-size:15px; line-height:1.45; overflow-wrap:anywhere;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .admin-root .cd-desk { animation:cd-in .2s ease-out }
+  @keyframes cd-in { from { transform:translateX(26px); opacity:.4 } }
+}
+.admin-root .cd-desk :is(h2,h3,h4,p,ol) { margin:0; padding:0 }
+.admin-root .cd-desk h2 { font-size:23px; font-weight:700; letter-spacing:-.04em; line-height:1.24 }
+.admin-root .cd-desk h3 { font-size:18px; font-weight:650; letter-spacing:-.025em; line-height:1.4 }
+.admin-root .cd-desk h3 span { margin-left:6px; color:var(--adm-text-tertiary); font-size:14px }
+.admin-root .cd-desk :is(p,small,.cd-summary span,.cd-totals span) { color:var(--adm-text-secondary); font-size:14px; line-height:1.5 }
+.admin-root .cd-desk small { display:block; font-size:13px; margin-top:3px }
+.admin-root :is(.cd-desk,.prepay) svg { flex:none; width:17px; height:17px }
+.admin-root .cd-head { display:flex; gap:14px; padding:26px 24px 20px; align-items:center }
+.admin-root .cd-head p { margin-top:4px }
+.admin-root .cd-head button { margin-left:auto; flex:none; width:38px; padding:0 }
+.admin-root .cd-initial {
+  width:47px; height:47px; flex:none; display:grid; place-items:center; border-radius:50%;
+  color:var(--adm-primary-strong); background:var(--adm-primary-tint); font-size:22px; font-weight:650;
+}
+.admin-root .cd-tabs { display:flex; border-bottom:1px solid var(--adm-border-subtle); padding:0 24px; gap:24px }
+.admin-root .cd-tabs button {
+  display:flex; align-items:center; border:0; gap:8px; color:var(--adm-text-secondary);
+  padding:10px 3px 14px; font-weight:600; border-bottom:2px solid transparent;
+}
+.admin-root .cd-tabs button[aria-pressed=true] { border-color:var(--adm-primary); color:var(--adm-text-primary) }
+.admin-root .cd-desk :is(.cd-row,.cd-tabs button),.admin-root .prepay .prepay-list button { border-radius:0 }
+.admin-root .cd-desk .cd-body[hidden] { display:none }
+.admin-root .cd-body:not([hidden]) { display:flex; flex-direction:column; gap:18px; padding:24px 26px 36px; overflow:auto; overscroll-behavior:contain; min-height:0; outline:none }
+.admin-root .cd-body>* { flex:none; min-width:0 }
+.admin-root .cd-desk :is(.cd-totals,.cd-fields) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+.admin-root .cd-totals div { display:grid; align-content:start; gap:6px }
+.admin-root .cd-totals div + div { border-left:1px solid var(--adm-border-subtle); padding-left:18px }
+.admin-root .cd-totals strong { font-size:21px; line-height:1.35; letter-spacing:-.03em }
+.admin-root .cd-desk .cd-ok { color:var(--adm-success) }
+.admin-root .cd-wide { width:100%; min-height:44px; justify-content:center }
+.admin-root .cd-next,.admin-root .cd-notice { display:flex; padding:14px 16px; border-radius:12px; background:var(--adm-surface-subtle); gap:12px; align-items:center }
+.admin-root .cd-next svg { color:var(--adm-primary) }
+.admin-root .cd-next small { margin:0 0 4px }
+.admin-root .cd-next p { color:var(--adm-text-primary) }
+.admin-root .cd-row,.admin-root .cd-summary>div { display:flex; gap:14px; align-items:center; justify-content:space-between; text-align:left; font-variant-numeric:tabular-nums }
+.admin-root .cd-row { width:100%; padding:13px 0; border-bottom:1px solid var(--adm-border-subtle); color:var(--adm-text-primary) }
+.admin-root .cd-row+.cd-row,.admin-root .cd-desk h3+.cd-row { margin-top:-18px }
+.admin-root .cd-row span:first-child { min-width:0 }
+.admin-root .cd-row b,.admin-root .cd-desk b { font-weight:600 }
+.admin-root .cd-row .cd-number { text-align:right; margin-left:auto; font-weight:600; flex:none }
+.admin-root .cd-row small { font-weight:450 }
+.admin-root .cd-row svg,.admin-root .cd-link { color:var(--adm-primary) }
+.admin-root .cd-project .admin-button { flex:none; font-size:13px; min-height:35px; padding:5px 10px }
+.admin-root .cd-link { display:inline-flex; align-items:center; gap:6px; font-weight:600; align-self:flex-start; font-size:14px }
+.admin-root :is(button.cd-row,.cd-link,.cd-tabs button):hover { color:var(--adm-primary-strong) }
+.admin-root .cd-form,.admin-root .cd-summary,.admin-root .cd-success { display:grid; gap:16px }
+.admin-root .cd-form :is(.admin-field,.admin-input),.admin-root .cd-fields>* { min-width:0; width:100% }
+.admin-root .cd-form p[role=alert] { color:var(--adm-danger) }
+.admin-root .cd-summary { gap:11px; padding:16px 18px; background:var(--adm-surface-elevated); border-radius:13px; border:1px solid var(--adm-border-subtle) }
+.admin-root .cd-summary progress { height:6px; width:100%; accent-color:var(--adm-success); border:0; border-radius:6px; overflow:hidden }
+.admin-root .cd-summary progress::-webkit-progress-bar { background:var(--adm-border-subtle) }
+.admin-root .cd-summary progress::-webkit-progress-value { background:var(--adm-success) }
+.admin-root .cd-success { justify-items:center; padding:38px 8px; text-align:center }
+.admin-root .cd-success svg:first-child:not(button svg) { color:var(--adm-success); width:42px; height:42px; border:1px solid; padding:9px; border-radius:50% }
+.admin-root .cd-success strong { font-size:29px }
+.admin-root .cd-filters { display:flex; flex-wrap:wrap; gap:4px }
+.admin-root .cd-filters button { font-size:14px; padding:7px 11px; border-radius:9px; font-weight:550; color:var(--adm-text-secondary) }
+.admin-root .cd-filters button:is([aria-pressed=true],:hover) { background:var(--adm-primary-tint); color:var(--adm-primary-strong) }
+.admin-root .cd-events { list-style:none }
+.admin-root .cd-events h4 { font-size:13px; color:var(--adm-text-tertiary); font-weight:600; padding:10px 0 14px }
+.admin-root .cd-events li>div { display:flex; gap:13px; padding-bottom:20px; position:relative }
+.admin-root .cd-events li:has(+li>div:first-child)>div::before { content:''; position:absolute; top:31px; bottom:0; left:15px; border-left:1px solid var(--adm-border-strong) }
+.admin-root .cd-events i { flex:none; display:grid; place-items:center; width:31px; height:31px; background:var(--adm-surface-subtle); color:var(--adm-primary); border-radius:50% }
+.admin-root .cd-events [data-kind=money] i { color:var(--adm-success) }
+.admin-root .cd-events [data-kind=talk] i { color:var(--adm-text-secondary) }
+.admin-root .cd-events p { white-space:pre-line; margin-top:4px }
+.admin-root .cd-events button { margin-left:auto; padding:0; width:34px; height:34px; min-height:34px; flex:none }
+.admin-root .admin-panel.prepay { padding:0 18px; font-size:14px }
+.admin-root .prepay-head,.admin-root .prepay-nav { display:flex; align-items:center; gap:12px; width:100%; padding:13px 0; min-height:52px; text-align:left }
+.admin-root .prepay-head svg:first-child { color:var(--adm-primary) }
+.admin-root .prepay-head b { font-size:16px; font-weight:650 }
+.admin-root .prepay :is(small,.prepay-nav span,.prepay-head span) { color:var(--adm-text-secondary); font-size:13px }
+.admin-root .prepay-head small { margin-left:auto }
+.admin-root .prepay-head[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
+.admin-root .prepay-nav { border-top:1px solid var(--adm-border-subtle); gap:8px; padding:10px 0 }
+.admin-root .prepay-nav span { margin-right:auto; padding-left:8px }
+.admin-root .prepay-nav .cd-link { align-self:center; padding:6px 10px; border-radius:8px }
+.admin-root .prepay-nav .cd-link[aria-pressed=true] { background:var(--adm-primary-tint); color:var(--adm-primary-strong) }
+.admin-root .prepay-nav .admin-button { padding:6px 10px; min-height:34px }
+.admin-root .prepay-dates { display:grid; grid-template-columns:repeat(14,minmax(0,1fr)); gap:6px; padding-bottom:14px }
+.admin-root .prepay-dates button { display:grid; justify-items:center; padding:6px 2px 9px; gap:3px; border:1px solid var(--adm-border-subtle); border-radius:10px; background:var(--adm-surface-raised) }
+.admin-root .prepay-dates b { font-weight:600; font-size:17px }
+.admin-root .prepay-dates [aria-current=date] { border-color:var(--adm-primary) }
+.admin-root .prepay-dates button:is([aria-pressed=true],:hover) { background:var(--adm-primary-tint); border-color:var(--adm-primary-strong) }
+.admin-root .prepay-dates i { display:flex; align-items:center; justify-content:center; height:5px; gap:4px }
+.admin-root .prepay-dates i span { display:block; width:5px; height:5px; border-radius:50%; background:currentColor }
+.admin-root .prepay [data-tone=paid] { color:var(--adm-success) }
+.admin-root .prepay [data-tone=due] { color:var(--adm-warning) }
+.admin-root .prepay [data-tone=plan] { color:var(--adm-primary) }
+.admin-root .prepay .prepay-legend { display:flex; align-items:center; gap:18px }
+.admin-root .prepay-legend i { font-style:normal; display:flex; gap:6px; align-items:center }
+.admin-root .prepay-legend i::before { content:''; background:currentColor; width:6px; height:6px; border-radius:50% }
+.admin-root .prepay-list { margin-bottom:12px }
+.admin-root .prepay-list[data-full=true] { max-height:470px; overflow-y:auto }
+.admin-root .prepay-more { margin:0 0 16px 8px }
+.admin-root .prepay-list button { width:100%; display:grid; grid-template-columns:1fr 2fr 1.3fr 1fr 100px 22px; align-items:center; text-align:left; gap:14px; border-top:1px solid var(--adm-border-subtle); padding:11px 8px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.admin-root .prepay-list button:hover { background:var(--adm-surface-subtle) }
+.admin-root .prepay-list button>b { text-align:right; padding-right:12px }
+.admin-root .prepay-list small { display:block; margin-top:3px }
+.admin-root .prepay-list svg { color:var(--adm-text-tertiary) }
+.admin-root :is(.cd-desk,.prepay) button { cursor:pointer }
+.admin-root :is(.cd-desk,.prepay) button:disabled { opacity:.5; cursor:not-allowed }
+.admin-root :is(.cd-desk,.prepay) button:focus-visible { outline:2px solid var(--adm-primary); outline-offset:-2px }
+@container admin-main (max-width:850px) {
+  .admin-root .prepay-dates { grid-template-columns:repeat(7,minmax(0,1fr)) }
+  .admin-root .prepay-list button { grid-template-columns:1fr 1.6fr 1.2fr 1fr 90px; gap:9px }
+  .admin-root .prepay-list svg { display:none }
+}

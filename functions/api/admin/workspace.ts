@@ -57,7 +57,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           `SELECT c.id,c.lead_id,c.name,c.company,c.status,c.needs,c.interests,c.relationship_type,
                   c.contact_method,c.contact_value,c.media_folder,c.contract_file_url,c.next_touch_at,
                   c.next_touch_text,c.scope_included,c.retainer_amount,c.retainer_currency,c.billing_day,
-                  l.service AS lead_service,l.deal_value,l.deal_currency
+                  l.service AS lead_service,l.created_at AS lead_created_at,l.deal_value,l.deal_currency
            FROM clients c LEFT JOIN leads l ON l.id=c.lead_id AND l.deleted_at IS NULL ORDER BY c.name`,
         )
         .all(),

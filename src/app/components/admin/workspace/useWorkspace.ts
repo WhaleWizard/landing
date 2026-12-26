@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceData } from "../../../../../shared/admin-workspace";
+import type { LeadHistory } from "./clientJourney";
 import { notify } from "../AdminFeedback";
 
 export function useWorkspace(password: string) {
@@ -101,6 +102,16 @@ export function useWorkspace(password: string) {
     },
     [password, load],
   );
-  return { data, error, migration, historyIncomplete, loading, busy: busy || loading || Boolean(error), load, mutate };
+  const readLead = useCallback(async (id: number, signal: AbortSignal): Promise<LeadHistory> => {
+    const response = await fetch(`/api/admin/lead-crm?lead_id=${id}&limit=200`, {
+      headers: { "X-Admin-Password": password }, credentials: "same-origin", cache: "no-store", signal,
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success || result.lead?.id !== id || !Array.isArray(result.activities)) {
+      throw new Error("История заявки недоступна");
+    }
+    return result;
+  }, [password]);
+  return { data, error, migration, historyIncomplete, loading, busy: busy || loading || Boolean(error), load, mutate, readLead };
 }
 export type WorkspaceStore = ReturnType<typeof useWorkspace>;

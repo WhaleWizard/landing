@@ -199,6 +199,20 @@
 }
 .admin-root .qp-totals b { color: var(--adm-text-primary); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .admin-root .qp-actions .admin-button { min-height: 44px; }
+@container quick-project (min-width: 760px) {
+  .admin-root .qp-body[data-compact=true] {
+    grid-template-columns: minmax(195px, 1fr) minmax(0, 2.6fr);
+    column-gap: 26px;
+    row-gap: 8px;
+    align-items: center;
+  }
+  .admin-root .qp-body[data-compact=true] .qp-head { grid-column:1/-1; margin-bottom:4px }
+  .admin-root .qp-body[data-compact=true] .qp-grid { grid-template-columns:1fr; grid-row:2/4 }
+  .admin-root .qp-body[data-compact=true] .qp-grid:empty { display:none }
+  .admin-root .qp-body[data-compact=true] .qp-totals { padding:0; border:0; align-self:end }
+  .admin-root .qp-body[data-compact=true] .admin-hint { align-self:start; margin:0 }
+  .admin-root .qp-body[data-compact=true]:has(.qp-grid:empty) { grid-template-columns:1fr }
+}
 @container quick-project (max-width: 660px) {
   .admin-root .qp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-root .qp-name { grid-column: 1 / -1; }

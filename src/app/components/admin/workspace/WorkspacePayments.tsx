@@ -16,6 +16,7 @@ import { useWorkspace } from "./useWorkspace";
 import { date, money, WorkspacePanel, WorkspaceStats } from "./WorkspaceUI";
 import { InvoiceTable, TaskList } from "./WorkspaceTables";
 import WorkspaceInvoice from "./WorkspaceInvoice";
+import { PrepaymentCalendar } from "./PrepaymentCalendar";
 
 export function WorkspacePayments({
   password,
@@ -129,6 +130,7 @@ export function WorkspacePayments({
             <span>Поиск и фильтр статуса меняют список счетов только в таблице.</span>
           </p>
           <WorkspaceStats invoices={scoped} today={data.today} />
+          <PrepaymentCalendar store={store} clientId={clientId} workId={workId} openInvoice={setInvoiceId} />
           <div className="admin-panel ws-filter-panel">
             <div className="ws-toolbar">
               <label className="ws-search">

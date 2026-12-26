@@ -78,8 +78,8 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
   const amount = paid.trim() ? price(paid) : 0;
   const remaining = Math.round((total - recorded - amount) * 100) / 100;
   const intent = paid.trim() ? 'pay' : issue ? 'issue' : 'start';
-  const blocked = common && !invoice ? 'За этот месяц уже есть общий счёт клиента. Откройте его в оплатах или выберите другой месяц.'
-    : pending.length > 1 ? 'Есть несколько счетов. Выберите нужный в списке оплат.'
+  const blocked = common && !invoice ? 'На этот месяц уже есть общий счёт. Он доступен в сводке клиента.'
+    : pending.length > 1 ? 'Несколько счетов. Выберите нужный через «Принять оплату».'
     : invoice && invoice.currency !== currency ? 'Валюта счёта отличается от валюты работы. Откройте сам счёт.'
     : invoice?.status === 'paid' ? 'Счёт оплачен полностью.'
     : '';
@@ -97,7 +97,7 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
     }, intent === 'pay' ? 'Поступление записано в финансах' : intent === 'issue' ? 'Счёт выставлен' : 'Проект в работе');
     if (result) { setPaid(''); setIssue(false); onDirty?.(false); onSaved?.(); }
   };
-  return <div className="qp-body" onChange={(event) => { if (!(event.target instanceof Element) || !event.target.hasAttribute('data-payment-context')) onDirty?.(true); }}>
+  return <div className="qp-body" data-compact={!!(project && blocked && open)} onChange={(event) => { if (!(event.target instanceof Element) || !event.target.hasAttribute('data-payment-context')) onDirty?.(true); }}>
     <div className="qp-head">
       <strong><Wallet aria-hidden />{project ? project.title : 'Начать работу'}</strong>
       <span className="admin-meta">{project ? WORK_STATUS[project.status] : 'Новый проект'} · {client.name}</span>
@@ -119,7 +119,7 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
         </label>
       }
       {monthly && <label className="admin-field"><span className="admin-label">За какой месяц</span>
-        <input className="admin-input" type="month" value={period} data-payment-context onChange={e => { const next=e.target.value; void confirmWorkspaceLeave(Boolean(paid.trim() || issue)).then(ok => { if (ok) { setPeriod(next); setPaid(''); setIssue(false); onDirty?.(true); } }); }} />
+        <input className="admin-input" type="month" value={period} data-payment-context onChange={e => { const next=e.target.value; void confirmWorkspaceLeave(Boolean(paid.trim() || issue)).then(ok => { if (ok) { setPeriod(next); setPaid(''); setIssue(false); onDirty?.(!project || !!fee.trim()); } }); }} />
       </label>}
       {!blocked && (!project || open) && <>
         <label className="admin-field"><span className="admin-label">{recorded ? 'Доплата' : 'Внесено сейчас'}, {currency}</span>
