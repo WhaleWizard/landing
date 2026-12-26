@@ -1,3 +1,4 @@
+import { MonthlyResultsFields } from "../MonthlyResultsFields";
 import { useLayoutEffect, useRef, useState } from "react";
 import type {
   ClientWork,
@@ -130,14 +131,15 @@ export default function WorkspaceForms({
       />
     </label>
   );
-  const area = (key: string, label: string) => (
+  const area = (key: string, label: string, placeholder?: string) => (
     <label className="admin-field ws-span">
       <span className="admin-label">{label}</span>
       <textarea
         id={`ws-form-${key}`}
         name={key}
         className="admin-input"
-        rows={3}
+        rows={placeholder ? 2 : 3}
+        placeholder={placeholder}
         maxLength={4000}
         disabled={store.busy}
         value={String(v[key] || "")}
@@ -296,20 +298,18 @@ export default function WorkspaceForms({
           </>
         )}
         {kind === "month" && (
-          <>
-            {input("month", "Месяц", "month", false, true)}
-            {amount("spend", `Рекламный расход, ${v.currency}`)}
-            {amount("leads", "Заявки")}
-            {amount("sales", "Продажи")}
-            {amount("revenue", `Выручка клиента, ${v.currency}`)}
-            {input("report_sent_at", "Дата отправки отчёта", "date")}
-            {input("report_url", "Ссылка на отчёт", "url", true)}
-            {area("note", "Примечание")}
-            <p className="admin-meta ws-span">
-              Пустое поле означает «нет данных». Рекламный бюджет не считается
-              оплатой ваших услуг.
-            </p>
-          </>
+          <MonthlyResultsFields
+            metrics={<>
+              {input("month", "Месяц", "month", false, true)}
+              {amount("spend", `Расход на рекламу, ${v.currency}`)}
+              {amount("leads", "Заявки")}
+              {amount("sales", "Продажи")}
+              {amount("revenue", `Выручка клиента, ${v.currency}`)}
+            </>}
+            link={input("report_url", "Ссылка на отчёт · необязательно", "url", false, false, "https://…")}
+            sent={input("report_sent_at", "Дата отправки отчёта", "date")}
+            note={area("note", "Комментарий к результатам", "Например, с 15-го числа увеличили бюджет и получили больше заявок")}
+          />
         )}
         <div className="ws-form-actions">
           <AdminButton type="submit" tone="primary" disabled={store.busy}>

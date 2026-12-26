@@ -15,6 +15,7 @@ import { withPlural } from '../../utils/plural';
 import {
   CATEGORY_NAMES,
   TEMPLATES,
+  compareLaunchPriority,
   launchpadProgress,
   readLaunchpadState,
   type LaunchpadCategory,
@@ -29,6 +30,7 @@ interface ClientLaunchpadProps {
 
 export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpadProps) {
   const [activeTemplateId, setActiveTemplateId] = useState<string>('meta_leads');
+  const [status, setStatus] = useState<'all' | 'pending' | 'done'>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [checkedMap, setCheckedMap] = useState<Record<string, Record<string, boolean>>>({});
   const [customItems, setCustomItems] = useState<Record<string, LaunchpadItem[]>>({});
@@ -81,10 +83,13 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
     return checkedMap[activeTemplateId] || {};
   }, [checkedMap, activeTemplateId]);
 
-  const visibleItems = useMemo(() => {
-    if (selectedCategory === 'all') return allItems;
-    return allItems.filter((item) => item.category === selectedCategory);
-  }, [allItems, selectedCategory]);
+  const filteredItems = useMemo(() => allItems.filter(({ id }) =>
+    status === 'all' || Boolean(activeChecked[id]) === (status === 'done')
+  ), [allItems, activeChecked, status]);
+
+  const visibleItems = useMemo(() => filteredItems
+    .filter(item => selectedCategory === 'all' || item.category === selectedCategory)
+    .sort(compareLaunchPriority), [filteredItems, selectedCategory]);
 
   const completedCount = useMemo(() => {
     return allItems.filter((item) => activeChecked[item.id]).length;
@@ -180,6 +185,8 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
       return updated;
     });
 
+    setSelectedCategory('all');
+    setStatus('all');
     setNewTitle('');
     setNewDesc('');
     setIsAdding(false);
@@ -203,14 +210,14 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
 
   return (
     <section className="admin-panel adm-card client-launchpad" aria-label="Чек-листы запуска рекламы">
-      <header className="adm-card__head flex flex-wrap items-center justify-between gap-3">
+      <header className="adm-card__head adm-card__head--row">
         <div>
           <h3 className="admin-card-title flex items-center gap-2">
             <Rocket className="w-4 h-4 text-indigo-400" aria-hidden="true" />
             Чек-листы запуска рекламы
           </h3>
           <p className="admin-hint">
-            Отметки и свои задачи хранятся в этом браузере.
+            Выберите шаблон для своей кампании. У каждого свой список задач и свои отметки в этом браузере.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -242,7 +249,7 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
             type="button"
             className={`admin-crm-chip ${activeTemplateId === tpl.id ? 'is-active is-primary' : ''}`}
             aria-pressed={activeTemplateId === tpl.id}
-            onClick={() => setActiveTemplateId(tpl.id)}
+            onClick={() => { setActiveTemplateId(tpl.id); setSelectedCategory('all'); setStatus('all'); }}
           >
             {tpl.name}
           </button>
@@ -274,39 +281,43 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
           <div className="text-xs">
             <strong>{withPlural(criticalPending.length, ['критический шаг блокирует запуск!', 'критических шага блокируют запуск!', 'критических шагов блокируют запуск!'])}</strong>
             <p className="opacity-80">
-              Включение кампании без их завершения приведёт к сливу бюджета или отклонению модерацией.
+              Сначала проверьте критичные пункты. Они стоят в начале списка.
             </p>
           </div>
         </div>
       )}
 
-      {/* Фильтр категорий */}
-      <div className="flex flex-wrap items-center gap-1.5 my-2">
-        <button
-          type="button"
-          className={`client-launchpad__cat-pill ${selectedCategory === 'all' ? 'is-active' : ''}`}
-          onClick={() => setSelectedCategory('all')}
-        >
-          Все ({allItems.length})
-        </button>
-        {Object.entries(CATEGORY_NAMES).map(([catKey, catLabel]) => {
-          const count = allItems.filter((i) => i.category === catKey).length;
-          if (count === 0) return null;
-          return (
-            <button
-              key={catKey}
-              type="button"
-              className={`client-launchpad__cat-pill ${selectedCategory === catKey ? 'is-active' : ''}`}
-              onClick={() => setSelectedCategory(catKey)}
-            >
-              {catLabel} ({count})
+      <div className="client-launchpad__filters">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Категория задач">
+          {[['all', 'Все'], ...Object.entries(CATEGORY_NAMES)].map(([key, name]) => {
+            const count = key === 'all' ? filteredItems.length : filteredItems.filter(item => item.category === key).length;
+            if (!count && key !== 'all' && key !== selectedCategory) return null;
+            return (
+              <button type="button" key={key} aria-pressed={selectedCategory === key}
+                className={`client-launchpad__cat-pill ${selectedCategory === key ? 'is-active' : ''}`}
+                onClick={() => setSelectedCategory(key)}>
+                {name} ({count})
+              </button>
+            );
+          })}
+        </div>
+        <div className="admin-segmented" role="group" aria-label="Состояние задач">
+          {([['all', 'Все задачи'], ['pending', 'Осталось'], ['done', 'Готово']] as const).map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={status === key} className={status === key ? 'is-active' : ''}
+              onClick={() => { setStatus(key); setSelectedCategory('all'); }}>
+              {label}
             </button>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
-      {/* Список пунктов */}
       <div className="client-launchpad__items-list">
+        {!visibleItems.length && (
+          <p className="admin-hint" role="status">
+            {selectedCategory !== 'all' ? 'В этой категории больше нет подходящих задач.' :
+              status === 'done' ? 'Здесь появятся отмеченные задачи.' : 'Все задачи выполнены.'}
+          </p>
+        )}
         {visibleItems.map((item) => {
           const isDone = Boolean(activeChecked[item.id]);
           return (

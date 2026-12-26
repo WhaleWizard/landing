@@ -813,10 +813,21 @@ test('G-04: getClient returns workspaceMonths merging client_work_months over le
     assert.equal(res.status, 200);
     const payload = await res.json();
     assert.equal(payload.success, true);
+    assert.equal(payload.hasProjectResults, true);
     assert.ok(Array.isArray(payload.workspaceMonths));
     assert.equal(payload.workspaceMonths[0].spend, 800);
     assert.equal(payload.workspaceMonths[0].leads, 35);
     assert.equal(payload.workspaceMonths[0].revenue, 3200);
+    sqlite.prepare("UPDATE client_work SET status = 'cancelled' WHERE id = 1").run();
+    const common = await clientsApi.onRequestGet({
+      request: new Request(`https://www.whalewzrd.com/api/admin/clients?id=${cid}`, {
+        headers: { 'X-Admin-Password': 'fixture-only' },
+      }),
+      env: { DB: db, ADMIN_PASSWORD: 'fixture-only' },
+    });
+    const commonData = await common.json();
+    assert.equal(commonData.hasProjectResults, false);
+    assert.equal(commonData.workspaceMonths[0].spend, 500);
   } finally {
     sqlite.close();
   }

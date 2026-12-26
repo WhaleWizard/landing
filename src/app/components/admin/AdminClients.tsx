@@ -4,7 +4,7 @@ import { WorkspaceClient } from './AdminWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, CalendarClock, CircleAlert, CircleDollarSign, ClipboardCheck, ExternalLink, FileText, KeyRound,
-  NotebookPen, Plus, RefreshCw, Save, Trash2, Upload, UserPlus, Users, X, Briefcase,
+  NotebookPen, Pencil, Plus, RefreshCw, Save, Trash2, Upload, UserPlus, Users, X, Briefcase,
 } from 'lucide-react';
 import { AdminDecimalInput, AdminSelect } from './AdminUI';
 import { AdminBlank, AdminDetailSkeleton, AdminSectionSkeleton, confirmAsk, notify } from './AdminFeedback';
@@ -13,6 +13,7 @@ import { CountUpValue, joinAmounts } from './AttributionCharts';
 import CaseBuilderDialog from './CaseBuilderDialog';
 import type { CaseDataDraft } from './caseFromClient';
 import ClientLaunchpad from './ClientLaunchpad';
+import { MonthlyResultsFields } from './MonthlyResultsFields';
 import '../../../styles/admin-client-details.css';
 
 /**
@@ -279,6 +280,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   const [draft, setDraft] = useState<Client | null>(null);
   const [savedDraft, setSavedDraft] = useState<Client | null>(null);
   const [months, setMonths] = useState<ClientMonth[]>([]);
+  const [hasProjectResults, setHasProjectResults] = useState(false);
   const [workspaceMonths, setWorkspaceMonths] = useState<ClientMonth[]>([]);
   const [access, setAccess] = useState<AccessItem[]>([]);
   const [notes, setNotes] = useState<ClientNote[]>([]);
@@ -398,7 +400,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       cache: 'no-store',
     });
     const payload = await response.json().catch(() => null) as {
-      success?: boolean; error?: string; client?: Client; months?: ClientMonth[]; workspaceMonths?: ClientMonth[]; access?: AccessItem[]; notes?: ClientNote[];
+      success?: boolean; error?: string; client?: Client; months?: ClientMonth[]; workspaceMonths?: ClientMonth[]; hasProjectResults?: boolean; access?: AccessItem[]; notes?: ClientNote[];
     } | null;
     if (!response.ok || !payload?.success || !payload.client) throw new Error(payload?.error || `HTTP ${response.status}`);
     return payload;
@@ -431,6 +433,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       setSavedDraft(payload.client as Client);
       setMonths(payload.months || []);
       setWorkspaceMonths(payload.workspaceMonths || payload.months || []);
+      setHasProjectResults(payload.hasProjectResults === true);
       setAccess(payload.access || []);
       setNotes(payload.notes || []);
     } catch (openError) {
@@ -469,6 +472,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
       if (!isCurrent()) return;
       setMonths(payload.months || []);
       setWorkspaceMonths(payload.workspaceMonths || payload.months || []);
+      setHasProjectResults(payload.hasProjectResults === true);
       setAccess(payload.access || []);
       setNotes(payload.notes || []);
       const fresh = payload.client as Client;
@@ -572,6 +576,10 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   const saveMonth = async (month: ClientMonth) => {
     if (!draft?.id) return;
     const requestId = clientRequest.current;
+    if (month.report_url.trim() && !/^https?:\/\//i.test(month.report_url.trim())) {
+      notify.error('Проверьте ссылку на отчёт', 'Вставьте полный адрес с https:// или оставьте поле пустым.');
+      return;
+    }
     const key = `${draft.id}:month:${month.month}`;
     if (pendingDetails.current.has(key)) return;
     pendingDetails.current.add(key);
@@ -844,7 +852,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
             </label>
             <label className="admin-field admin-field--check">
               <input id="admin-client-contract-renew" name="clientContractAutoRenew" type="checkbox" checked={Boolean(draft.contract_auto_renew)} onChange={(e) => setDraft({ ...draft, contract_auto_renew: e.target.checked ? 1 : 0 })} />
-              <span>Продлевается автоматически</span>
+              <span>Договор продлевается автоматически</span>
             </label>
             <div className="admin-field admin-field--wide">
               <span className="admin-label">Договор файлом</span>
@@ -925,47 +933,74 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
               <header className="adm-card__head adm-card__head--row">
                 <div>
                   <h3 className="admin-card-title"><CalendarClock aria-hidden="true" /> Отчёты и результаты по месяцам</h3>
-                  <p className="admin-hint">Цифры, которые вы и так собираете для отчёта. Отсюда же соберётся кейс.</p>
+                  <p className="admin-hint">Здесь собраны общие результаты клиента.{connectedWorkspace && ' Для отдельного проекта откройте вкладку «Результаты» в его карточке.'}</p>
                 </div>
-                <button type="button" className="admin-button admin-button--compact" onClick={() => openMonth(null)}>
-                  <Plus aria-hidden="true" /> Добавить месяц
-                </button>
+                {!monthDraft && (
+                  <button type="button" className="admin-button" onClick={() => openMonth(null)}>
+                    <Plus aria-hidden="true" /> Добавить месяц
+                  </button>
+                )}
               </header>
+
+              {hasProjectResults && (
+                <div className="clients__report-source">
+                  <p className="admin-hint">Если месяц уже заполнен в проектах, кейс возьмёт цифры оттуда. Повторять их здесь не нужно.</p>
+                  {onNavigate && (
+                    <button type="button" className="admin-button admin-button--quiet" onClick={() => beforeNavigate(() => onNavigate({ section: 'projects', clientId: draft.id, returnTo: { section: 'clients', clientId: draft.id } }))}>
+                      Проекты клиента <ArrowRight aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
 
               {monthDraft && (
                 <div className="clients__month-form">
-                  <div className="admin-crm-form-grid">
-                    <label className="admin-field"><span className="admin-label">Месяц</span>
-                      <input
-                        id="admin-client-month-month"
-                        name="clientMonth"
-                        className="admin-input"
-                        type="month"
-                        value={monthDraft.month}
-                        readOnly={monthOrigin !== null}
-                        title={monthOrigin !== null ? 'Месяц записи не меняется: чтобы перенести цифры, удалите строку и добавьте месяц заново.' : undefined}
-                        onChange={(e) => { if (monthOrigin === null) setMonthDraft({ ...monthDraft, month: e.target.value }); }}
-                      />
-                    </label>
-                    <label className="admin-field"><span className="admin-label">Отчёт отправлен</span>
-                      <input id="admin-client-month-sent" name="clientMonthReportSentAt" className="admin-input" type="date" max={localIsoDay()} value={monthDraft.report_sent_at || ''} onChange={(e) => setMonthDraft({ ...monthDraft, report_sent_at: e.target.value || null })} />
-                    </label>
-                    <label className="admin-field"><span className="admin-label">Ссылка на отчёт</span>
-                      <input id="admin-client-month-url" name="clientMonthReportUrl" className="admin-input" maxLength={600} value={monthDraft.report_url} onChange={(e) => setMonthDraft({ ...monthDraft, report_url: e.target.value })} />
-                    </label>
-                    <label className="admin-field"><span className="admin-label">Расход, $</span>
-                      <AdminDecimalInput className="admin-input" value={monthDraft.spend} onValueChange={(spend) => setMonthDraft({ ...monthDraft, spend })} />
-                    </label>
-                    <label className="admin-field"><span className="admin-label">Заявок</span>
-                      <input id="admin-client-month-leads" name="clientMonthLeads" className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.leads ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, leads: e.target.value === '' ? null : Number(e.target.value) })} />
-                    </label>
-                    <label className="admin-field"><span className="admin-label">Продаж</span>
-                      <input id="admin-client-month-sales" name="clientMonthSales" className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.sales ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, sales: e.target.value === '' ? null : Number(e.target.value) })} />
-                    </label>
-                    <label className="admin-field"><span className="admin-label">Выручка клиента, $</span>
-                      <AdminDecimalInput className="admin-input" value={monthDraft.revenue} onValueChange={(revenue) => setMonthDraft({ ...monthDraft, revenue })} />
-                    </label>
-                  </div>
+                  <MonthlyResultsFields
+                    metrics={<>
+                        <label className="admin-field"><span className="admin-label">Месяц</span>
+                          <input
+                            id="admin-client-month-month"
+                            name="clientMonth"
+                            className="admin-input"
+                            type="month"
+                            value={monthDraft.month}
+                            readOnly={monthOrigin !== null}
+                            title={monthOrigin !== null ? 'Месяц записи не меняется: чтобы перенести цифры, удалите строку и добавьте месяц заново.' : undefined}
+                            onChange={(e) => { if (monthOrigin === null) setMonthDraft({ ...monthDraft, month: e.target.value }); }}
+                          />
+                        </label>
+                        <label className="admin-field"><span className="admin-label">Расход на рекламу, {monthDraft.spend_currency || "USD"}</span>
+                          <AdminDecimalInput className="admin-input" value={monthDraft.spend} onValueChange={(spend) => setMonthDraft({ ...monthDraft, spend })} />
+                        </label>
+                        <label className="admin-field"><span className="admin-label">Заявки</span>
+                          <input id="admin-client-month-leads" name="clientMonthLeads" className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.leads ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, leads: e.target.value === '' ? null : Number(e.target.value) })} />
+                        </label>
+                        <label className="admin-field"><span className="admin-label">Продажи</span>
+                          <input id="admin-client-month-sales" name="clientMonthSales" className="admin-input" type="number" min={0} step={1} inputMode="numeric" value={monthDraft.sales ?? ''} onChange={(e) => setMonthDraft({ ...monthDraft, sales: e.target.value === '' ? null : Number(e.target.value) })} />
+                        </label>
+                        <label className="admin-field"><span className="admin-label">Выручка клиента, {monthDraft.spend_currency || "USD"}</span>
+                          <AdminDecimalInput className="admin-input" value={monthDraft.revenue} onValueChange={(revenue) => setMonthDraft({ ...monthDraft, revenue })} />
+                        </label>
+                    </>}
+                    link={
+                      <label className="admin-field"><span className="admin-label">Ссылка на отчёт · необязательно</span>
+                        <input id="admin-client-month-url" name="clientMonthReportUrl" className="admin-input" type="url" placeholder="https://…" maxLength={600} value={monthDraft.report_url} onChange={(e) => setMonthDraft({ ...monthDraft, report_url: e.target.value })} />
+                      </label>
+                    }
+                    sent={
+                      <label className="admin-field"><span className="admin-label">Дата отправки отчёта</span>
+                        <input id="admin-client-month-sent" name="clientMonthReportSentAt" className="admin-input" type="date" max={localIsoDay()} value={monthDraft.report_sent_at || ''} onChange={(e) => setMonthDraft({ ...monthDraft, report_sent_at: e.target.value || null })} />
+                      </label>
+                    }
+                    note={
+                      <label className="admin-field">
+                        <span className="admin-label">Комментарий к результатам</span>
+                        <textarea id="admin-client-month-note" name="clientMonthNote" className="admin-input" rows={2} maxLength={2000}
+                          placeholder="Например, с 15-го числа увеличили бюджет и получили больше заявок"
+                          value={monthDraft.note || ''} onChange={(e) => setMonthDraft({ ...monthDraft, note: e.target.value })} />
+                      </label>
+                    }
+                  />
                   <div className="clients__month-actions">
                     <button type="button" className="admin-button admin-button--primary" onClick={() => void saveMonth(monthDraft)}>Сохранить месяц</button>
                     <button type="button" className="admin-button admin-button--quiet" onClick={() => { setMonthDraft(null); setMonthOrigin(null); }}>Отмена</button>
@@ -973,16 +1008,19 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                 </div>
               )}
 
-              {months.length === 0 && !monthDraft ? (
-                <AdminBlank inline title="Месяцев пока нет" text="Добавьте первый — и появится история результатов, а из неё черновик кейса." />
-              ) : (
-                <div className="adm-table-scroll" role="region" aria-label="Месяцы работы с клиентом" tabIndex={0}>
+              {months.length === 0 ? (!monthDraft && !hasProjectResults && (
+                <AdminBlank inline title="Месяцев пока нет" text={<>
+                  <span>Добавьте первый месяц, чтобы увидеть историю результатов.</span>
+                  <span>По этим данным можно собрать черновик кейса.</span>
+                </>} />
+              )) : (
+                <div className="adm-table-scroll monthly-table" role="region" aria-label="Месяцы работы с клиентом" tabIndex={0}>
                   <table className="adm-data-table">
                     <thead>
                       <tr>
                         <th>Месяц</th><th>Отчёт</th><th className="is-numeric">Расход</th>
-                        <th className="is-numeric">Заявок</th><th className="is-numeric">Цена заявки</th>
-                        <th className="is-numeric">Продаж</th><th className="is-numeric">Выручка</th><th />
+                        <th className="is-numeric">Заявки</th><th className="is-numeric">Цена заявки</th>
+                        <th className="is-numeric">Продажи</th><th className="is-numeric">Выручка</th><th />
                       </tr>
                     </thead>
                     <tbody>
@@ -992,11 +1030,14 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                           <tr key={month.month}>
                             <td>{formatMonth(month.month)}</td>
                             <td>
-                              {month.report_sent_at
-                                ? (month.report_url && /^https?:\/\//i.test(month.report_url)
-                                  ? <a href={month.report_url} target="_blank" rel="noopener noreferrer">отправлен <ExternalLink className="inline h-3 w-3" aria-hidden="true" /></a>
-                                  : 'отправлен')
-                                : <span className="is-bad">не отправлен</span>}
+                              <span className={month.report_sent_at ? undefined : 'is-bad'}>
+                                {month.report_sent_at ? 'Отправлен' : 'Не отправлен'}
+                              </span>
+                              {month.report_url && /^https?:\/\//i.test(month.report_url) && (
+                                <a className="ws-cell-note ws-text-button" href={month.report_url} target="_blank" rel="noopener noreferrer">
+                                  Открыть отчёт <ExternalLink className="inline h-3 w-3" aria-hidden="true" />
+                                </a>
+                              )}
                             </td>
                             <td className="is-numeric">{month.spend !== null ? formatMoney(month.spend, month.spend_currency || '') : '—'}</td>
                             <td className="is-numeric">{month.leads ?? '—'}</td>
@@ -1005,7 +1046,7 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
                             <td className="is-numeric">{month.revenue !== null ? formatMoney(month.revenue, month.spend_currency || '') : '—'}</td>
                             <td>
                               <button type="button" className="admin-icon-button" aria-label={`Изменить ${month.month}`} onClick={() => openMonth(month)}>
-                                <RefreshCw aria-hidden="true" />
+                                <Pencil aria-hidden="true" />
                               </button>
                               <button type="button" className="admin-icon-button admin-icon-button--danger" aria-label={`Удалить ${month.month}`} onClick={() => void deleteMonth(month)}>
                                 <X aria-hidden="true" />

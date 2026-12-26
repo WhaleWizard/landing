@@ -574,6 +574,7 @@ async function getClient(env: Env, id: number, todayIso: string): Promise<Respon
     },
     months: months.results || [],
     workspaceMonths,
+    hasProjectResults: projectHealth.length > 0,
     access: access.results || [],
     notes: notes.results || [],
   }, { headers: noStore });

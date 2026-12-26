@@ -1187,8 +1187,8 @@ test('F-041: «Добавить месяц» при занятом текуще�
   assert.ok(monthInput, 'форма месяца открыта');
   assert.equal(monthInput.value, monthBefore(month), 'предложен первый свободный месяц — на шаг раньше занятого текущего');
   assert.equal(monthInput.readOnly, false, 'в новой форме месяц можно сменить на любой другой');
-  assert.equal(byLabel(view.container, 'Отчёт отправлен').value, '', 'форма пустая, а не строка текущего месяца');
-  assert.equal(byLabel(view.container, 'Заявок').value, '');
+  assert.equal(byLabel(view.container, 'Дата отправки отчёта').value, '', 'форма пустая, а не строка текущего месяца');
+  assert.equal(byLabel(view.container, 'Заявки').value, '');
 
   // Владелец сменил месяц на уже заведённый — перед записью поверх спрашивают, а не стирают молча.
   await type(monthInput, month);
@@ -1204,8 +1204,9 @@ test('F-041: «Добавить месяц» при занятом текуще�
   const editInput = byLabel(view.container, 'Месяц');
   assert.equal(editInput.value, month);
   assert.equal(editInput.readOnly, true, 'месяц существующей строки не меняется — иначе получался дубль');
-  assert.equal(byLabel(view.container, 'Отчёт отправлен').value, '2026-10-01', 'строка открыта со своими значениями');
-  assert.equal(byLabel(view.container, 'Заявок').value, '10');
+  assert.equal(byLabel(view.container, 'Дата отправки отчёта').value, '2026-10-01', 'строка открыта со своими значениями');
+  assert.equal(byLabel(view.container, 'Заявки').value, '10');
+  assert.equal(view.container.querySelector('#admin-client-month-note').value, 'важно');
   await click(buttonByText(view.container, 'Сохранить месяц'));
   await settle();
   const saved = calls.find((call) => call.method === 'POST' && call.body?.action === 'set_month');
@@ -1857,6 +1858,33 @@ test('PFX-CRM-N03: finance tab change cannot discard an unsubmitted receipt with
     assert.equal(v.container.querySelector('#ws-inv-payment-note'),null);
     assert.deepEqual(calls.filter(x=>x.method==='POST'),[]);
   } finally {await v.unmount();}
+});
+
+test('Client checklist groups by priority and filters completed items without losing marks', async () => {
+  const { ClientLaunchpad } = await bundle(`export { default as ClientLaunchpad } from './src/app/components/admin/ClientLaunchpad';`);
+  const clientId = 991117;
+  const storageKey = 'ww_client_launchpad_' + clientId;
+  const view = await mount(ClientLaunchpad, { clientId, clientName: 'Пример' });
+  try {
+    const list = () => [...view.container.querySelectorAll('.client-launchpad__item')];
+    const total = list().length;
+    const critical = list().filter(row => row.classList.contains('is-critical')).length;
+    assert.ok(critical > 0 && total > critical);
+    assert.ok(list().slice(0, critical).every(row => row.classList.contains('is-critical')));
+    await click(list()[0].querySelector('[role="checkbox"]'));
+    const filters = view.container.querySelector('.client-launchpad__filters');
+    await click(buttonByText(filters, 'Готово'));
+    assert.equal(list().length, 1);
+    assert.equal(list()[0].querySelector('[role="checkbox"]').getAttribute('aria-checked'), 'true');
+    await click(buttonByText(filters, 'Осталось'));
+    assert.equal(list().length, total - 1);
+    await click(buttonByText(filters, 'Все задачи'));
+    assert.equal(list().length, total);
+    assert.equal(list()[0].querySelector('[role="checkbox"]').getAttribute('aria-checked'), 'true');
+  } finally {
+    await view.unmount();
+    localStorage.removeItem(storageKey);
+  }
 });
 
 test('PFX-CRM-N02: custom checklist step has visible native labels and preserves optional description', async () => {

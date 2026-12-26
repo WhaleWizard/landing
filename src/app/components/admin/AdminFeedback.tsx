@@ -157,7 +157,7 @@ export function AdminBlank({
 }: {
   icon?: ReactNode;
   title: string;
-  text?: string;
+  text?: ReactNode;
   actions?: ReactNode;
   inline?: boolean;
 }) {

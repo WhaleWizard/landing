@@ -22,6 +22,13 @@ import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 export type LaunchpadCategory = 'tracking' | 'landing' | 'creatives' | 'campaign' | 'legal';
 export type LaunchpadPriority = 'critical' | 'important' | 'recommended';
 
+const launchPriority: Record<LaunchpadPriority, number> = { critical: 0, important: 1, recommended: 2 };
+
+// Stable within each priority so marking a task never moves the next one under the pointer.
+export function compareLaunchPriority(a: LaunchpadItem, b: LaunchpadItem) {
+  return launchPriority[a.priority] - launchPriority[b.priority];
+}
+
 export interface LaunchpadItem {
   id: string;
   title: string;
@@ -369,7 +376,7 @@ export default function AdminLaunchpad() {
   const [activeTemplateId, setActiveTemplateId] = useState<string>('meta_leads');
   const [clientName, setClientName] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [priorityFilter, setPriorityFilter] = useState<'all' | 'critical' | 'pending'>('all');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | 'critical' | 'pending' | 'done'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   
   // Custom items added by user
@@ -453,6 +460,7 @@ export default function AdminLaunchpad() {
 
       if (priorityFilter === 'critical' && item.priority !== 'critical') return false;
       if (priorityFilter === 'pending' && isChecked) return false;
+      if (priorityFilter === 'done' && !isChecked) return false;
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
 
       if (!q) return true;
@@ -461,7 +469,7 @@ export default function AdminLaunchpad() {
         item.desc.toLowerCase().includes(q) ||
         (item.tip && item.tip.toLowerCase().includes(q))
       );
-    });
+    }).sort(compareLaunchPriority);
   }, [allItemsForTemplate, activeChecked, priorityFilter, categoryFilter, searchQuery]);
 
   // Stats
@@ -642,7 +650,7 @@ export default function AdminLaunchpad() {
             className={`admin-launchpad-template-card ${
               activeTemplateId === tmpl.id ? 'active' : ''
             }`}
-            onClick={() => setActiveTemplateId(tmpl.id)}
+            onClick={() => { setActiveTemplateId(tmpl.id); setCategoryFilter('all'); setPriorityFilter('all'); setSearchQuery(''); }}
           >
             <div className="admin-launchpad-tmpl-top">
               <span className="admin-launchpad-tmpl-name">{tmpl.name}</span>
@@ -745,12 +753,13 @@ export default function AdminLaunchpad() {
               className="admin-launchpad-select"
               value={priorityFilter}
               onValueChange={(value) =>
-                setPriorityFilter(value as 'all' | 'critical' | 'pending')
+                setPriorityFilter(value as 'all' | 'critical' | 'pending' | 'done')
               }
               options={[
                 { value: 'all', label: 'Все приоритеты' },
                 { value: 'critical', label: 'Только критичные' },
                 { value: 'pending', label: 'Незавершённые' },
+                { value: 'done', label: 'Выполненные' },
               ]}
             />
           </div>

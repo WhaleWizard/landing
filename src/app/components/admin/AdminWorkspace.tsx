@@ -203,6 +203,7 @@ export default function AdminWorkspace({
       ? data.invoices.filter((i) => i.work_id === work.id)
       : data.invoices.filter((i) => visible.some((w) => w.id === i.work_id)),
     tasks = work ? data.tasks.filter((t) => t.work_id === work.id) : [];
+  const resultMonths = work && tab === "results" ? data.months.filter((m) => m.work_id === work.id) : [];
   const onNavigate=(t:WorkspaceTarget)=>navigateExternal?.({...t,returnTo:{section:'projects',workId:work?.id,clientId:target?.clientId,tab,invoiceId:invoiceId||undefined}});
   const open = (id: number) => {
     setForm(null);
@@ -243,11 +244,11 @@ export default function AdminWorkspace({
                 {target?.clientId ? "Проекты клиента" : "Все проекты"}
               </button>
               <button
-                onClick={() =>
-                  onNavigate?.({ section: "clients", clientId: work.client_id })
-                }
+                onClick={() => beforeNavigate(() =>
+                  onNavigate({ section: "clients", clientId: work.client_id })
+                )}
               >
-                <ChevronRight aria-hidden="true" /> <span>{client?.name}</span>
+                <ChevronRight aria-hidden="true" /> <span>Клиент · {client?.name}</span>
               </button>
             </div>
           )}
@@ -644,10 +645,10 @@ export default function AdminWorkspace({
                     }
                   >
                     <h3>{client?.name}</h3>
-                    <p className="admin-meta">
-                      {client?.contact_method} {client?.contact_value}
-                    </p>
-                    <p className="ws-long-text">{client?.needs}</p>
+                    {(client?.contact_method || client?.contact_value) && (
+                      <p className="admin-meta">{client.contact_method} {client.contact_value}</p>
+                    )}
+                    {client?.needs && <p className="ws-long-text">{client.needs}</p>}
                     {data.work
                       .filter(
                         (w) =>
@@ -874,54 +875,62 @@ export default function AdminWorkspace({
               </WorkspacePanel>
             </>
           )}
-          {tab === "results" && (
+          {tab === "results" && (form?.kind !== "month" || resultMonths.length > 0) && (
             <WorkspacePanel
               title="Результаты по месяцам"
-              action={
+              className="ws-results"
+              action={form?.kind !== "month" &&
                 <AdminButton onClick={() => openForm({ kind: "month", work })}>
                   <Plus />
                   Добавить месяц
                 </AdminButton>
               }
             >
-              <div
-                className="adm-table-scroll ws-table"
-                role="region"
-                aria-label="Результаты проекта"
-                tabIndex={0}
-              >
-                <table className="adm-data-table">
-                  <thead>
-                    <tr>
-                      <th>Месяц</th>
-                      <th>Расход</th>
-                      <th>Заявки</th>
-                      <th>Цена заявки</th>
-                      <th>Продажи</th>
-                      <th>Выручка</th>
-                      <th>Отчёт</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.months
-                      .filter((m) => m.work_id === work.id)
-                      .map((m) => (
+              {resultMonths.length === 0 ? (
+                <div className="ws-results__empty">
+                  <CalendarDays aria-hidden="true" />
+                  <div>
+                    <strong>В проекте пока нет результатов</strong>
+                    <p className="admin-meta">Добавьте месяц, чтобы отслеживать расходы на рекламу, заявки и продажи.</p>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="adm-table-scroll ws-table monthly-table"
+                  role="region"
+                  aria-label="Результаты проекта"
+                  tabIndex={0}
+                >
+                  <table className="adm-data-table">
+                    <thead>
+                      <tr>
+                        <th>Месяц</th>
+                        <th className="is-numeric">Расход</th>
+                        <th className="is-numeric">Заявки</th>
+                        <th className="is-numeric">Цена заявки</th>
+                        <th className="is-numeric">Продажи</th>
+                        <th className="is-numeric">Выручка</th>
+                        <th>Отчёт</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resultMonths.map((m) => (
                         <tr key={m.month}>
                           <td>{m.month}</td>
-                          <td>
+                          <td className="is-numeric">
                             {m.spend === null
                               ? "—"
                               : money(m.spend, m.currency)}
                           </td>
-                          <td>{m.leads ?? "—"}</td>
-                          <td>
+                          <td className="is-numeric">{m.leads ?? "—"}</td>
+                          <td className="is-numeric">
                             {m.spend !== null && m.leads
                               ? money(m.spend / m.leads, m.currency)
                               : "—"}
                           </td>
-                          <td>{m.sales ?? "—"}</td>
-                          <td>
+                          <td className="is-numeric">{m.sales ?? "—"}</td>
+                          <td className="is-numeric">
                             {m.revenue === null
                               ? "—"
                               : money(m.revenue, m.currency)}
@@ -945,13 +954,15 @@ export default function AdminWorkspace({
                           </td>
                         </tr>
                       ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="admin-meta">
-                Исторические месяцы из карточки клиента остаются общими и не
-                дублируются в проекты.
-              </p>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {data.common?.months.some((month) => month.client_id === work.client_id) && (
+                <p className="admin-meta ws-results__note">
+                  Общие результаты за месяц смотрите в карточке клиента на вкладке «Отчёты».
+                </p>
+              )}
             </WorkspacePanel>
           )}
           {tab === "history" && (

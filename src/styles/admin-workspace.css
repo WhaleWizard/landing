@@ -786,3 +786,69 @@
   .admin-root .finance .ws-payment-scope + .ws-stat-grid .ws-stat { padding: 14px; }
   .admin-root .finance .ws-payment-scope + .ws-stat-grid .ws-stat__value { margin-block: 8px 4px; }
 }
+
+/* One set of measurements for project and client results. */
+.admin-root .monthly-fields {
+  grid-column: 1 / -1;
+  container: month-fields / inline-size;
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+}
+.admin-root .monthly-fields__metrics,
+.admin-root .monthly-fields__report {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.admin-root .monthly-fields__report {
+  padding-top: 18px;
+  border-top: 1px solid var(--adm-border-subtle);
+}
+.admin-root .monthly-fields :is(.admin-field, .monthly-fields__report > div) {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.admin-root .monthly-fields .admin-hint {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--adm-text-tertiary);
+  text-wrap: pretty;
+}
+.admin-root .monthly-fields__metrics + .admin-hint { margin-block-start: -8px; }
+.admin-root .monthly-fields textarea { min-height: 70px; resize: vertical; }
+@container month-fields (min-width: 950px) {
+  .admin-root .monthly-fields__metrics { grid-template-columns: 1.18fr 1.14fr .8fr .8fr 1.14fr; }
+  .admin-root .monthly-fields__report { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+}
+@container month-fields (max-width: 570px) {
+  .admin-root .monthly-fields__metrics, .admin-root .monthly-fields__report { grid-template-columns: minmax(0, 1fr); }
+}
+.admin-root .ws-results .ws-panel__body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.admin-root .ws-results__empty { display: flex; align-items: center; gap: 16px; padding-block: 6px; }
+.admin-root .ws-results__empty svg { width: 24px; height: 24px; color: var(--adm-primary); flex: none; }
+.admin-root .ws-results__empty strong { font-size: var(--adm-text-base); font-weight: 600; }
+.admin-root .ws-results__empty p.admin-meta { margin: 6px 0 0; }
+.admin-root .ws-results__note { margin: 0; line-height: 1.55; }
+.admin-root .monthly-table .adm-data-table thead th:not(:has(button)),
+.admin-root .monthly-table .adm-data-table tbody td {
+  padding: 14px 16px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.admin-root .monthly-table .adm-data-table :is(td,th):first-child {
+  padding-inline-start: 20px;
+  min-width: 0;
+}
+.admin-root .monthly-table .adm-data-table :is(td,th):last-child { padding-inline-end: 20px; text-align: right; }
+.admin-root .monthly-table .adm-data-table .is-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-root .monthly-table .adm-data-table td > a.ws-cell-note { display: block; margin-top: 5px; }
+.admin-root .monthly-table .admin-icon-button + .admin-icon-button { margin-inline-start: 8px; }
+
+.admin-root .ws-panel__body > h3 + p.admin-meta { margin-block: 8px 0; line-height: 1.55; }
+.admin-root .ws-panel__body > .ws-rows:not(:empty) + p.admin-meta { margin-top: 14px; }
+.admin-root .ws-panel__body > .ws-rows:empty + p.admin-meta { margin: 0; }
+.admin-root .client-details .monthly-table { border-radius: 12px; border: 1px solid var(--adm-border-subtle); }

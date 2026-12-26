@@ -221,3 +221,72 @@
   .admin-root .qp-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-root .qp-actions .admin-button { width: 100%; }
 }
+
+/* Keep card titles, hints and actions on the same spacing scale. */
+.admin-root .client-details .adm-card__head { gap: 8px; align-items: start; }
+.admin-root .client-details .adm-card__head--row {
+  align-items: center;
+  gap: 14px 24px;
+}
+.admin-root .client-details .adm-card__head--row > div:first-child { display: grid; gap: 8px; }
+.admin-root .client-details .adm-card__head :is(.admin-hint,.admin-card-title) { margin: 0; }
+.admin-root .client-details .admin-hint { line-height: 1.55; text-wrap: pretty; }
+.admin-root .client-details .admin-field--check { align-self: end; min-height: 44px; gap: 11px; cursor: pointer; }
+.admin-root .client-details .admin-field--check input[type=checkbox] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  min-height: 19px;
+  margin: 0;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--adm-info);
+  background: color-mix(in srgb, currentColor 10%, var(--adm-surface-subtle));
+  border: 1.5px solid currentColor;
+  cursor: pointer;
+}
+.admin-root .client-details .admin-field--check input:checked {
+  background: var(--adm-info);
+  border-color: var(--adm-info);
+  color: var(--adm-surface-subtle);
+}
+.admin-root .client-details .admin-field--check input:checked::after {
+  content: "";
+  width: 6px;
+  height: 10px;
+  transform: translateY(-1px) rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+}
+.admin-root .client-details .admin-field--check input:focus-visible { outline: 2px solid var(--adm-info); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .admin-root .client-details .admin-field--check input[type=checkbox] { appearance: auto; }
+}
+.admin-root .client-details .clients__month-form { padding: 20px; margin: 0; }
+.admin-root .client-details .clients__month-actions {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-root .clients__report-source {
+  display: flex;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.admin-root .client-details .admin-blank__title + .admin-blank__text { margin-top: 8px; }
+.admin-root .client-details .admin-blank__text:has(> span) { max-width: 62ch; line-height: 1.6; text-wrap: balance; }
+.admin-root .client-details .admin-blank__text > span { display: block; }
+.admin-root .client-details .client-launchpad { margin: 0; padding: 20px; }
+.admin-root .client-details .client-launchpad__item { gap: 14px; padding: 14px 16px; }
+.admin-root .client-details .client-launchpad__item-desc { margin-top: 6px; line-height: 1.5; }
+.admin-root .client-details .client-launchpad__item-check svg { color: var(--adm-info); }
+.admin-root .client-details .client-launchpad__item-check[aria-checked=true] svg { color: var(--adm-success); }
+.admin-root .client-details .client-launchpad__filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.admin-root .client-launchpad__filters .admin-segmented { flex: none; }
