@@ -388,11 +388,11 @@ export default function AdminAuditTrail({
 
                       {act.lead_name && (
                         <span className="admin-audit-lead-link-chip">
-                          <User className="h-3 w-3 mr-1 text-slate-400" />
+                          <User className="h-3 w-3 mr-1 shrink-0" aria-hidden="true" />
                           <strong>{act.lead_name}</strong>
                           {act.lead_phone && (
-                            <span className="text-slate-400 ml-1.5 flex items-center">
-                              <Phone className="h-2.5 w-2.5 mr-0.5" />
+                            <span className="admin-audit-contact">
+                              <Phone className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                               {act.lead_phone}
                             </span>
                           )}

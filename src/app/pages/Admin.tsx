@@ -1331,6 +1331,7 @@ export const AdminArticleCard = memo(function AdminArticleCard({
             type="button"
             onClick={() => onEdit(article)}
             className="text-left w-full font-semibold text-sm text-[var(--adm-fg)] line-clamp-2 hover:text-[var(--adm-primary)] transition-colors leading-snug"
+            title={article.title}
             aria-label={`Редактировать: ${article.title}`}
           >
             {article.title}

@@ -200,7 +200,7 @@ export default function AdminSearchConsole({ password, onOpenIndexing }: AdminSe
             <button
               type="button"
               onClick={onOpenIndexing}
-              className="admin-button admin-button--secondary admin-button--compact"
+              className="admin-button admin-button--secondary"
               title="Открыть центр управления Sitemap и индексацией"
             >
               <Radar size={14} aria-hidden="true" />
