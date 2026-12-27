@@ -2581,11 +2581,12 @@ function writeEarlyHints(staticPages, baseHtml) {
       .flatMap((item) => (Array.isArray(item.css) ? item.css : []))
       .map((file) => `/${file}`);
     const stylesheets = [...new Set([globalCss, ...routeCss].filter(Boolean))];
-    // Только картинки без медиа-условий: заголовок не умеет выбирать по ширине
-    // экрана, и телефон скачал бы десктопную пару.
+    // The Link header cannot select a candidate from imagesrcset. The paper
+    // heroes already have responsive HTML preloads. A second, unconditional
+    // hint would also download the desktop illustration on narrow devices.
     const rawImages = (HERO_PRELOADS[page.route] || []);
     const images = rawImages
-      .filter((preload) => !preload.media)
+      .filter((preload) => !preload.media && preload.earlyHints !== false)
       .map((preload) => preload.href);
     const hints = [
       ...stylesheets.map((href) => `<${href}>; rel=preload; as=style; crossorigin`),

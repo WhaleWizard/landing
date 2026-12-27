@@ -685,6 +685,9 @@ test('bypassed static assets retain security and cache headers', () => {
     assert.ok(line.length <= 2_000, `_headers line exceeds the Cloudflare Pages 2,000-character limit`);
   }
   const hintRules = parseHeadersFile(output.slice(markerAt));
+  for (const route of ['/online-schools/', '/reels/', '/consult/']) {
+    assert.doesNotMatch(hintRules.get(route)?.get('link') || '', /as=image/, route + ' must only preload the responsive HTML candidate');
+  }
   for (const route of ['/', '/meta-ads/', '/meta-apps/', '/online-schools/', '/reels/', '/google-ads/', '/consult/']) {
     const link = hintRules.get(route)?.get('link') || '';
     assert.match(link, /<\/assets\/index-[^>]+\.css>; rel=preload; as=style; crossorigin/, `${route}: early hints must preload the global stylesheet`);
