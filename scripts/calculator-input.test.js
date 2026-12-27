@@ -107,3 +107,19 @@ test('G-75: scientific notation is parsed instead of stripping "e" and overflowi
   assert.equal(parseNumberInput('1e309'), null);
 });
 
+test('F-MP04-001 & F-MP04-002: calculator excludes Russia/RUB, defaults to USD, stays on service landings, and LandingForm consumes brief', async () => {
+  const calcSrc = await readFile(new URL('../src/app/components/MarketingCalculator.tsx', import.meta.url), 'utf8');
+  const formSrc = await readFile(new URL('../src/app/components/LandingForm.tsx', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(calcSrc, /id:\s*['"]ru['"]/, 'Russia market must be removed from calculator');
+  assert.doesNotMatch(calcSrc, /['"]RUB['"]/, 'RUB currency must be removed from calculator');
+  assert.match(calcSrc, /id:\s*['"]eu['"]/, 'Europe target market must be available');
+  assert.match(calcSrc, /id:\s*['"]us['"]/, 'US & Canada target market must be available');
+  assert.match(calcSrc, /id:\s*['"]ae['"]/, 'UAE target market must be available');
+  assert.match(calcSrc, /SERVICE_CONTACT_ROUTES[\s\S]*\/online-schools/, 'dialog CTA keeps visitor on service landing page');
+
+  assert.match(formSrc, /CALCULATOR_BRIEF_READY/, 'LandingForm listens for calculator brief events');
+  assert.match(formSrc, /takeCalculatorBrief\(\)/, 'LandingForm consumes pending calculator brief');
+  assert.match(formSrc, /calculatorBrief/, 'LandingForm appends calculator brief to submitted lead message');
+});
+

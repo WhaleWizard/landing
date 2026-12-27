@@ -1117,11 +1117,11 @@ test('MP05: schedule compare-and-swap preserves changed dates; parked and over-c
     sqlite.prepare('UPDATE articles SET published_at=? WHERE slug=?').run(late,'scheduled');
     assert.deepEqual((await lib.writeScheduleToD1(articlesEnv(d1),[{...guard,expectedPublishedAt:late}],now,'never')).scheduled,['scheduled']);
     const queue=Array.from({length:1000},(_,n)=>({slug:'q-'+n,publishedAt:old,seoGatePass:true}));
-    queue.push({slug:'parked-220',publishedAt:new Date(Date.parse(now)+220*86400000).toISOString(),seoGatePass:true});
+    queue.push({slug:'parked-260',publishedAt:new Date(Date.parse(now)+260*86400000).toISOString(),seoGatePass:true});
     for(const mode of ['pause','steady','boost']){
       const plan=auto.buildAutopilotReschedulePlan(queue,mode,{...auto.defaultAutopilotSettings(),minPerDay:2,boostPerDay:4},Date.parse(now),()=>0.5);
       assert.equal(plan.capacityBlocked,true); assert.equal(plan.items.length,0);
-      assert.equal(plan.unchangedSlugs.length,1000); assert.ok(!plan.unchangedSlugs.includes('parked-220'));
+      assert.equal(plan.unchangedSlugs.length,1000); assert.ok(!plan.unchangedSlugs.includes('parked-260'));
     }
   } finally { sqlite.close(); }
 });

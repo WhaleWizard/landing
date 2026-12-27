@@ -66,6 +66,9 @@ export async function recordFormRejection(env: Env, reason: TurnstileFailureReas
            count = form_guard_daily.count + 1,
            updated_at = excluded.updated_at`,
       ).bind(day, reason).run();
+      if (Math.random() < 0.01) {
+        await env.DB.prepare("DELETE FROM form_guard_daily WHERE day < date('now', '-90 day')").run().catch(() => undefined);
+      }
       return;
     }
 

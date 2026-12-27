@@ -127,16 +127,29 @@ const scenarioMeta: Record<ScenarioId, { label: string; tone: string }> = {
 
 const marketOptions = [
   { id: 'other', label: 'Выберите рынок / свои данные', currency: 'USD' },
-  { id: 'kz', label: 'Казахстан', currency: 'KZT' },
+  { id: 'kz', label: 'Казахстан', currency: 'USD' },
   { id: 'uz', label: 'Узбекистан', currency: 'USD' },
+  { id: 'by', label: 'Беларусь', currency: 'USD' },
+  { id: 'ua', label: 'Украина', currency: 'USD' },
   { id: 'kg', label: 'Кыргызстан', currency: 'USD' },
   { id: 'az', label: 'Азербайджан', currency: 'USD' },
   { id: 'am', label: 'Армения', currency: 'USD' },
   { id: 'ge', label: 'Грузия', currency: 'USD' },
-  { id: 'ru', label: 'Россия', currency: 'RUB' },
+  { id: 'eu', label: 'Европа', currency: 'USD' },
+  { id: 'us', label: 'США и Канада', currency: 'USD' },
+  { id: 'ae', label: 'ОАЭ (Дубай)', currency: 'USD' },
+  { id: 'il', label: 'Израиль', currency: 'USD' },
 ];
 
-const currencyOptions = ['USD', 'KZT', 'UZS', 'RUB', 'EUR', 'GEL', 'AMD', 'AZN', 'KGS'];
+const currencyOptions = ['USD', 'EUR', 'KZT', 'UZS', 'GEL', 'AMD', 'AZN', 'KGS', 'AED', 'GBP', 'ILS'];
+
+const SERVICE_CONTACT_ROUTES = new Set([
+  '/meta-ads',
+  '/meta-apps',
+  '/online-schools',
+  '/google-ads',
+  '/consult',
+]);
 
 /**
  * Процентное поле читает запятую только как десятичную («2,5»), денежное и
@@ -518,12 +531,27 @@ export default function MarketingCalculator({
       lines.push('Каналы: ' + channels + '. Медиабюджет в месяц: ' + formatMoney(asNonNegative(quoteMediaSpend), 'USD') + '.');
       if (quoteResult) lines.push('Оценка ведения в месяц: ' + formatMoney(quoteResult.monthlyFee, 'USD') + '.');
     } else {
+      const marketOption = market !== 'other' ? marketOptions.find((item) => item.id === market) : null;
+      if (marketOption) lines.push('Рынок: ' + marketOption.label + '.');
       lines.push('Период: ' + periodDays + ' дней. Медиабюджет: ' + formatMoney(sharedCosts.mediaSpend) + '.');
       const result = mode === 'actual' ? actualResult : selectedForecast;
       if (result) lines.push('Выручка: ' + formatMoney(result.revenue) + '; ROAS: ' + formatRatio(result.roas) + '; ROMI: ' + formatPercent(result.romi) + (costsConfirmed ? '.' : ' (предварительно).'));
     }
     offerCalculatorBrief(lines.join('\n'));
     onClose?.();
+    const normalizedPath = location.pathname.length > 1
+      ? location.pathname.replace(/\/+$/, '')
+      : location.pathname;
+    if (variant === 'dialog' && (normalizedPath === '/' || SERVICE_CONTACT_ROUTES.has(normalizedPath))) {
+      const targetPath = normalizedPath === '/' ? '/' : `${normalizedPath}/`;
+      navigate(`${targetPath}#contact`);
+      if (location.hash === '#contact' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+      return;
+    }
     // Переход с хешем вместо «перейти на главную и через 120 мс поискать
     // форму»: секции главной монтируются лениво и за это время не появляются,
     // поэтому человек с посчитанным бюджетом попадал наверх главной вместо
@@ -643,12 +671,6 @@ export default function MarketingCalculator({
           className="min-[440px]:col-span-2"
         />
       </div>
-      {market === 'ru' && (
-        <div className="mt-3 flex gap-2 rounded-xl border border-amber-400/30 bg-amber-400/[0.08] p-3 text-xs leading-relaxed text-amber-100">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-          Для рекламодателей и таргетинга в России доступность Google Ads и Meta ограничена. Сначала проверьте юридическую и техническую возможность запуска — калькулятор её не подтверждает.
-        </div>
-      )}
     </FieldGroup>
   );
 

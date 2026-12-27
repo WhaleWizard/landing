@@ -522,3 +522,91 @@ test('SQLite интеграция /api/admin/indexing: мягкий fallback б�
   const afterOffSettings = await autopilotLib.readAutopilotSettingsSafe(env.DB);
   assert.equal(afterOffSettings.settings.currentMode, 'steady');
 });
+
+test('F-MP01-029: 425-article active queue fits boost/steady/pause within 240d horizon and invalidates SEO caches', async () => {
+  const nowMs = Date.UTC(2026, 11, 27, 8, 0, 0);
+  const settings = { ...autopilotLib.defaultAutopilotSettings(), minPerDay: 2, boostPerDay: 4 };
+  const queue = Array.from({ length: 425 }, (_, idx) => ({
+    slug: `deep-guide-${idx + 1}`,
+    publishedAt: new Date(nowMs + (idx % 100 + 1) * 86_400_000).toISOString(),
+    seoGatePass: true,
+  }));
+  queue.push({
+    slug: 'parked-far-future',
+    publishedAt: new Date(nowMs + 280 * 86_400_000).toISOString(),
+    seoGatePass: true,
+  });
+
+  for (const mode of ['boost', 'steady', 'pause']) {
+    const plan = autopilotLib.buildAutopilotReschedulePlan(queue, mode, settings, nowMs, () => 0.5);
+    assert.notEqual(plan.capacityBlocked, true, `${mode} must fit 425 active articles`);
+    assert.equal(plan.items.length, 425, `${mode} must place every active article`);
+    assert.equal(plan.unchangedSlugs.length, 0, `${mode} must leave zero overflow`);
+    assert.ok(!plan.items.some((item) => item.slug === 'parked-far-future'));
+    const maxTs = Math.max(...plan.items.map((item) => Date.parse(item.publishedAt)));
+    assert.ok(maxTs - nowMs <= autopilotLib.PARKED_HORIZON_MS, `${mode} must not push active articles past parked horizon`);
+    if (mode === 'pause') {
+      const minTs = Math.min(...plan.items.map((item) => Date.parse(item.publishedAt)));
+      assert.ok(minTs - nowMs >= 6.5 * 86_400_000, 'pause must still hold publications for ~7 days');
+    }
+  }
+
+  // Verify runEditorialAutopilotCycle invalidates SEO caches after rescheduling.
+  const deletedUrls = [];
+  const origDelete = globalThis.caches.default.delete;
+  globalThis.caches.default.delete = async (req) => {
+    deletedUrls.push(typeof req === 'string' ? req : req?.url || String(req));
+    return true;
+  };
+  const sqlite = createDb();
+  try {
+    const env = makeEnv(sqlite);
+    const livePub = new Date(nowMs - 30 * 86_400_000).toISOString();
+    for (let i = 1; i <= 22; i += 1) {
+      const slug = `cache-live-${i}`;
+      seedArticle(sqlite, { id: i, slug, title: `Статья ${i}`, publishedAt: livePub });
+      seedGoogleState(sqlite, `https://www.whalewzrd.com/blog/${slug}`, `/blog/${slug}`, 'PASS');
+    }
+    seedArticle(sqlite, {
+      id: 201,
+      slug: 'cache-queued-1',
+      title: 'Запланированный гайд для сброса кэша',
+      seoTitle: 'Запланированный гайд для сброса кэша',
+      publishedAt: new Date(nowMs + 5 * 86_400_000).toISOString(),
+      status: 'scheduled',
+    });
+    const dashRes = await adminIndexing.onRequestGet({
+      request: adminRequest('https://www.whalewzrd.com/api/admin/indexing?gsc=0'),
+      env,
+      waitUntil: () => {},
+    });
+    const dashJson = await dashRes.json();
+    const pendingBg = [];
+    const cycle = await autopilotLib.runEditorialAutopilotCycle(
+      env,
+      env.DB,
+      dashJson.items,
+      [{
+        id: 201,
+        slug: 'cache-queued-1',
+        title: 'Запланированный гайд для сброса кэша',
+        category: 'Meta Ads',
+        readTime: '7 мин',
+        date: 'декабрь 2026',
+        description: 'Описание',
+        content: makeLongHtml('/meta-ads/', 900),
+        image: 'https://cdn.example.test/cover.webp',
+        status: 'scheduled',
+        publishedAt: new Date(nowMs + 5 * 86_400_000).toISOString(),
+      }],
+      { triggerSource: 'manual', applySchedule: true, waitUntil: (p) => pendingBg.push(p), nowMs },
+    );
+    await Promise.all(pendingBg);
+    assert.equal(cycle.rescheduledCount, 1);
+    assert.ok(deletedUrls.some((u) => u.includes('/sitemap.xml')), 'sitemap cache must be invalidated');
+    assert.ok(deletedUrls.some((u) => u.includes('/api/articles')), 'articles API cache must be invalidated');
+  } finally {
+    globalThis.caches.default.delete = origDelete;
+    sqlite.close();
+  }
+});

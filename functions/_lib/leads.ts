@@ -49,6 +49,16 @@ export interface LeadRecord {
   utm_campaign?: string;
   utm_content?: string;
   utm_term?: string;
+  // Клиентские идентификаторы аналитики и кликовые метки (миграция 0053)
+  analytics_consent?: boolean;
+  ga_client_id?: string;
+  yandex_client_id?: string;
+  utm_id?: string;
+  gclid?: string;
+  wbraid?: string;
+  gbraid?: string;
+  yclid?: string;
+  fbclid?: string;
 }
 
 // Колонки таблицы leads зависят от применённых миграций (0008/0009/0010).
@@ -199,6 +209,13 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
     const hasSoftDelete = cols.has('deleted_at'); // 0020
     const hasFormSource = cols.has('form_id') && cols.has('form_variant'); // 0022
     const hasGeoDevice = cols.has('country') && cols.has('device'); // 0026
+    const hasAnalyticsIds = cols.has('ga_client_id') && cols.has('yandex_client_id'); // 0053
+    const hasClickIds = cols.has('utm_id')
+      && cols.has('gclid')
+      && cols.has('wbraid')
+      && cols.has('gbraid')
+      && cols.has('yclid')
+      && cols.has('fbclid'); // 0053
     // Приведённые ключи контакта с индексами (миграция 0039). Без них поиск
     // дублей остаётся перебором последних 500 заявок — см. ниже.
     const hasDedupeKeys = cols.has('dedupe_email') && cols.has('dedupe_phone') && cols.has('dedupe_telegram');
@@ -206,6 +223,7 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
     const consentSource = normalizeConsentSource(lead.consent_source);
     const consentRegion = normalizeConsentRegion(lead.consent_region);
     const consentTimestamp = normalizeConsentTimestamp(lead.consent_timestamp);
+    const analyticsAllowed = lead.analytics_consent === true;
     const marketingAllowed = lead.marketing_consent === true;
     const resolvedExternalId = marketingAllowed ? buildLeadExternalIdSeed(lead) : '';
     const organicLanding = marketingAllowed ? lead.google_organic_landing_path || '' : '';
@@ -433,9 +451,9 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
       // обновляются только целым набором (новый visit с одним utm_source
       // стирает и старую кампанию — склейка двух визитов хуже пустоты).
       // Без согласия на маркетинг все пять полей по-прежнему очищаются.
+      const incomingUtm = [lead.utm_source, lead.utm_medium, lead.utm_campaign, lead.utm_content, lead.utm_term]
+        .some((value) => String(value || '').trim());
       if (hasUtm) {
-        const incomingUtm = [lead.utm_source, lead.utm_medium, lead.utm_campaign, lead.utm_content, lead.utm_term]
-          .some((value) => String(value || '').trim());
         if (!marketingAllowed || incomingUtm) {
           set.push('utm_source = ?', 'utm_medium = ?', 'utm_campaign = ?', 'utm_content = ?', 'utm_term = ?');
           values.push(
@@ -444,6 +462,35 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
             marketingAllowed ? lead.utm_campaign || '' : '',
             marketingAllowed ? lead.utm_content || '' : '',
             marketingAllowed ? lead.utm_term || '' : '',
+          );
+        }
+      }
+      if (hasAnalyticsIds) {
+        if (!analyticsAllowed) {
+          set.push("ga_client_id = ''", "yandex_client_id = ''");
+        } else {
+          set.push(
+            "ga_client_id = CASE WHEN ? != '' THEN ? ELSE ga_client_id END",
+            "yandex_client_id = CASE WHEN ? != '' THEN ? ELSE yandex_client_id END",
+          );
+          values.push(
+            lead.ga_client_id || '', lead.ga_client_id || '',
+            lead.yandex_client_id || '', lead.yandex_client_id || '',
+          );
+        }
+      }
+      if (hasClickIds) {
+        const incomingClickIds = [lead.utm_id, lead.gclid, lead.wbraid, lead.gbraid, lead.yclid, lead.fbclid]
+          .some((value) => String(value || '').trim());
+        if (!marketingAllowed || incomingUtm || incomingClickIds) {
+          set.push('utm_id = ?', 'gclid = ?', 'wbraid = ?', 'gbraid = ?', 'yclid = ?', 'fbclid = ?');
+          values.push(
+            marketingAllowed ? lead.utm_id || '' : '',
+            marketingAllowed ? lead.gclid || '' : '',
+            marketingAllowed ? lead.wbraid || '' : '',
+            marketingAllowed ? lead.gbraid || '' : '',
+            marketingAllowed ? lead.yclid || '' : '',
+            marketingAllowed ? lead.fbclid || '' : '',
           );
         }
       }
@@ -629,6 +676,26 @@ export async function storeLead(env: Env, lead: LeadRecord, attempt = 0): Promis
         marketingAllowed ? lead.utm_campaign || '' : '',
         marketingAllowed ? lead.utm_content || '' : '',
         marketingAllowed ? lead.utm_term || '' : '',
+      );
+    }
+    if (hasAnalyticsIds) {
+      insertCols.push('ga_client_id', 'yandex_client_id');
+      placeholders.push('?', '?');
+      insertVals.push(
+        analyticsAllowed ? lead.ga_client_id || '' : '',
+        analyticsAllowed ? lead.yandex_client_id || '' : '',
+      );
+    }
+    if (hasClickIds) {
+      insertCols.push('utm_id', 'gclid', 'wbraid', 'gbraid', 'yclid', 'fbclid');
+      placeholders.push('?', '?', '?', '?', '?', '?');
+      insertVals.push(
+        marketingAllowed ? lead.utm_id || '' : '',
+        marketingAllowed ? lead.gclid || '' : '',
+        marketingAllowed ? lead.wbraid || '' : '',
+        marketingAllowed ? lead.gbraid || '' : '',
+        marketingAllowed ? lead.yclid || '' : '',
+        marketingAllowed ? lead.fbclid || '' : '',
       );
     }
 
@@ -921,9 +988,13 @@ export async function recordPageStats(env: Env, pagePath: string | undefined, re
       ).bind(day, visitorHash));
     }
     await env.DB.batch(statements);
-    // Редкая фоновая чистка старых хешей (~1% запросов), чтобы таблица не росла бесконечно.
+    // Редкая фоновая чистка суточной статистики старше 90 дней (~1% запросов),
+    // чтобы просмотры и уникальные посетители держали одно окно и не росли бесконечно.
     if (Math.random() < 0.01) {
-      await env.DB.prepare("DELETE FROM visitor_hashes_daily WHERE day < date('now', '-90 day')").run();
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM visitor_hashes_daily WHERE day < date('now', '-90 day')"),
+        env.DB.prepare("DELETE FROM page_stats_daily WHERE day < date('now', '-90 day')"),
+      ]);
     }
   } catch (error) {
     if (!hasLeadsTableError(error)) {

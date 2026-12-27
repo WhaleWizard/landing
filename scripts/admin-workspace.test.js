@@ -76,7 +76,7 @@ function create(before = false) {
   for (const file of readdirSync("migrations")
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
-    if (before && file.startsWith("0044")) continue;
+    if (before && (file.startsWith("0044") || file.startsWith("0054"))) continue;
     sqlite.exec(readFileSync("migrations/" + file, "utf8"));
   }
   return { sqlite, db: new Database(sqlite) };
@@ -931,4 +931,70 @@ test("доплата за разовую работу сохраняет мес�
   assert.equal(shared.invoiceReceived(invoice),1000);
   assert.equal(invoice.payments.length,1);
   sqlite.close();
+});
+
+test("F-MP05-002: voiding only payment unlocks invoice edits; voiding excess duplicate keeps paid status; amount sync updates status", async () => {
+  const { sqlite, db } = create();
+  try {
+    const cid = client(sqlite);
+    const { id } = await invoice(db, cid, { amount: 1200 });
+    const pay = await logic.workspaceMutation(db, {
+      action: "record_payment",
+      invoice_id: id,
+      amount: 1200,
+      paid_on: today,
+      request_key: randomUUID(),
+    }, today);
+    await logic.workspaceMutation(db, {
+      action: "void_payment",
+      id: pay.paymentId,
+      reason: "Ошибочная сумма в счёте",
+    }, today);
+    let [bill] = await logic.readLedgerInvoices(db);
+    assert.equal(bill.status, "issued");
+    // Now zero active payments exist -> save_invoice allows fixing invoice amount.
+    await logic.workspaceMutation(db, {
+      ...bill,
+      action: "save_invoice",
+      amount: 1500,
+    }, today);
+    [bill] = await logic.readLedgerInvoices(db);
+    assert.equal(bill.amount, 1500);
+    assert.equal(bill.status, "issued");
+
+    // Partial payment + lowering invoice amount to paid amount flips status to paid and closes reminder.
+    await logic.workspaceMutation(db, { action: "remind_invoice", invoice_id: id, due_at: today }, today);
+    await logic.workspaceMutation(db, {
+      action: "record_payment",
+      invoice_id: id,
+      amount: 900,
+      paid_on: "2026-10-20",
+      request_key: randomUUID(),
+    }, today);
+    sqlite.prepare("UPDATE invoices SET amount=900 WHERE id=?").run(id);
+    [bill] = await logic.readLedgerInvoices(db);
+    assert.equal(bill.status, "paid");
+    assert.equal(bill.paid_at, "2026-10-20");
+    assert.equal(sqlite.prepare("SELECT done FROM client_tasks WHERE invoice_id=?").get(id).done, 1);
+
+    // Duplicate extra payment (e.g. legacy import) voided while active sum still covers amount keeps invoice paid.
+    const dupInv = (await invoice(db, cid, { amount: 1000 })).id;
+    const p1 = (await logic.workspaceMutation(db, {
+      action: "record_payment",
+      invoice_id: dupInv,
+      amount: 1000,
+      paid_on: "2026-10-15",
+      request_key: randomUUID(),
+    }, today)).paymentId;
+    sqlite.exec("DROP TRIGGER payment_amount_guard");
+    sqlite.exec("DROP TRIGGER payment_sync_invoice");
+    const p2 = Number(sqlite.prepare("INSERT INTO invoice_payments(invoice_id,amount_cents,paid_on,request_key) VALUES(?,?,?,?)").run(dupInv, 50000, "2026-10-16", randomUUID()).lastInsertRowid);
+    assert.ok(p1 && p2);
+    await logic.workspaceMutation(db, { action: "void_payment", id: p2, reason: "Дубль" }, today);
+    const afterVoid = sqlite.prepare("SELECT status, paid_at FROM invoices WHERE id=?").get(dupInv);
+    assert.equal(afterVoid.status, "paid");
+    assert.equal(afterVoid.paid_at, "2026-10-15");
+  } finally {
+    sqlite.close();
+  }
 });

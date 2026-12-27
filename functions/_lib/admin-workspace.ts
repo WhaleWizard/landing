@@ -728,7 +728,7 @@ export async function workspaceMutation(
     if (existing) {
       const receipts = await db
         .prepare(
-          "SELECT count(*) AS n FROM invoice_payments WHERE invoice_id=?",
+          "SELECT count(*) AS n FROM invoice_payments WHERE invoice_id=? AND voided_at IS NULL",
         )
         .bind(id)
         .first<{ n: number }>();
@@ -774,14 +774,14 @@ export async function workspaceMutation(
       // проверяется в той же записи (DA-04).
       const expected = typeof body.updated_at === "string" && body.updated_at ? body.updated_at : existing!.updated_at;
       const payments = await db
-        .prepare("SELECT count(*) AS n FROM invoice_payments WHERE invoice_id=?")
+        .prepare("SELECT count(*) AS n FROM invoice_payments WHERE invoice_id=? AND voided_at IS NULL")
         .bind(id)
         .first<{ n: number }>();
       const result = await db
         .prepare(
           `UPDATE invoices SET client_id=?,work_id=?,number=?,period=?,amount=?,currency=?,issued_at=?,due_at=?,paid_at=?,status=?,note=?,kind=?,payer=?,updated_at=datetime('now')
            WHERE id=? AND updated_at=?
-             AND (SELECT count(*) FROM invoice_payments WHERE invoice_id=?) = ?
+             AND (SELECT count(*) FROM invoice_payments WHERE invoice_id=? AND voided_at IS NULL) = ?
              AND (? IS NULL OR EXISTS (SELECT 1 FROM clients WHERE id=?))`,
         )
         .bind(...values, id, expected, id, Number(payments?.n || 0), clientId, clientId)

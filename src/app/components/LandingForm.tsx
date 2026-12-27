@@ -43,6 +43,7 @@ import {
 import { isLeadSaveConfirmed, isRetryableLeadStatus, queueLeadForRetry, readLeadRetryAfter, scheduleLeadRetry } from '../utils/leadRetryQueue';
 import { fetchGeoPayload } from '../utils/geoLookup';
 import { getLeadEntryPath, saveLeadContext } from '../utils/leadContext';
+import { CALCULATOR_BRIEF_READY, takeCalculatorBrief } from '../calculator/contactBrief';
 
 type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps' | 'online-schools';
 
@@ -125,6 +126,7 @@ function LandingForm({
     budget: '',
     experience: '',
     problem: '',
+    message: '',
   });
   const [hpTrap, setHpTrap] = useState('');
   const [contactMethod, setContactMethod] = useState<ContactMethod>('telegram');
@@ -152,6 +154,22 @@ function LandingForm({
     window.clearTimeout(resetTimerRef.current);
     window.clearTimeout(redirectTimerRef.current);
   }, []);
+
+  useEffect(() => {
+    const applyBrief = () => {
+      const brief = takeCalculatorBrief();
+      if (!brief) return;
+      setFormData((prev) => {
+        if (service === 'consult') {
+          return prev.problem.trim() ? prev : { ...prev, problem: brief };
+        }
+        return { ...prev, message: brief };
+      });
+    };
+    applyBrief();
+    window.addEventListener(CALCULATOR_BRIEF_READY, applyBrief);
+    return () => window.removeEventListener(CALCULATOR_BRIEF_READY, applyBrief);
+  }, [service]);
   const formViewTrackedRef = useRef(false);
   /** Человек выбрал страну сам — геолокация больше не вмешивается. */
   const phoneCountryTouchedRef = useRef(false);
@@ -267,6 +285,10 @@ function LandingForm({
         const email = formData.email.trim();
         const phone = buildFullPhone(phoneCode, formData.phone);
         const websiteDomain = extractWebsiteDomain(formData.website);
+        const calculatorBrief = (formData.message || '').trim();
+        const baseMessage = service === 'consult'
+          ? `Опыт: ${formData.experience}\nПроблема: ${formData.problem}`
+          : `Сайт: ${formData.website}\nБюджет: ${formData.budget}`;
         leadPayload = {
           ...metaBrowserContext,
           ...analyticsClientIds,
@@ -274,9 +296,9 @@ function LandingForm({
           email,
           phone,
           name: formData.name,
-          message: service === 'consult'
-            ? `Опыт: ${formData.experience}\nПроблема: ${formData.problem}`
-            : `Сайт: ${formData.website}\nБюджет: ${formData.budget}`,
+          message: service !== 'consult' && calculatorBrief
+            ? `${baseMessage}\n${calculatorBrief}`
+            : baseMessage,
           budget: formData.budget,
           website: formData.website,
           website_domain: websiteDomain,
@@ -298,7 +320,7 @@ function LandingForm({
         if (isOffline) {
           if (await queueLeadForRetry(API_ROUTES.lead, leadPayload)) {
             if (typeof scheduleLeadRetry === 'function') scheduleLeadRetry();
-            setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+            setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '', message: '' });
             setContactMethod('telegram');
             setHpTrap('');
             setAgreed(false);
@@ -318,7 +340,7 @@ function LandingForm({
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             if (await queueLeadForRetry(API_ROUTES.lead, leadPayload)) {
               if (typeof scheduleLeadRetry === 'function') scheduleLeadRetry();
-              setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+              setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '', message: '' });
               setContactMethod('telegram');
               setHpTrap('');
               setAgreed(false);
@@ -366,7 +388,7 @@ function LandingForm({
         // browser analytics API fails afterwards.
         await rememberMetaLeadIdentifiers({ email, phone, name: formData.name })
           .catch(() => console.warn('[Lead] Could not remember browser match keys'));
-        setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+        setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '', message: '' });
         setContactMethod('telegram');
         setHpTrap('');
         setAgreed(false);
@@ -411,7 +433,7 @@ function LandingForm({
         const retryAt = error instanceof Error ? (error as Error & { retryAt?: number }).retryAt : undefined;
         if (submissionStarted && retryable && leadPayload && await queueLeadForRetry(API_ROUTES.lead, leadPayload, retryAt)) {
           scheduleLeadRetry();
-          setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '' });
+          setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '', message: '' });
           setContactMethod('telegram');
           setHpTrap('');
           setAgreed(false);

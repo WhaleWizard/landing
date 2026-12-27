@@ -1,3 +1,4 @@
+import { buildSeoCacheTargets, invalidateSeoCaches, purgeCloudflareEdgeCache } from './article-cache';
 import { persistD1ArticlesSnapshot } from './articles';
 import { writeScheduleToD1 } from './d1';
 import { isMissingSchemaError } from './migration-guard';
@@ -9,8 +10,8 @@ export type AutopilotMode = 'pause' | 'steady' | 'boost';
 
 export const AUTOPILOT_MIGRATION = '0050_adaptive_publishing.sql';
 export const AUTOPILOT_HYSTERESIS_MS = 72 * 3600_000;
-/** Статьи, отложенные дальше 180 дней (например, парковка на 2027 год), автопилот не трогает. */
-export const PARKED_HORIZON_MS = 180 * 86_400_000;
+/** Статьи, отложенные дальше 240 дней (например, парковка на 2027 год), автопилот не трогает. */
+export const PARKED_HORIZON_MS = 240 * 86_400_000;
 export const PROTECTED_ARTICLE_SLUG = 'kak-meta-ads-i-google-ads-sozdayut-effektivnuyu-voronku-prodazh';
 const TITLE_SUFFIX_LEN = ' | Whale Wizard'.length;
 const GATE_MAX_FULL_TITLE_LEN = 65;
@@ -328,7 +329,7 @@ export function evaluateEditorialAutopilot(
 }
 
 /**
- * Раскладывает активную очередь (будущие статьи, кроме припаркованных >180 дн.)
+ * Раскладывает активную очередь (будущие статьи, кроме припаркованных >240 дн.)
  * под целевой режим автопилота без изменения текстов и без затрагивания вышедших статей.
  */
 export function buildAutopilotReschedulePlan(
@@ -365,7 +366,17 @@ export function buildAutopilotReschedulePlan(
   // the active queue, or move only a prefix. All dates remain untouched if
   // the entire eligible queue will not fit inside the owner's active horizon.
   const activeDays = Math.floor(PARKED_HORIZON_MS / 86_400_000) - (targetMode === 'pause' ? PAUSE_HOLD_DAYS : 1);
-  const capacity = activeDays * (targetMode === 'pause' ? 1 : targetMode === 'boost' ? settings.boostPerDay : settings.minPerDay);
+  // В режиме pause держим 7-дневную паузу и затем выходим по 1 статье/день;
+  // если активная очередь превышает activeDays (например, 400+ статей),
+  // после 7-дневной паузы возвращаемся к базовому minPerDay, чтобы ни одна
+  // статья не осталась на завтра и не улетела за горизонт парковки.
+  const pausePerDay = eligible.length <= activeDays ? 1 : Math.max(1, settings.minPerDay);
+  const perDay = targetMode === 'pause'
+    ? pausePerDay
+    : targetMode === 'boost'
+      ? settings.boostPerDay
+      : settings.minPerDay;
+  const capacity = activeDays * perDay;
   if (eligible.length > capacity) return {
     items: [], blockedSlugs, unchangedSlugs: eligible.map(a => a.slug), capacityBlocked: true,
   };
@@ -374,13 +385,13 @@ export function buildAutopilotReschedulePlan(
   if (targetMode === 'pause') {
     const startMs = nowMs + PAUSE_HOLD_DAYS * 86_400_000;
     const startDate = ownerTomorrow(startMs - 86_400_000);
-    const daysNeeded = Math.min(365, Math.max(1, eligible.length));
+    const daysNeeded = Math.min(activeDays, Math.max(1, Math.ceil(eligible.length / pausePerDay)));
     const planned = planSchedule(
       eligible.map((item) => item.slug),
       {
         startDate,
         days: daysNeeded,
-        perDay: 1,
+        perDay: pausePerDay,
         fromHour: 10,
         toHour: 20,
         shuffle: false,
@@ -391,8 +402,7 @@ export function buildAutopilotReschedulePlan(
     return { items: planned.items, blockedSlugs, unchangedSlugs: planned.overflow };
   }
 
-  const perDay = targetMode === 'boost' ? settings.boostPerDay : settings.minPerDay;
-  const daysNeeded = Math.min(365, Math.max(1, Math.ceil(eligible.length / Math.max(1, perDay))));
+  const daysNeeded = Math.min(activeDays, Math.max(1, Math.ceil(eligible.length / Math.max(1, perDay))));
   const planned = planSchedule(
     eligible.map((item) => item.slug),
     {
@@ -773,9 +783,15 @@ export async function runEditorialAutopilotCycle(
     rescheduledCount = result.scheduled.length;
     scheduleConflicts = result.skipped.length;
     if (rescheduledCount > 0) {
-      const snap = persistD1ArticlesSnapshot(env).catch(() => undefined);
-      if (options.waitUntil) options.waitUntil(snap);
-      else await snap;
+      const siteUrl = (env.SITE_URL || 'https://www.whalewzrd.com').replace(/\/+$/, '');
+      const targets = buildSeoCacheTargets(siteUrl, result.scheduled);
+      const bgWork = Promise.allSettled([
+        persistD1ArticlesSnapshot(env),
+        invalidateSeoCaches(targets),
+        purgeCloudflareEdgeCache(env, targets),
+      ]);
+      if (options.waitUntil) options.waitUntil(bgWork);
+      else await bgWork;
     }
   }
 

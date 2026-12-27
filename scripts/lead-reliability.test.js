@@ -1174,3 +1174,115 @@ test('audit remediation: public lead receipt does not disclose CRM contact histo
     assert.equal(sqlite.prepare("SELECT submissions_count FROM leads WHERE dedupe_email='enum@example.test'").get().submissions_count,2);
   } finally {sqlite.close();}
 });
+
+test('F-MP01-018: analytics and click IDs persist with consent, respect revocation, and degrade cleanly before 0053', async () => {
+  const { storeLead } = await importTypeScript('functions/_lib/leads.ts', { fresh: true });
+  const { sqlite, d1 } = createProductionLeadDatabase();
+  try {
+    await storeLead({ DB: d1 }, {
+      event_id: 'ids-1',
+      name: 'Алиса',
+      email: 'alice-ids@example.test',
+      analytics_consent: true,
+      marketing_consent: true,
+      ga_client_id: '123456.789012',
+      yandex_client_id: '9876543210',
+      utm_source: 'google',
+      utm_id: 'cmp_42',
+      gclid: 'GCLID_ALPHA',
+      wbraid: 'WBRAID_1',
+      gbraid: 'GBRAID_2',
+      yclid: 'YCLID_3',
+      fbclid: 'FBCLID_4',
+    });
+    let row = sqlite.prepare("SELECT ga_client_id, yandex_client_id, utm_id, gclid, wbraid, gbraid, yclid, fbclid FROM leads WHERE dedupe_email='alice-ids@example.test'").get();
+    assert.deepEqual({ ...row }, {
+      ga_client_id: '123456.789012',
+      yandex_client_id: '9876543210',
+      utm_id: 'cmp_42',
+      gclid: 'GCLID_ALPHA',
+      wbraid: 'WBRAID_1',
+      gbraid: 'GBRAID_2',
+      yclid: 'YCLID_3',
+      fbclid: 'FBCLID_4',
+    });
+
+    // Direct repeat submission with consents still granted preserves initial click IDs and analytics IDs.
+    await storeLead({ DB: d1 }, {
+      event_id: 'ids-2',
+      name: 'Алиса',
+      email: 'alice-ids@example.test',
+      analytics_consent: true,
+      marketing_consent: true,
+    });
+    row = sqlite.prepare("SELECT ga_client_id, yandex_client_id, utm_id, gclid, fbclid FROM leads WHERE dedupe_email='alice-ids@example.test'").get();
+    assert.equal(row.ga_client_id, '123456.789012');
+    assert.equal(row.gclid, 'GCLID_ALPHA');
+    assert.equal(row.fbclid, 'FBCLID_4');
+
+    // Revoking both consents clears persisted analytics and marketing click IDs.
+    await storeLead({ DB: d1 }, {
+      event_id: 'ids-3',
+      name: 'Алиса',
+      email: 'alice-ids@example.test',
+      analytics_consent: false,
+      marketing_consent: false,
+      ga_client_id: '999.999',
+      gclid: 'SHOULD_NOT_SAVE',
+    });
+    row = sqlite.prepare("SELECT ga_client_id, yandex_client_id, utm_id, gclid, wbraid, gbraid, yclid, fbclid FROM leads WHERE dedupe_email='alice-ids@example.test'").get();
+    assert.deepEqual({ ...row }, {
+      ga_client_id: '',
+      yandex_client_id: '',
+      utm_id: '',
+      gclid: '',
+      wbraid: '',
+      gbraid: '',
+      yclid: '',
+      fbclid: '',
+    });
+  } finally {
+    sqlite.close();
+  }
+
+  // Schema before migration 0053 continues accepting leads without error.
+  const pre = createLeadDatabase();
+  try {
+    const res = await storeLead({ DB: pre.d1 }, {
+      event_id: 'ids-pre-0053',
+      name: 'До миграции',
+      email: 'pre0053@example.test',
+      analytics_consent: true,
+      marketing_consent: true,
+      ga_client_id: '111.222',
+      gclid: 'GCLID_PRE',
+    });
+    assert.equal(res.durable, true);
+  } finally {
+    pre.sqlite.close();
+  }
+});
+
+test('F-MP01-023: recordPageStats trims both page_stats_daily and visitor_hashes_daily beyond 90 days', async () => {
+  const { recordPageStats } = await importTypeScript('functions/_lib/leads.ts', { fresh: true });
+  const { sqlite, d1 } = createProductionLeadDatabase();
+  const originalRandom = Math.random;
+  try {
+    sqlite.prepare("INSERT INTO page_stats_daily (day, page_path, views) VALUES (date('now', '-120 day'), '/old', 5)").run();
+    sqlite.prepare("INSERT INTO visitor_hashes_daily (day, visitor_hash) VALUES (date('now', '-120 day'), 'old-hash')").run();
+    sqlite.prepare("INSERT INTO page_stats_daily (day, page_path, views) VALUES (date('now', '-10 day'), '/recent', 3)").run();
+    Math.random = () => 0;
+    await recordPageStats(
+      { DB: d1, TRACKING_HMAC_SECRET: 'test-salt-only' },
+      '/meta-ads',
+      new Request('https://www.whalewzrd.com/api/pageview', { headers: { 'CF-Connecting-IP': '1.2.3.4', 'User-Agent': 'Test' } }),
+    );
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM page_stats_daily WHERE page_path='/old'").get().n, 0);
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM visitor_hashes_daily WHERE visitor_hash='old-hash'").get().n, 0);
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM page_stats_daily WHERE page_path='/recent'").get().n, 1);
+    assert.equal(sqlite.prepare("SELECT views FROM page_stats_daily WHERE page_path='/meta-ads'").get().views, 1);
+  } finally {
+    Math.random = originalRandom;
+    sqlite.close();
+  }
+});
