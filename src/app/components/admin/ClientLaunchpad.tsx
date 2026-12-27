@@ -210,33 +210,31 @@ export default function ClientLaunchpad({ clientId, clientName }: ClientLaunchpa
 
   return (
     <section className="admin-panel adm-card client-launchpad" aria-label="Чек-листы запуска рекламы">
-      <header className="adm-card__head adm-card__head--row">
-        <div>
-          <h3 className="admin-card-title flex items-center gap-2">
-            <Rocket className="w-4 h-4 text-indigo-400" aria-hidden="true" />
-            Чек-листы запуска рекламы
-          </h3>
-          <p className="admin-hint">
-            Выберите шаблон для своей кампании. У каждого свой список задач и свои отметки в этом браузере.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="adm-card__head client-launchpad__header">
+        <h3 className="admin-card-title">
+          <Rocket aria-hidden="true" />
+          Чек-листы запуска рекламы
+        </h3>
+        <p className="admin-hint">Отметки и задачи каждого шаблона хранятся в этом браузере.</p>
+        <div className="client-launchpad__actions">
           <button
             type="button"
-            className="admin-button admin-button--compact admin-button--quiet"
+            className="admin-button admin-button--compact"
             onClick={handleCopyReport}
-            title="Скопировать префлайт-отчет для клиента"
+            title="Скопировать отчёт для клиента"
+            aria-label="Скопировать отчёт для клиента"
           >
-            <Copy className="w-3.5 h-3.5" aria-hidden="true" /> Отчёт для клиента
+            <Copy aria-hidden="true" />
+            <span>Скопировать отчёт</span>
           </button>
           <button
             type="button"
-            className="admin-button admin-button--compact admin-button--quiet"
+            className="admin-button admin-button--compact admin-button--icon"
             onClick={handleResetChecklist}
-            title="Сбросить все отметки"
-            aria-label="Сбросить все отметки"
+            title="Сбросить отметки текущего шаблона"
+            aria-label="Сбросить отметки текущего шаблона"
           >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <RotateCcw aria-hidden="true" />
           </button>
         </div>
       </header>

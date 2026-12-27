@@ -283,7 +283,47 @@
 .admin-root .client-details .admin-blank__title + .admin-blank__text { margin-top: 8px; }
 .admin-root .client-details .admin-blank__text:has(> span) { max-width: 62ch; line-height: 1.6; text-wrap: balance; }
 .admin-root .client-details .admin-blank__text > span { display: block; }
-.admin-root .client-details .client-launchpad { margin: 0; padding: 20px; }
+.admin-root .client-details .client-launchpad {
+  container: client-checklist / inline-size;
+  margin: 0;
+  padding: 20px;
+}
+.admin-root .client-details .client-launchpad__header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title hint actions";
+  align-items: center;
+  gap: 6px 18px;
+}
+.admin-root .client-launchpad__header .admin-card-title { grid-area: title; }
+.admin-root .client-launchpad__header .admin-hint {
+  grid-area: hint;
+  border-inline-start: 1px solid var(--adm-border);
+  padding-inline-start: 18px;
+}
+.admin-root .client-launchpad__actions {
+  grid-area: actions;
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+}
+.admin-root .client-launchpad__actions .admin-button--icon { width: var(--adm-control-height-sm); }
+
+/* Keep actions beside the title even when opening the sidebar narrows the card. */
+@container client-checklist (max-width: 900px) {
+  .admin-root .client-details .client-launchpad__header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title actions" "hint actions";
+  }
+  .admin-root .client-launchpad__header .admin-hint { border: 0; padding: 0; }
+}
+@container client-checklist (max-width: 650px) {
+  .admin-root .client-details .client-launchpad__header { grid-template-areas: "title actions" "hint hint"; }
+}
+@container client-checklist (max-width: 510px) {
+  .admin-root .client-launchpad__actions .admin-button { width: var(--adm-control-height-sm); padding: 0; }
+  .admin-root .client-launchpad__actions .admin-button span { display: none; }
+}
 .admin-root .client-details .client-launchpad__item { gap: 14px; padding: 14px 16px; }
 .admin-root .client-details .client-launchpad__item-desc { margin-top: 6px; line-height: 1.5; }
 .admin-root .client-details .client-launchpad__item-check svg { color: var(--adm-info); }
