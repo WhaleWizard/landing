@@ -51,6 +51,7 @@ export const PAGE_LOCK_ROUTES: readonly PageLockRoute[] = [
   },
   { path: '/meta-ads', label: 'Meta Ads', group: 'Услуги', suggest: ['/cases', '/meta-apps', '/online-schools', '/google-ads', '/consult'] },
   { path: '/meta-apps', label: 'Продвижение приложений', group: 'Услуги', suggest: ['/cases', '/meta-ads', '/consult'] },
+  { path: '/reels', label: 'Создание Reels с ИИ', group: 'Услуги', suggest: ['/meta-ads', '/online-schools', '/consult'] },
   { path: '/online-schools', label: 'Продвижение онлайн-школ', group: 'Услуги', suggest: ['/cases', '/meta-ads', '/google-ads', '/consult'] },
   { path: '/google-ads', label: 'Google Ads', group: 'Услуги', suggest: ['/cases', '/meta-ads', '/consult'] },
   { path: '/consult', label: 'Консультация', group: 'Услуги', suggest: ['/cases', '/meta-ads', '/google-ads'] },

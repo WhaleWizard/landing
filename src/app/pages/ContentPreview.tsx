@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ReelsOrder, ReelsSteps } from '../components/service-heroes/ReelsSections';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import Hero, { defaultHeroContent, type HeroContent, type HeroVisual } from '../components/Hero';
 import { heroTitleTotalDurationMs } from '../components/HeroTitleEffect';
@@ -12,6 +13,9 @@ import Testimonials, {
   type TestimonialsContent,
 } from '../components/Testimonials';
 import MetaAdsEditorialHero from '../components/service-heroes/MetaAdsEditorialHero';
+import PaperServices from '../components/service-heroes/PaperServices';
+import ReelsHero from '../components/service-heroes/ReelsHero';
+import SchoolsHero from '../components/service-heroes/SchoolsHero';
 import ConsultStudioHero from '../components/service-heroes/ConsultStudioHero';
 import SEO from '../components/SEO';
 import { ABOUT_DEFAULTS, ABOUT_SECTIONS } from '../data/about';
@@ -75,6 +79,12 @@ const SERVICE_THEMES: Record<ServiceType, {
     labelClassName: 'text-[#9CA8FF]', titleGradientClassName: 'from-[#6366F1] via-[#A855F7] to-[#EC4899]',
     checkGradientClassName: 'from-[#6366F1] to-[#A855F7]', shadowClassName: 'shadow-[#6366F1]/20',
   },
+  reels: {
+    primary: '#6366F1', accent: '#A855F7', secondary: '#EC4899',
+    badgeClassName: 'bg-[#6366F1]/10 border-[#6366F1]/20', sparkleClassName: 'text-[#818CF8]',
+    labelClassName: 'text-[#9CA8FF]', titleGradientClassName: 'from-[#6366F1] via-[#A855F7] to-[#EC4899]',
+    checkGradientClassName: 'from-[#6366F1] to-[#A855F7]', shadowClassName: 'shadow-[#6366F1]/20',
+  },
   'google-ads': {
     primary: '#4285F4', accent: '#34A853', secondary: '#FBBC04',
     badgeClassName: 'bg-[#4285F4]/10 border-[#4285F4]/20', sparkleClassName: 'text-[#4285F4]',
@@ -82,14 +92,14 @@ const SERVICE_THEMES: Record<ServiceType, {
     checkGradientClassName: 'from-[#4285F4] to-[#34A853]', shadowClassName: 'shadow-[#4285F4]/20',
   },
   consult: {
-    primary: '#8B5CF6', accent: '#6366F1', secondary: '#3B82F6',
+    primary: '#6366F1', accent: '#A855F7', secondary: '#EC4899',
     badgeClassName: 'bg-primary/10 border-primary/20', sparkleClassName: 'text-primary',
     labelClassName: 'text-primary', titleGradientClassName: 'from-primary via-accent to-secondary',
     checkGradientClassName: 'from-primary to-accent', shadowClassName: 'shadow-primary/20',
   },
 };
 
-const PREVIEW_PAGES = new Set(['home', 'meta-ads', 'meta-apps', 'online-schools', 'google-ads', 'consult', 'about']);
+const PREVIEW_PAGES = new Set(['home', 'meta-ads', 'meta-apps', 'online-schools', 'reels', 'google-ads', 'consult', 'about']);
 
 /**
  * Какую картинку хиро рисует живая страница. Держать это списком, а не
@@ -105,6 +115,7 @@ const PREVIEW_HERO_VISUALS: Record<string, HeroVisual> = {
   home: 'cosmic',
   'meta-apps': 'meta-apps',
   'online-schools': 'default',
+  reels: 'default',
   'google-ads': 'default',
 };
 const PREVIEW_SECTIONS = new Set(['seo', 'hero', 'services', 'cases', 'cta', 'testimonials', 'contact', ...ABOUT_SECTIONS]);
@@ -464,6 +475,7 @@ function ContentPreviewSurface({
       className="ww-content-preview-page marketing-typography min-h-screen overflow-x-hidden bg-background text-foreground"
       style={{ ...style, pointerEvents: 'none', visibility: fontsReady ? 'visible' : 'hidden' }}
       aria-busy={!fontsReady}
+      data-paper={page === 'reels' || page === 'online-schools' || page === 'consult' ? page : undefined}
       data-preview-section={section}
       data-hero-effects={heroPhase}
     >
@@ -475,16 +487,19 @@ function ContentPreviewSurface({
       */}
       {section === 'hero' ? (
         hero && (page === 'meta-ads' ? <MetaAdsEditorialHero content={hero} />
+          : page === 'reels' ? <ReelsHero content={hero} />
+          : page === 'online-schools' ? <SchoolsHero content={hero} />
           : page === 'consult' ? <ConsultStudioHero content={hero} />
             : <Hero content={hero} visual={PREVIEW_HERO_VISUALS[page] ?? 'default'} google={page === 'google-ads'} staticMotion />)
       ) : null}
-      {section === 'services' && services ? <Services content={services} platformTone={page === 'google-ads' ? 'color' : 'white'} /> : null}
+      {section === 'services' && services ? page === 'reels' ? <ReelsSteps content={services} /> : page === 'online-schools' || page === 'consult'
+        ? <PaperServices content={services} consult={page === 'consult'} /> : <Services content={services} platformTone={page === 'google-ads' ? 'color' : 'white'} /> : null}
       {/* moreHref повторяет ссылку живой страницы: без неё в кадре не было
           кнопки «Перейти ко всем кейсам», и высота блока не сходилась. */}
       {section === 'cases' && cases ? (
         <Cases content={cases} moreHref="/cases/" staticMotion />
       ) : null}
-      {section === 'cta' && cta ? <CallToAction content={cta} /> : null}
+      {section === 'cta' && cta ? page === 'reels' ? <ReelsOrder content={cta} /> : <CallToAction content={cta} /> : null}
       {section === 'testimonials' ? (
         testimonials ? <Testimonials
           content={testimonials}

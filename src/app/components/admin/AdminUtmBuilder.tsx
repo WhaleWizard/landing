@@ -80,6 +80,7 @@ const LANDINGS: Array<{ path: string; label: string }> = [
   { path: '/google-ads', label: 'Google Ads' },
   { path: '/meta-apps', label: 'Meta Apps' },
   { path: '/consult', label: 'Консультация' },
+  { path: '/reels', label: 'Создание Reels с ИИ' },
   { path: '/online-schools', label: 'Онлайн-школы' },
   { path: '/calculator', label: 'Калькулятор бюджета' },
   { path: '/roi-calculator', label: 'Калькулятор ROI' },

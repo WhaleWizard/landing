@@ -5,6 +5,7 @@ export const SITE_CONTENT_KEYS = [
   'service:meta-ads',
   'service:meta-apps',
   'service:online-schools',
+  'service:reels',
   'service:google-ads',
   'service:consult',
   'site:faq',
@@ -335,7 +336,7 @@ export async function loadPublishedSiteContent({
     fetchImpl,
     timeoutMs: effectiveTimeoutMs,
     buildToken,
-    allowUnknownKey: (key === 'site:about' || key === 'service:online-schools') && !previous[key],
+    allowUnknownKey: (key === 'site:about' || key === 'service:online-schools' || key === 'service:reels') && !previous[key],
   })));
 
   let successfulRequests = 0;

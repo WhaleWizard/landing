@@ -146,6 +146,7 @@ mustContain('Client service content ids and dedupe ids', files.consent, [
     "content_ids: ['meta-ads']",
   "content_ids: ['meta-apps']",
   "content_ids: ['online-schools']",
+  "content_ids: ['reels']",
   "content_ids: ['google-ads']",
   "content_ids: ['consult']",
   "content_ids: ['home']",

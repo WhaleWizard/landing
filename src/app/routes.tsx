@@ -20,6 +20,8 @@ import {
   loadBlogPage,
   loadCalculator,
   loadCasesPage,
+  loadReelsHero,
+  loadSchoolsHero,
   loadConsultStudioHero,
   loadContentPreview,
   loadCookiePolicy,
@@ -142,8 +144,9 @@ const MetaAppsPage = lazyServiceLanding('meta-apps', [
   loadHero,
   loadMetaAppsHeroVisual,
 ]);
+const ReelsPage = lazyServiceLanding('reels', [loadReelsHero]);
 const OnlineSchoolsPage = lazyServiceLanding('online-schools', [
-  loadHero,
+  loadSchoolsHero,
 ]);
 
 
@@ -222,6 +225,16 @@ function LazyWrapper({ children, fallback }: { children: React.ReactNode; fallba
   );
 }
 
+// Full document entries otherwise share 'default' in the router's session
+// storage. Opening another service anchor could restore the previous form.
+function scrollEntryKey({ key, pathname, hash }: { key: string; pathname: string; hash: string }) {
+  if (key === 'default' && /^\/(?:online-schools|consult|reels)\/?$/.test(pathname)
+      && /^#(?:services|process|cases|about|contact|styles|examples)$/.test(hash)) {
+    return pathname + hash;
+  }
+  return key;
+}
+
 function InstantScrollRestoration() {
   const location = useLocation();
 
@@ -262,7 +275,7 @@ function InstantScrollRestoration() {
     };
   }, [location.key]);
 
-  return <ScrollRestoration />;
+  return <ScrollRestoration getKey={scrollEntryKey} />;
 }
 
 /**
@@ -562,6 +575,7 @@ export const routes: RouteObject[] = [
       { path: 'marketing-glossary', element: <LazyWrapper><MarketingGlossaryPage /></LazyWrapper> },
       { path: 'meta-ads', element: <LazyWrapper><MetaAdsPage /></LazyWrapper> },
       { path: 'meta-apps', element: <LazyWrapper><MetaAppsPage /></LazyWrapper> },
+      { path: 'reels', element: <LazyWrapper><ReelsPage /></LazyWrapper> },
       { path: 'online-schools', element: <LazyWrapper><OnlineSchoolsPage /></LazyWrapper> },
       { path: 'google-ads', element: <LazyWrapper><GoogleAdsPage /></LazyWrapper> },
       { path: 'consult', element: <LazyWrapper><ConsultPage /></LazyWrapper> },

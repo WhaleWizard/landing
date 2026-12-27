@@ -128,6 +128,7 @@ const PAGES: Array<{ value: EditorPage; label: string; path: string; key: string
   { value: 'about', label: 'Обо мне', path: '/about/', key: ABOUT_CONTENT_KEY },
   { value: 'meta-ads', label: 'Meta Ads', path: '/meta-ads', key: 'service:meta-ads' },
   { value: 'meta-apps', label: 'Meta Apps', path: '/meta-apps', key: 'service:meta-apps' },
+  { value: 'reels', label: 'Reels с ИИ', path: '/reels', key: 'service:reels' },
   { value: 'online-schools', label: 'Онлайн-школы', path: '/online-schools', key: 'service:online-schools' },
   { value: 'google-ads', label: 'Google Ads', path: '/google-ads', key: 'service:google-ads' },
   { value: 'consult', label: 'Консультация', path: '/consult', key: 'service:consult' },
@@ -256,6 +257,7 @@ function homeDefaults(): EditableContent {
 function serviceDefaults(service: ServiceType): EditableContent {
   const source = pageConfigs[service];
   return {
+    ...(source.hiddenSections ? {hiddenSections: [...source.hiddenSections]} : {}),
     seo: { title: source.seo.title, description: source.seo.description },
     hero: {
       badge: source.hero.badge || '',
@@ -316,6 +318,16 @@ function editableDefaults(page: EditorPage): EditableContent {
 
 function normalizeStored(page: EditorPage, raw: Record<string, unknown> | undefined): Record<string, unknown> {
   if (!raw) return {};
+  if (page === 'consult' && raw.hero && typeof raw.hero === 'object') {
+    const hero = raw.hero as Record<string, unknown>;
+    const stats = hero.stats;
+    // A short legacy list still renders the default fee or plan. Keep those
+    // same fields editable without replacing any existing values.
+    const defaults = pageConfigs.consult.hero.stats;
+    if (Array.isArray(stats) && defaults && stats.length < defaults.length) {
+      return { ...raw, hero: { ...hero, stats: [...stats, ...defaults.slice(stats.length)] } };
+    }
+  }
   if (page !== 'home') return raw;
   return { ...raw, cta: raw.callToAction || raw.cta };
 }
@@ -372,11 +384,14 @@ export function validateEditableContent(content: EditableContent, page?: EditorP
     return { section: 'hero', message: 'у каждой цифры хиро должны быть значение и подпись' };
   }
   if (!content.services.cards.length || content.services.cards.some((card) => (
-    blank(card.title) || blank(card.description) || !card.features.length || card.features.some(blank)
+    blank(card.title) || blank(card.description)
+    || (page !== 'reels' && (!card.features.length || card.features.some(blank)))
   ))) {
-    return { section: 'services', message: 'заполните название, описание и пункты каждой карточки услуги' };
+    return { section: 'services', message: page === 'reels' ? 'заполните название и описание каждого этапа' : 'заполните название, описание и пункты каждой карточки услуги' };
   }
-  if (content.cases.items.length !== 4 || content.cases.items.some((item) => (
+  // Reels starts with no case studies. A visible case grid still needs all four cards.
+  const emptyReelsCases = page === 'reels' && content.hiddenSections?.includes('cases') && !content.cases.items.length;
+  if ((!emptyReelsCases && content.cases.items.length !== 4) || content.cases.items.some((item) => (
     blank(item.title) || blank(item.category) || blank(item.description)
     || item.stats.some((stat) => blank(stat.value) || blank(stat.label))
   ))) {
@@ -1514,6 +1529,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
   onRegisterLeaveGuard?: (guard: LeaveGuard | null) => void;
 }) {
   const [page, setPage] = useState<EditorPage>('home');
+  const paper = page === 'reels' || page === 'online-schools' || page === 'consult';
   const [content, setContent] = useState<EditableContent>(() => editableDefaults('home'));
   const [section, setSection] = useState<SectionPayload | null>(null);
   const [versions, setVersions] = useState<VersionRow[]>([]);
@@ -2312,12 +2328,12 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                             <Field id={`hero-line-${index}`} label="Текст" value={line.text} maxLength={180} onChange={(value) => update(['hero', 'titleLines', index, 'text'], value)} />
                             <AdminSelect label="Выделение" value={line.tone || 'default'} options={[{ value: 'default', label: 'Обычная' }, { value: 'accent', label: 'Акцент' }, { value: 'supporting', label: 'Поддерживающая' }]} onValueChange={(value) => update(['hero', 'titleLines', index, 'tone'], value === 'default' ? undefined : value)} />
                           </div>
-                          <TitleLineStyleControls
+                          {!paper && <TitleLineStyleControls
                             line={line}
                             blockFont={content.hero.typography?.titleFont ?? 'auto'}
                             blockEffect={content.hero.titleAnimation?.effect ?? 'none'}
                             onChange={(patch) => update(['hero', 'titleLines', index], { ...line, ...patch })}
-                          />
+                          />}
                         </div>
                       ))}
                       <div className="admin-content-statuses">
@@ -2329,6 +2345,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   </div>
                 )}
                 <StringListEditor label="Абзацы под заголовком" singular="Абзац" values={content.hero.paragraphs} maxItems={3} maxLength={900} onChange={(value) => update(['hero', 'paragraphs'], value)} />
+                {!paper && <>
                 <div className="admin-field admin-field--wide">
                   <div className="admin-label-row"><span className="admin-label">Подтверждённые цифры</span><span className="admin-char-count">{content.hero.stats.length}/4</span></div>
                   <div className="admin-list-editor">
@@ -2349,11 +2366,19 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                   <span className="admin-hint">Публикуйте только цифры, подтверждённые кейсом или&nbsp;рекламным&nbsp;кабинетом.</span>
                 </div>
                 <HeroEffectControls value={content.hero.titleAnimation} onReplay={() => setReplayKey((v) => v + 1)} onChange={(next) => update(['hero', 'titleAnimation'], next)} />
+                </>}
+                {page === 'consult' && content.hero.stats.length >= 3 && (
+                  <div className="admin-form-grid">
+                    <Field id="hero-price" label="Стоимость встречи" value={content.hero.stats[0].value} maxLength={40} onChange={value => update(['hero', 'stats', 0, 'value'], value)} />
+                    <Field id="hero-time" label="Продолжительность встречи" value={content.hero.stats[0].label} maxLength={80} onChange={value => update(['hero', 'stats', 0, 'label'], value)} />
+                    <Field id="hero-days" label="Срок плана" value={content.hero.stats[2].value} maxLength={40} onChange={value => update(['hero', 'stats', 2, 'value'], value)} />
+                  </div>
+                )}
                 {renderTypography('hero', content.hero.typography, 'hero', content.hero.titleLines[0]?.text || content.hero.titlePrefix)}
               </div> : null}
 
               {activeSection === 'services' ? <div className="admin-stack admin-stack--lg">
-                <div className="admin-form-grid"><Field id="services-badge" label="Бейдж" value={content.services.badge} maxLength={120} onChange={(value) => update(['services', 'badge'], value)} /><Field id="services-prefix" label="Заголовок" value={content.services.titlePrefix} maxLength={180} onChange={(value) => update(['services', 'titlePrefix'], value)} /><Field id="services-accent" label="Акцент заголовка" value={content.services.titleAccent} maxLength={220} onChange={(value) => update(['services', 'titleAccent'], value)} /><Field id="services-description" label="Описание блока" value={content.services.description} multiline maxLength={900} onChange={(value) => update(['services', 'description'], value)} /></div>
+                <div className="admin-form-grid">{page !== 'reels' && <Field id="services-badge" label="Бейдж" value={content.services.badge} maxLength={120} onChange={(value) => update(['services', 'badge'], value)} />}<Field id="services-prefix" label="Заголовок" value={content.services.titlePrefix} maxLength={180} onChange={(value) => update(['services', 'titlePrefix'], value)} /><Field id="services-accent" label="Акцент заголовка" value={content.services.titleAccent} maxLength={220} onChange={(value) => update(['services', 'titleAccent'], value)} />{page !== 'reels' && <Field id="services-description" label="Описание блока" value={content.services.description} multiline maxLength={900} onChange={(value) => update(['services', 'description'], value)} />}</div>
                 <div className="admin-field admin-field--wide">
                   <div className="admin-label-row"><span className="admin-label">Карточки услуг</span><span className="admin-char-count">{content.services.cards.length}/8</span></div>
                   <div className="admin-list-editor">
@@ -2371,15 +2396,15 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                           initialOpen={index === 0}
                           summary={<><span>{card.title || 'Новая карточка услуги'}</span><ChevronRight aria-hidden="true" /></>}
                         >
-                          <div className="admin-form-grid"><Field id={`service-title-${index}`} label="Название" value={card.title} maxLength={160} onChange={(value) => update(['services', 'cards', index, 'title'], value)} /><Field id={`service-description-${index}`} label="Описание" value={card.description} multiline maxLength={700} onChange={(value) => update(['services', 'cards', index, 'description'], value)} /><StringListEditor label="Что входит" singular="Пункт" values={card.features} maxItems={8} maxLength={120} onChange={(value) => update(['services', 'cards', index, 'features'], value)} /></div>
+                          <div className="admin-form-grid"><Field id={`service-title-${index}`} label="Название" value={card.title} maxLength={160} onChange={(value) => update(['services', 'cards', index, 'title'], value)} /><Field id={`service-description-${index}`} label="Описание" value={card.description} multiline maxLength={700} onChange={(value) => update(['services', 'cards', index, 'description'], value)} />{page !== 'reels' && <StringListEditor label="Что входит" singular="Пункт" values={card.features} maxItems={8} maxLength={120} onChange={(value) => update(['services', 'cards', index, 'features'], value)} />}</div>
                         </AdminDisclosure>
                       </div>
                     ))}
-                    <AddItemButton label="Добавить карточку" count={content.services.cards.length} maxItems={8} onAdd={() => update(['services', 'cards'], [...content.services.cards, { title: '', description: '', features: [''], visualSlot: content.services.cards.length % editableDefaults(page).services.cards.length }])} />
+                    <AddItemButton label="Добавить карточку" count={content.services.cards.length} maxItems={8} onAdd={() => update(['services', 'cards'], [...content.services.cards, { title: '', description: '', features: page === 'reels' ? [] : [''], visualSlot: content.services.cards.length % editableDefaults(page).services.cards.length }])} />
                   </div>
                 </div>
 
-                <div className="admin-field admin-field--wide">
+                {page !== 'reels' && <div className="admin-field admin-field--wide">
                   <div className="admin-label-row">
                     <span className="admin-label">Разбор «{content.services.detailed.title || 'Как я работаю'}»</span>
                     <span className="admin-char-count">{content.services.detailed.sections.length}/8</span>
@@ -2431,7 +2456,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                     />
                   </div>
                   <span className="admin-hint">Значок слева от заголовка закреплён за позицией раздела и меняется вместе с порядком.</span>
-                </div>
+                </div>}
                 {renderTypography('services', content.services.typography, 'section', `${content.services.titlePrefix} ${content.services.titleAccent}`.trim())}
               </div> : null}
 
@@ -2496,7 +2521,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                             category: '',
                             description: '',
                             stats: [],
-                            visualSlot: visualSlot >= 0 ? visualSlot : content.cases.items.length % sourceItems.length,
+                            visualSlot: visualSlot >= 0 ? visualSlot : content.cases.items.length % (sourceItems.length || 4),
                           }]);
                         }}
                       />
@@ -2506,7 +2531,7 @@ export default function AdminContentControl({ password, onRegisterLeaveGuard }: 
                 {renderTypography('cases', content.cases.typography, 'section', `${content.cases.titlePrefix} ${content.cases.titleAccent}`.trim())}
               </div> : null}
 
-              {activeSection === 'cta' ? <div className="admin-stack admin-stack--lg"><div className="admin-form-grid"><Field id="cta-badge" label="Бейдж" value={content.cta.badge} maxLength={120} onChange={(value) => update(['cta', 'badge'], value)} /><Field id="cta-title" label="Заголовок" value={content.cta.title} maxLength={260} onChange={(value) => update(['cta', 'title'], value)} /><Field id="cta-description" label="Описание" value={content.cta.description} multiline maxLength={900} onChange={(value) => update(['cta', 'description'], value)} /><Field id="cta-button" label="Кнопка" value={content.cta.button} maxLength={80} onChange={(value) => update(['cta', 'button'], value)} /></div>{renderTypography('cta', content.cta.typography, 'cta', content.cta.title)}</div> : null}
+              {activeSection === 'cta' ? <div className="admin-stack admin-stack--lg"><div className="admin-form-grid">{page !== 'reels' && <Field id="cta-badge" label="Бейдж" value={content.cta.badge} maxLength={120} onChange={(value) => update(['cta', 'badge'], value)} />}<Field id="cta-title" label="Заголовок" value={content.cta.title} maxLength={260} onChange={(value) => update(['cta', 'title'], value)} />{page !== 'reels' && <Field id="cta-description" label="Описание" value={content.cta.description} multiline maxLength={900} onChange={(value) => update(['cta', 'description'], value)} />}<Field id="cta-button" label="Кнопка" value={content.cta.button} maxLength={80} onChange={(value) => update(['cta', 'button'], value)} /></div>{renderTypography('cta', content.cta.typography, 'cta', content.cta.title)}</div> : null}
 
               {activeSection === 'testimonials' && content.testimonials ? <div className="admin-stack admin-stack--lg">
                 <div className="admin-form-grid"><Field id="testimonials-badge" label="Бейдж" value={content.testimonials.badge} maxLength={120} onChange={(value) => update(['testimonials', 'badge'], value)} /><Field id="testimonials-prefix" label="Заголовок" value={content.testimonials.titlePrefix} maxLength={180} onChange={(value) => update(['testimonials', 'titlePrefix'], value)} /><Field id="testimonials-accent" label="Акцент заголовка" value={content.testimonials.titleAccent} maxLength={220} onChange={(value) => update(['testimonials', 'titleAccent'], value)} /><Field id="testimonials-description" label="Описание" value={content.testimonials.description} multiline maxLength={900} onChange={(value) => update(['testimonials', 'description'], value)} /></div>

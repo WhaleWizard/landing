@@ -1,5 +1,5 @@
-import { Fragment, memo, Suspense, useCallback, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
-import { m, useReducedMotion } from 'motion/react';
+import { Fragment, memo, Suspense, useCallback, useRef, useEffect, useState, startTransition, type CSSProperties, type ReactNode } from 'react';
+import { m } from 'motion/react';
 import { ArrowRight, TrendingUp, Target, Zap, BarChart3, Sparkles, Braces, Database } from 'lucide-react';
 import { Button } from './ui/button';
 import { useScrollTo } from './hooks/useScrollTo';
@@ -29,6 +29,21 @@ export type { HeroTitleLine } from './HeroTitleEffect';
 import { preloadable } from '../utils/preloadable';
 import { loadCosmicHeroScene, loadMetaAppsHeroVisual } from '../utils/heroVisualPreload';
 import { PlatformMark, PlatformStrip } from './brand/PlatformMark';
+
+// A synchronous media update can replace the still-hydrating lazy scene.
+function useHeroReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
+    const update = () => startTransition(() => setReduced(media.matches));
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+  return reduced;
+}
+
 
 const MetaAppsHeroVisual = preloadable(loadMetaAppsHeroVisual);
 const CosmicHeroScene = preloadable(loadCosmicHeroScene);
@@ -900,7 +915,7 @@ function Hero({
 }) {
   const content = useSiteSection(contentKey, 'hero', contentProp);
   const sectionRef     = useRef<HTMLElement>(null);
-  const prefersReduced = useReducedMotion();
+  const prefersReduced = useHeroReducedMotion();
   const { scrollToWhenReady } = useScrollTo();
 
   const scrollToContact = useCallback(() => {

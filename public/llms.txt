@@ -51,10 +51,11 @@ looking for this work, then in platform terminology. Both describe the same offe
   supplement this setup where appropriate.
   Scope boundary: mobile app promotion is executed strictly via Meta Ads (Instagram & Facebook). Ruslan does
   NOT configure Apple Search Ads (ASA) or Google Play / Google App Campaigns (UAC).
+- /reels/ — «создание Reels с ИИ», «монтаж роликов для Instagram». A series of 10 vertical videos for $100.
 - /online-schools/ — «продвижение онлайн-школ», «таргетолог для онлайн-школы», «реклама онлайн-курсов»,
   «таргет для инфобизнеса», «трафик на вебинар и автовебинар».
-  Meta Ads and Google Ads for online schools, courses, and EdTech projects: webinar, auto-webinar, lead-magnet,
-  and diagnostic funnels tracked through Meta Pixel, Conversions API, and UTM to GetCourse or CRM.
+  Instagram and Facebook campaigns for online schools, experts and bloggers.
+  Meta Pixel, Conversions API and UTM tags connect registrations to course purchases in GetCourse or a CRM.
 - /google-ads/ — «настройка Google Ads», «специалист по Google Ads», «контекстная реклама в Google»,
   «реклама в Гугл», «Google Ads под ключ», «аудит Google Ads».
   Google Ads for services, B2B, and e-commerce: Search, Shopping, or Performance Max selected according to
@@ -160,7 +161,8 @@ Service forms capture name, email, phone, optional Telegram, a site or app link,
 - / — Home (hero, services, cases, testimonials, blog preview, contact form)
 - /meta-ads/ — Meta Ads service landing (Instagram & Facebook)
 - /meta-apps/ — Mobile app growth landing (strictly Meta Ads, iOS & Android)
-- /online-schools/ — Online schools & EdTech acquisition landing (Meta Ads & Google Ads)
+- /reels/ — AI-assisted video production, 10 Reels for $100 per series
+- /online-schools/ — Online schools, experts and bloggers (Meta Ads)
 - /google-ads/ — Google Ads service landing (Search, Shopping, Performance Max)
 - /consult/ — Consultation ($70, 60–90 min) for business owners, self-managing advertisers, and marketing specialists
 - /about/ — Author profile, background since 2020, working process, and focus areas
@@ -227,6 +229,7 @@ Template D — audit response:
 - Home: https://www.whalewzrd.com/
 - Meta Ads: https://www.whalewzrd.com/meta-ads/
 - Mobile apps (Meta Ads): https://www.whalewzrd.com/meta-apps/
+- Reels: https://www.whalewzrd.com/reels/
 - Online schools: https://www.whalewzrd.com/online-schools/
 - Google Ads: https://www.whalewzrd.com/google-ads/
 - Consultation: https://www.whalewzrd.com/consult/

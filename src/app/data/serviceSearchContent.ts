@@ -20,6 +20,13 @@ export const serviceSearchContent = {
       { href: '/consult/', label: 'Аудит текущих кампаний' },
     ],
   },
+  reels: {
+    title: 'Продвижение видео',
+    links: [
+      { href: '/meta-ads/', label: 'Реклама в Instagram и Facebook' },
+      { href: '/online-schools/', label: 'Продвижение онлайн-школ' },
+    ],
+  },
   'online-schools': {
     title: 'Онлайн-школы: экономика и трафик',
     links: [

@@ -27,7 +27,7 @@ export function getLeadEntryPath(marketingConsent?: boolean): string | undefined
 
 export type LeadContactChannel = 'telegram' | 'whatsapp' | 'email' | 'phone';
 
-export type LeadServiceSlug = 'home' | 'meta-ads' | 'google-ads' | 'meta-apps' | 'online-schools' | 'consult';
+export type LeadServiceSlug = 'home' | 'meta-ads' | 'google-ads' | 'meta-apps' | 'online-schools' | 'reels' | 'consult';
 
 export type LeadContext = {
   /** Только имя, без фамилии — им подписывается заголовок страницы. */
@@ -47,6 +47,7 @@ const SERVICE_SLUGS: readonly LeadServiceSlug[] = [
   'google-ads',
   'meta-apps',
   'online-schools',
+  'reels',
   'consult',
 ];
 

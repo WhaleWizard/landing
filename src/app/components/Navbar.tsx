@@ -32,6 +32,12 @@ const TelegramMenuIcon: NavIconComponent = ({ className }) => (
 );
 
 const NAV_ICONS: Record<string, NavIconComponent> = {
+  'Темы': Layers,
+  'Как проходит': ChartSpline,
+  'Обо мне': MessageSquareQuote,
+  'Примеры': BookOpenText,
+  'Стили': Layers,
+  'Как работаю': ChartSpline,
   'Услуги': Layers,
   'Кейсы': ChartSpline,
   'Все кейсы': ChartSpline,
@@ -45,6 +51,12 @@ const NAV_ICONS: Record<string, NavIconComponent> = {
 
 function getNavItemSubtitle(label: string, variant: NavbarVariant): string {
   switch (label) {
+    case 'Темы': return 'Вопросы для разбора';
+    case 'Как проходит': return 'От запроса до плана';
+    case 'Обо мне': return 'Опыт и подход';
+    case 'Примеры': return 'Посмотреть видеоэскизы';
+    case 'Стили': return 'Четыре варианта оформления';
+    case 'Как работаю': return 'От идеи до монтажа';
     case 'Услуги':
       if (variant === 'service') return 'Что входит в работу';
       if (variant === 'content') return 'На главную';
@@ -71,6 +83,7 @@ function getNavItemSubtitle(label: string, variant: NavbarVariant): string {
 }
 
 interface NavbarProps {
+  paper?: 'reels' | 'consult' | 'online-schools';
   variant?: NavbarVariant;
   /**
    * Страница, которой принадлежат якорные пункты меню, и куда ведёт логотип.
@@ -98,7 +111,7 @@ type NavItem = {
   href?: string;
 };
 
-function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
+function Navbar({ paper, variant = 'home', sectionsPath = '/' }: NavbarProps) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // Тап по кнопке меню, сделанный до запуска приложения, запомнил стартовый
@@ -172,7 +185,8 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
     const scrollNow = () => {
       const element = document.getElementById(id);
       if (!element) return false;
-      const yOffset = -80;
+      const masthead = element.closest('main[data-paper]')?.querySelector('.ww-public-navbar');
+      const yOffset = masthead ? -masthead.getBoundingClientRect().height - 8 : -80;
       const y = element.getBoundingClientRect().top + window.scrollY + yOffset;
       window.scrollTo({ top: y, behavior: preferredScrollBehavior() });
       return true;
@@ -194,6 +208,13 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
     };
 
     const performNavigation = () => {
+      // The router waits for deferred predecessors to mount before aligning
+      // the target. Their skeleton heights may change during a long jump.
+      if (variant === 'service' && paper &&
+          ['contact','services','cases','about','process','examples','styles'].includes(id)) {
+        navigate({ pathname: location.pathname, search: location.search, hash: '#' + id }, { state: location.state });
+        return;
+      }
       if (scrollNow()) return;
 
       if (variant === 'service') {
@@ -224,17 +245,26 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
     }
 
     performNavigation();
-  }, [isMobileMenuOpen, location.pathname, navigate, sectionsPath, variant]);
+  }, [isMobileMenuOpen, location.pathname, location.search, location.state, navigate, paper, sectionsPath, variant]);
 
   // Логотип на контентных страницах ведёт не всегда на главную: со страницы
   // благодарности — назад на лендинг, с которого пришла заявка.
+  const logoLeadsHome = variant === 'content' || Boolean(paper);
   const homeLabel = sectionsPath === '/'
     ? 'Whale Wizard — на главную'
     : 'Whale Wizard — вернуться на страницу, с которой вы пришли';
 
   const isHiddenInNav = useIsPathHiddenInNav();
   const visible = useLandingVisibility();
-  const allNavItems: NavItem[] = variant === 'service'
+  const allNavItems: NavItem[] = paper === 'reels' ? [
+    { label: 'Примеры', action: () => scrollToSection('examples') },
+    { label: 'Стили', action: () => scrollToSection('styles') },
+    { label: 'Как работаю', anchor: 'services', action: () => scrollToSection('services') },
+  ] : paper === 'consult' ? [
+    { label: 'Темы', anchor: 'services', action: () => scrollToSection('services') },
+    { label: 'Как проходит', anchor: 'services', action: () => scrollToSection('process') },
+    { label: 'Обо мне', href: '/about/', routePath: '/about', preloadRoute: '/about', action: () => { navigate('/about/', { state: withReturnTo(location) }); setIsMobileMenuOpen(false); } },
+  ] : variant === 'service'
     ? [
       { label: 'Услуги', anchor: 'services', action: () => scrollToSection('services') },
       { label: 'Кейсы', anchor: 'cases', action: () => scrollToSection('cases') },
@@ -290,15 +320,15 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
             {/* Логотип */}
-            <div className="relative flex-shrink-0" data-route-preload={variant === 'content' ? sectionsPath : undefined}>
+            <div className="relative flex-shrink-0" data-route-preload={logoLeadsHome ? sectionsPath : undefined}>
               <span aria-hidden="true" className="ww-nav-brand-halo pointer-events-none" />
               <div className="ww-nav-brand-wrap relative">
                 <BrandLogo
-                  onClick={() => variant === 'content'
+                  onClick={() => logoLeadsHome
                     ? navigate(sectionsPath, { state: withReturnTo(location) })
                     : scrollToSection('hero')}
                   priority
-                  ariaLabel={variant === 'content' ? homeLabel : 'Whale Wizard — к началу страницы'}
+                  ariaLabel={logoLeadsHome ? homeLabel : 'Whale Wizard — к началу страницы'}
                 />
               </div>
             </div>
@@ -353,10 +383,10 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
                       type="button"
                       onClick={() => scrollToSection('contact')}
                       data-route-preload={undefined}
-                      className="bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
+                      className="ww-nav-action bg-gradient-to-r from-primary to-accent hover:opacity-90 transition-all group relative overflow-hidden shadow-lg shadow-primary/30"
                     >
                       <span aria-hidden="true" className="block absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 pointer-events-none" />
-                      <span className="relative">Обсудить проект</span>
+                      <span className="relative">{paper === 'consult' ? 'Записаться ↗' : paper === 'reels' ? 'Обсудить проект ↗' : 'Обсудить проект'}</span>
                     </Button>
                   )}
                 </div>
@@ -447,16 +477,16 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2.5 min-[380px]:px-4.5 min-[380px]:pt-5 min-[380px]:pb-4" data-route-preload={variant === 'content' ? sectionsPath : undefined}>
+              <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2.5 min-[380px]:px-4.5 min-[380px]:pt-5 min-[380px]:pb-4" data-route-preload={logoLeadsHome ? sectionsPath : undefined}>
                 <BrandLogo
                   onClick={() => {
                     setIsMobileMenuOpen(false);
-                    if (variant === 'content') navigate(sectionsPath, { state: withReturnTo(location) });
+                    if (logoLeadsHome) navigate(sectionsPath, { state: withReturnTo(location) });
                     else scrollToSection('hero');
                   }}
                   markSize={36}
                   anchor={false}
-                  ariaLabel={variant === 'content' ? homeLabel : 'Whale Wizard — к началу страницы'}
+                  ariaLabel={logoLeadsHome ? homeLabel : 'Whale Wizard — к началу страницы'}
                 />
                 <button
                   type="button"
@@ -597,11 +627,11 @@ function Navbar({ variant = 'home', sectionsPath = '/' }: NavbarProps) {
                     }}
                     data-route-preload={variant === 'content' ? sectionsPath : undefined}
                     size="lg"
-                    className="group relative h-[46px] min-[380px]:h-[52px] w-full overflow-hidden rounded-[14px] min-[380px]:rounded-[15px] bg-gradient-to-r from-primary to-accent text-[15px] min-[380px]:text-[15.5px] font-semibold text-white shadow-[0_14px_30px_-6px_rgba(139,92,246,0.48),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all hover:opacity-95"
+                    className="ww-nav-mobile-action group relative h-[46px] min-[380px]:h-[52px] w-full overflow-hidden rounded-[14px] min-[380px]:rounded-[15px] bg-gradient-to-r from-primary to-accent text-[15px] min-[380px]:text-[15.5px] font-semibold text-white shadow-[0_14px_30px_-6px_rgba(139,92,246,0.48),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all hover:opacity-95"
                   >
                     <span aria-hidden="true" className="pointer-events-none block absolute inset-0 translate-x-[-100%] bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-1000 group-hover:translate-x-[100%]" />
                     <span className="relative inline-flex items-center gap-2">
-                      Обсудить проект
+                      {paper === 'consult' ? 'Записаться' : 'Обсудить проект'}
                       <ArrowRight aria-hidden="true" className="h-[17px] w-[17px]" strokeWidth={1.85} />
                     </span>
                   </Button>

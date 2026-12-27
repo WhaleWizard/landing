@@ -149,7 +149,7 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(sectionContent.typography), { minFontSize: 16 });
   const serviceCards = sectionContent.cards;
   const hidden = useIsPathHiddenInNav();
-  const landings = [['/meta-ads/', 'Meta Ads'], ['/google-ads/', 'Google Ads'], ['/meta-apps/', 'Мобильные приложения'], ['/online-schools/', 'Онлайн-школы'], ['/consult/', 'Консультация']].filter(([to]) => !hidden(to));
+  const landings = [['/meta-ads/', 'Meta Ads'], ['/google-ads/', 'Google Ads'], ['/meta-apps/', 'Мобильные приложения'], ['/online-schools/', 'Онлайн-школы'], ['/reels/', 'Reels с ИИ'], ['/consult/', 'Консультация']].filter(([to]) => !hidden(to));
   const modalContent = sectionContent.detailed;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -470,6 +470,11 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
               ))}
             </div>
           </div>
+          )}
+          {contentKey === 'site:home' && landings.length > 0 && (
+            <nav aria-label="Все услуги" className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-1 border-t border-border pt-4">
+              {landings.map(([to,label]) => <Link key={to} to={to} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-foreground hover:text-primary-text">{label} <span aria-hidden="true" className="text-primary-text">↗</span></Link>)}
+            </nav>
           )}
         </div>
       </section>

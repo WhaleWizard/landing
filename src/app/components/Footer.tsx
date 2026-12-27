@@ -1,28 +1,25 @@
 import { memo, useCallback, useEffect, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
-import { GraduationCap, MessageCircle } from 'lucide-react';
+import { Clapperboard, GraduationCap, MessageCircle } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { openCookieSettings, trackContact } from '../consent/consent';
 import { withReturnTo } from '../utils/siteNavigation';
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
 import { useLandingVisibility } from '../hooks/useLandingVisibility';
+import { usePaperSection } from '../hooks/usePaperAnchor';
 import { preferredScrollBehavior } from '../utils/motionPreference';
 import WhaleMark from './brand/WhaleMark';
 import { PlatformMark } from './brand/PlatformMark';
 
 const PlexusBackdrop = lazy(() => import('./PlexusBackdrop'));
 
-const footerHeadingClass = 'font-semibold mb-4 flex items-center gap-2';
-const footerListClass = 'space-y-2 text-sm font-semibold text-muted-foreground';
-// Область нажатия у ссылок подвала была 19 px в высоту при зазоре 8–9 px:
-// попасть пальцем на телефоне трудно, а свой же чек-лист проекта требует
-// минимум 24 px. Отступ добавлен внутрь ссылки и тут же скомпенсирован
-// отрицательным внешним отступом — расстояние между строками и вся вёрстка
-// остаются прежними, увеличивается только площадь, которая ловит палец.
-const footerLinkClass = 'font-semibold hover:text-primary transition-colors inline-flex items-center min-h-11 sm:min-h-0 sm:py-[3px] sm:-my-[3px]';
+const footerHeadingClass = 'font-semibold mb-1.5 sm:mb-4 flex items-center gap-2';
+const footerListClass = 'text-sm font-semibold text-muted-foreground';
+// Весь шаг строки входит в ссылку, соседние области не перекрываются.
+const footerLinkClass = 'font-semibold hover:text-primary transition-colors inline-flex align-middle items-center min-h-8 sm:min-h-[30px]';
 const footerContactLinkClass =
   'flex min-h-11 sm:min-h-0 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary transition-colors group';
 const footerLegalLinkClass =
-  'inline-flex min-h-11 sm:min-h-0 sm:h-5 py-1 sm:py-0 items-center text-sm font-semibold leading-none hover:text-primary transition-colors relative group';
+  'inline-flex min-h-8 justify-center sm:min-h-0 sm:h-5 items-center text-[13px] sm:text-sm font-semibold leading-tight hover:text-primary transition-colors relative group';
 
 function FooterServiceLabel({ label, icon }: { label: string; icon: ReactNode }) {
   return (
@@ -38,7 +35,9 @@ function FooterServiceLabel({ label, icon }: { label: string; icon: ReactNode })
 function Footer() {
   const navigate = useNavigate();
   const location = useLocation();
-  const platformTone = location.pathname.replace(/\/$/, '') === '/google-ads' ? 'color' : 'white';
+  const follow = usePaperSection();
+  const currentPath = location.pathname.replace(/\/$/, '');
+  const platformTone = currentPath === '/google-ads' ? 'color' : 'white';
   // Ссылки на закрытые страницы из подвала убираются. Юридические ссылки —
   // исключение: их требуют и закон, и модерация рекламных кабинетов, поэтому
   // они остаются на месте, даже если страницу временно закрыли.
@@ -70,12 +69,12 @@ function Footer() {
   }, []);
 
   const scrollToSection = useCallback((id: string) => {
+    if (follow) return follow('#' + id);
     const scrollNow = () => {
       const element = document.getElementById(id);
       if (!element) return false;
 
-      const yOffset = -80;
-      const y = element.getBoundingClientRect().top + window.scrollY + yOffset;
+      const y = element.getBoundingClientRect().top + window.scrollY - 80;
 
       window.scrollTo({
         top: y,
@@ -95,7 +94,7 @@ function Footer() {
       // поднимает адресуемую секцию сразу, не дожидаясь прокрутки до неё.
       navigate(`/#${id}`);
     }
-  }, [location.pathname, navigate]);
+  }, [follow, location.pathname, navigate]);
 
   return (
     <footer ref={footerRef} className="relative border-t border-border bg-card/30 backdrop-blur-sm overflow-hidden">
@@ -117,17 +116,17 @@ function Footer() {
         </Suspense>
       ) : null}
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 gap-8 mb-8 md:grid-cols-4 md:gap-6 lg:gap-8">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12">
+        <div className="grid grid-cols-1 gap-5 mb-5 sm:gap-8 sm:mb-8 sm:grid-cols-2 lg:grid-cols-[1.1fr_minmax(265px,1.25fr)_0.84fr_minmax(208px,1fr)] lg:gap-[clamp(18px,2vw,32px)]">
           
           {/* Brand */}
-          <div className={`footer-reveal min-w-0 space-y-4 ${hasEntered ? 'is-visible' : ''}`}>
-            <div className="flex items-center gap-1">
+          <div className={`footer-reveal min-w-0 space-y-1 sm:space-y-4 ${hasEntered ? 'is-visible' : ''}`}>
+            <Link to="/" aria-label="Whale Wizard — на главную" className="inline-flex items-center gap-1 hover:opacity-90">
               <WhaleMark size={52} animated />
-              <p className="text-2xl font-bold bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
+              <p className="text-2xl lg:text-[clamp(18px,1.85vw,24px)] font-bold bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
                 Whale Wizard
               </p>
-            </div>
+            </Link>
             <p className="text-pretty text-sm text-muted-foreground">
               Performance-маркетинг в Google&nbsp;Ads и Meta&nbsp;Ads: от настройки аналитики до оптимизации по продажам.
             </p>
@@ -150,35 +149,42 @@ function Footer() {
             <ul className={footerListClass}>
               {!isHiddenInNav('/meta-ads') && (
                 <li>
-                  <Link to="/meta-ads/" state={linkState} className={footerLinkClass}>
+                  <Link to="/meta-ads/" aria-current={currentPath === '/meta-ads' ? 'page' : undefined} state={linkState} className={footerLinkClass}>
                     <FooterServiceLabel label="Meta Ads — Facebook и Instagram" icon={<PlatformMark platform="meta" tone={platformTone} size={14} />} />
                   </Link>
                 </li>
               )}
               {!isHiddenInNav('/meta-apps') && (
                 <li>
-                  <Link to="/meta-apps/" state={linkState} className={footerLinkClass}>
+                  <Link to="/meta-apps/" aria-current={currentPath === '/meta-apps' ? 'page' : undefined} state={linkState} className={footerLinkClass}>
                     <FooterServiceLabel label="Продвижение приложений" icon={<PlatformMark platform="appstore" tone={platformTone} size={14} />} />
                   </Link>
                 </li>
               )}
               {!isHiddenInNav('/online-schools') && (
                 <li>
-                  <Link to="/online-schools/" state={linkState} className={footerLinkClass}>
+                  <Link to="/online-schools/" aria-current={currentPath === '/online-schools' ? 'page' : undefined} state={linkState} className={footerLinkClass}>
                     <FooterServiceLabel label="Продвижение онлайн-школ" icon={<GraduationCap size={14} className="text-[#e9edf9]" />} />
+                  </Link>
+                </li>
+              )}
+              {!isHiddenInNav('/reels') && (
+                <li>
+                  <Link to="/reels/" aria-current={currentPath === '/reels' ? 'page' : undefined} state={linkState} className={footerLinkClass}>
+                    <FooterServiceLabel label="Создание Reels с ИИ" icon={<Clapperboard size={14} />} />
                   </Link>
                 </li>
               )}
               {!isHiddenInNav('/google-ads') && (
                 <li>
-                  <Link to="/google-ads/" state={linkState} className={footerLinkClass}>
+                  <Link to="/google-ads/" aria-current={currentPath === '/google-ads' ? 'page' : undefined} state={linkState} className={footerLinkClass}>
                     <FooterServiceLabel label="Google Ads" icon={<PlatformMark platform="ads" tone={platformTone} size={14} />} />
                   </Link>
                 </li>
               )}
               {!isHiddenInNav('/consult') && (
                 <li>
-                  <Link to="/consult/" state={linkState} className={footerLinkClass}>
+                  <Link to="/consult/" aria-current={currentPath === '/consult' ? 'page' : undefined} state={linkState} className={footerLinkClass}>
                     <FooterServiceLabel label="Консультация" icon={<MessageCircle size={14} className="text-[#e9edf9]" />} />
                   </Link>
                 </li>
@@ -193,7 +199,7 @@ function Footer() {
               <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
             </h2>
 
-            <ul className={footerListClass}>
+            <ul className={`${footerListClass} grid grid-cols-[.9fr_1.1fr] gap-x-2 sm:block`}>
               {visible.about && <li>
                 <button
                   type="button"
@@ -238,7 +244,7 @@ function Footer() {
               {!isHiddenInNav('/calculator') && (
                 <li>
                   <Link to="/calculator/" state={linkState} className={footerLinkClass}>
-                    Калькулятор бюджета
+                    <span>Калькулятор<span className="max-[420px]:sr-only"> бюджета</span></span>
                   </Link>
                 </li>
               )}
@@ -269,8 +275,8 @@ function Footer() {
               <span aria-hidden="true" className="block h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent max-w-[40px]" />
             </h2>
 
-            <ul className="space-y-3">
-              <li>
+            <ul className="grid grid-cols-[.9fr_1.1fr] gap-x-2 sm:block sm:space-y-3">
+              <li className="col-span-2">
                 <a
                   href="mailto:white@whalewzrd.com"
                   onClick={() => trackContact('email', 'footer')}
@@ -306,17 +312,18 @@ function Footer() {
         </div>
 
         {/* Bottom */}
-        <div className={`footer-reveal footer-reveal-fade footer-reveal-delay-4 pt-8 border-t border-border/50 ${hasEntered ? 'is-visible' : ''}`}>
-          <div className="flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-muted-foreground">
-            <p className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+        <div className={`footer-reveal footer-reveal-fade footer-reveal-delay-4 pt-4 sm:pt-8 border-t border-border/50 ${hasEntered ? 'is-visible' : ''}`}>
+          <div className="flex flex-col md:flex-row justify-between items-center gap-1.5 sm:gap-4 text-sm text-muted-foreground">
+            <p className="flex flex-wrap items-center justify-center gap-2 text-[13px] sm:text-sm md:justify-start">
               <span className="whitespace-nowrap">© 2026 WhaleWzrd. Все права защищены.</span>
               <span className="hidden md:inline">|</span>
-              <span className="whitespace-nowrap text-xs">Google Ads · Meta Ads</span>
+              <span className="hidden sm:inline whitespace-nowrap text-xs">Google Ads · Meta Ads</span>
             </p>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 justify-center md:justify-end leading-none">
+            <div className="grid grid-cols-[auto_auto] gap-x-4 sm:flex sm:flex-wrap items-center sm:gap-x-6 sm:gap-y-2 justify-center md:justify-end leading-none">
               <Link to="/privacy-policy/" state={linkState} className={footerLegalLinkClass}>
-                <span>Политика конфиденциальности и ПД</span>
+                <span className="sm:hidden">Конфиденциальность</span>
+                <span className="hidden sm:inline">Политика конфиденциальности и ПД</span>
                 <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
               </Link>
               <Link to="/offer/" state={linkState} className={footerLegalLinkClass}>
@@ -328,7 +335,7 @@ function Footer() {
                 <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
               </Link>
               {!isHiddenInNav('/faq') && (
-                <Link to="/faq/" state={linkState} className={footerLegalLinkClass}>
+                <Link to="/faq/" state={linkState} className={`${footerLegalLinkClass} max-sm:hidden`}>
                   <span>FAQ</span>
                   <span aria-hidden="true" className="block absolute bottom-0 left-0 w-0 h-px bg-primary group-hover:w-full transition-all duration-300" />
                 </Link>

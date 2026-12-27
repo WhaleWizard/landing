@@ -176,7 +176,8 @@ async function makeBrowserFormSubmit(file, overrides = {}) {
     telegramUsername: '@test',
     hpTrap: '',
     service: 'meta-ads',
-    serviceLabels: { 'meta-ads': 'Meta Ads' },
+    reelsStyle: undefined,
+    serviceLabels: { 'meta-ads': 'Meta Ads', reels: 'Создание Reels с ИИ' },
     normalizeContactForLead: () => ({ contactMethod: 'telegram', telegramUsername: '@test' }),
     extractWebsiteDomain: () => '',
     fetch: async () => confirmedLeadResponse(),
@@ -209,6 +210,25 @@ async function makeBrowserFormSubmit(file, overrides = {}) {
   const module = await import(`data:text/javascript;base64,${Buffer.from(compiled.code).toString('base64')}`);
   return { submit: module.create(dependencies), calls };
 }
+
+test('Reels lead keeps the selected style, service and fixed package without ad spend', async () => {
+  let payload;
+  const { submit, calls } = await makeBrowserFormSubmit('src/app/components/LandingForm.tsx', {
+    service: 'reels',
+    reelsStyle: 'Коллаж',
+    fetch: async (_url, init) => {
+      payload = JSON.parse(init.body);
+      return confirmedLeadResponse();
+    },
+  });
+  await submit({preventDefault() {}});
+  assert.equal(payload.service_slug, 'reels');
+  assert.equal(payload.service, 'Создание Reels с ИИ');
+  assert.equal(payload.budget, '');
+  assert.equal(payload.message, '10 Reels за $100\nСтиль «Коллаж»');
+  assert.equal(calls.tracked.length, 1);
+  assert.equal(calls.queued.length, 0);
+});
 
 for (const form of ['ContactForm', 'LandingForm']) {
   const file = `src/app/components/${form}.tsx`;

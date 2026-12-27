@@ -62,6 +62,11 @@ const WAITING_CARDS: Record<LeadServiceSlug, WaitingCard[]> = {
     { to: '/blog/', title: 'Блог', note: 'Разборы и рабочие связки' },
     { to: '/marketing-glossary/', title: 'Словарь метрик', note: 'CPI, ROAS, retention — без воды' },
   ],
+  reels: [
+    { to: '/meta-ads/', title: 'Реклама Reels', note: 'Продвижение в Instagram и Facebook' },
+    { to: '/cases/', title: 'Кейсы', note: 'Примеры рекламных кампаний' },
+    { to: '/blog/', title: 'Блог', note: 'Практика продвижения' },
+  ],
   'online-schools': [
     { to: '/blog/targetolog-dlya-onlayn-shkol-i-infobiza-kak-okupat-trafik-v-meta-ads', title: 'Гайд для онлайн-школ', note: 'Как окупать трафик в Meta Ads по оплатам' },
     { to: '/roi-calculator/', title: 'Калькулятор ROI', note: 'Посчитать окупаемость потока на своих цифрах' },
@@ -88,6 +93,7 @@ const ORIGIN: Record<LeadServiceSlug, { path: string; label: string }> = {
   'meta-ads': { path: '/meta-ads/', label: 'Вернуться к Meta Ads' },
   'google-ads': { path: '/google-ads/', label: 'Вернуться к Google Ads' },
   'meta-apps': { path: '/meta-apps/', label: 'Вернуться к продвижению приложения' },
+  reels: { path: '/reels/', label: 'Вернуться к созданию Reels' },
   'online-schools': { path: '/online-schools/', label: 'Вернуться к продвижению онлайн-школ' },
   consult: { path: '/consult/', label: 'Вернуться к консультации' },
 };

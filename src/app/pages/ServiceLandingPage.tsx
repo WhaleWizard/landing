@@ -1,4 +1,5 @@
 import { useIsPathHiddenInNav } from '../utils/pageLocks';
+import { ReelsOrder, ReelsSteps } from '../components/service-heroes/ReelsSections';
 import { Suspense, useEffect, useRef, useState, startTransition, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation, useNavigationType } from 'react-router';
 import { BarChart3, Briefcase, CheckCircle2, Search, ShoppingCart, Sparkles, Target, TrendingUp, Users, Zap } from 'lucide-react';
@@ -17,11 +18,11 @@ import { alignDeferredAnchor, precedesDeferredHashTarget } from '../utils/deferr
 import { preloadable } from '../utils/preloadable';
 import { lazyWithRetry, memoizedImport } from '../utils/memoizedImport';
 import { useWarmSections } from '../utils/sectionWarmup';
-import { hasGeneratedFirstScreen } from '../utils/firstScreen';
+import { hasGeneratedFirstScreen, isInitialEntry } from '../utils/firstScreen';
 import { isBotUserAgent } from '../utils/isBotUserAgent';
 import { serviceSearchContent } from '../data/serviceSearchContent';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
-import { loadHero, loadConsultStudioHero, loadMetaAdsEditorialHero } from '../utils/heroPreload';
+import { loadHero, loadReelsHero, loadSchoolsHero, loadConsultStudioHero, loadMetaAdsEditorialHero } from '../utils/heroPreload';
 import {
   managedBodyClasses,
   managedBodyStyle,
@@ -56,13 +57,16 @@ const SERVICE_SECTION_LOADERS = [
   loadFooter,
 ];
 const Hero = preloadable(loadHero);
+const PaperServices = lazyWithRetry(memoizedImport(() => import('../components/service-heroes/PaperServices')));
+const ReelsHero = preloadable(loadReelsHero);
+const SchoolsHero = preloadable(loadSchoolsHero);
 const ConsultStudioHero = preloadable(loadConsultStudioHero);
 // Отдельным чанком, как и остальные хиро услуг: статический импорт клал его в
 // общий модуль лендингов, и Google Ads, консультация и Meta Apps скачивали код
 // чужого первого экрана. Для Meta Ads он подгружается параллельно страницей.
 const MetaAdsEditorialHero = preloadable(loadMetaAdsEditorialHero);
 
-export type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps' | 'online-schools';
+export type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps' | 'online-schools' | 'reels';
 
 type LandingTheme = {
   primary: string;
@@ -156,12 +160,25 @@ const themes: Record<ServiceType, LandingTheme> = {
     checkGradientClassName: 'from-[#6366F1] to-[#A855F7]',
     shadowClassName: 'shadow-[#6366F1]/20',
   },
+  reels: {
+    primary: '#6366F1',
+    accent: '#A855F7',
+    secondary: '#EC4899',
+    orbFrom: 'rgba(99, 102, 241, 0.22)',
+    orbTo: 'rgba(236, 72, 153, 0.18)',
+    badgeClassName: 'bg-[#6366F1]/10 border-[#6366F1]/20',
+    sparkleClassName: 'text-[#818CF8]',
+    labelClassName: 'text-[#9CA8FF]',
+    titleGradientClassName: 'from-[#6366F1] via-[#A855F7] to-[#EC4899]',
+    checkGradientClassName: 'from-[#6366F1] to-[#A855F7]',
+    shadowClassName: 'shadow-[#6366F1]/20',
+  },
   consult: {
-    primary: '#8B5CF6',
-    accent: '#6366F1',
-    secondary: '#3B82F6',
-    orbFrom: 'rgba(139, 92, 246, 0.22)',
-    orbTo: 'rgba(59, 130, 246, 0.2)',
+    primary: '#6366F1',
+    accent: '#A855F7',
+    secondary: '#EC4899',
+    orbFrom: 'rgba(99, 102, 241, 0.22)',
+    orbTo: 'rgba(236, 72, 153, 0.18)',
     badgeClassName: 'bg-primary/10 border-primary/20',
     sparkleClassName: 'text-primary',
     labelClassName: 'text-primary-text',
@@ -192,7 +209,7 @@ export const META_APPS_TESTIMONIAL_CONTENT: TestimonialsContent = {
   description: 'В отзывах чаще всего повторяются три вещи: погружаюсь в продукт, быстро реагирую на изменения и объясняю, что происходит с рекламой и бюджетом.',
 };
 
-export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'service' | 'theme'>> = {
+export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'service' | 'theme'> & LandingLayout> = {
   'meta-ads': {
     seo: {
       title: 'Таргетированная реклама Instagram и Facebook',
@@ -673,27 +690,65 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
       ],
     },
   },
+  reels: {
+    seo: {
+      title: 'Создание Reels с ИИ — 10 роликов за $100',
+      description: 'Создам 10 вертикальных видео для Instagram за $100. Подберём стиль, согласуем идеи, сделаю кадры с ИИ, добавлю графику, субтитры и звук.',
+      url: '/reels/',
+    },
+    hiddenSections: ['cases','testimonials'],
+    hero: {
+      badge: '',
+      titlePrefix: '10 Reels',
+      titleAccent: 'за $100',
+      titleLines: [
+        { text: '10 Reels' },
+        { text: 'за $100', tone: 'accent' },
+        { text: 'Без съёмок и студии', tone: 'supporting' },
+      ],
+      paragraphs: ['Создам кадры с ИИ, добавлю субтитры и звук.'],
+      primaryButton: 'Заказать серию',
+      secondaryButton: 'Примеры',
+      stats: [],
+    },
+    services: {
+      badge: 'Этапы создания Reels', titlePrefix: 'Как я работаю', titleAccent: '',
+      description: 'Согласуем тему и стиль, затем я подготовлю кадры и соберу десять вертикальных роликов.',
+      cards: [
+        { title: 'Обсуждаем идею', description: 'Вы присылаете ссылку на проект, тему и примеры, которые вам нравятся. Согласуем идеи для серии и выберем стиль.', features: [], icon: Target, gradient: '' },
+        { title: 'Создаю кадры с ИИ', description: 'Подберу композицию, свет и цвет. Сгенерирую сцены в одном стиле с учётом ваших материалов.', features: [], icon: Sparkles, gradient: '' },
+        { title: 'Монтирую ролики', description: 'Соберу кадры в редакторе, добавлю субтитры, графику и звук. Передам десять вертикальных видео для публикации.', features: [], icon: Zap, gradient: '' },
+      ],
+      detailed: { title: 'Что входит в серию', button: 'Заказать серию', sections: [] },
+    },
+    cases: { badge: 'Примеры', titlePrefix: 'Серии Reels', titleAccent: '', description: '', items: [] },
+    cta: { badge: 'Reels', title: 'Обсудим вашу серию?', description: 'Стоимость всей серии из 10 роликов — $100.', button: 'Оставить заявку' },
+    contact: {
+      badge: '10 Reels за $100', titlePrefix: 'О чём будет', titleAccent: 'ваша серия?',
+      description: 'Пришлите ссылку на продукт или аккаунт. Если у вас есть пример, укажите, что в нём нравится. Для старта хватит и одной идеи.',
+      bullets: ['Выберем визуальный стиль и темы', 'Согласуем, что показать в кадре', 'Я подготовлю 10 роликов с графикой, субтитрами и звуком'],
+    },
+  },
   'online-schools': {
     seo: {
-      title: 'Продвижение онлайн-школ в Meta Ads и Google',
-      description: 'Таргетолог для онлайн-школ и инфобизнеса: настройка рекламы в Instagram, Facebook и Google Ads на вебинары, автовебинары и лид-магниты с окупаемостью по CRM.',
+      title: 'Продвижение онлайн-школ, экспертов и блогеров в Meta Ads',
+      description: 'Реклама курсов, вебинаров и экспертных проектов в Instagram и Facebook. Настрою Meta Ads, отслежу, кто пришёл на эфир и сколько стоила продажа курса.',
       url: '/online-schools/',
     },
     hero: {
-      badge: 'Таргетолог для онлайн-школ и EdTech',
-      titlePrefix: 'Продвижение онлайн-школ',
-      titleAccent: 'в\u00A0Instagram и\u00A0Google Ads',
+      badge: 'Meta Ads / Instagram / Facebook',
+      titlePrefix: 'Продвижение онлайн-школ,',
+      titleAccent: 'экспертов и блогеров',
       titleLines: [
-        { text: 'Продвижение онлайн-школ' },
-        { text: 'в\u00A0Instagram и\u00A0Google Ads', tone: 'accent' },
-        { text: 'трафик на\u00A0вебинары, автовебинары и\u00A0курсы с\u00A0учётом доходимости и\u00A0оплат', tone: 'supporting' },
+        { text: 'Продвижение онлайн-школ,' },
+        { text: 'экспертов и блогеров', tone: 'accent' },
       ],
       paragraphs: [
-        'Настраиваю таргетированную рекламу в\u00A0Meta Ads и\u00A0поисковые кампании в\u00A0Google Ads для онлайн-школ, курсов и\u00A0экспертных проектов на\u00A0русскоязычных рынках: Казахстан, Беларусь, Украина, СНГ, Европа и\u00A0США.',
-        'Оцениваю результат не\u00A0только по\u00A0цене регистрации: связываю рекламу с\u00A0доходимостью на\u00A0эфир, заявками в\u00A0отдел продаж и\u00A0фактическими оплатами в\u00A0GetCourse или\u00A0CRM.',
+        'Нахожу учеников в Instagram и Facebook.',
+        'Считаю цену регистрации и продажи курса.',
       ],
-      primaryButton: 'Разобрать воронку школы',
-      secondaryButton: 'Как строится работа',
+      primaryButton: 'Обсудить запуск',
+      secondaryButton: 'Смотреть кейсы',
       stats: [
         { value: 'CPL', label: 'регистрация в воронку' },
         { value: 'Show-up', label: 'доходимость на эфир' },
@@ -701,38 +756,38 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
       ],
     },
     services: {
-      badge: 'Что входит в работу',
+      badge: '',
       titlePrefix: 'От\u00A0регистрации',
       titleAccent: 'до\u00A0оплаты курса',
-      description: 'Онлайн-школы теряют бюджет не\u00A0только на\u00A0дорогих кликах, но\u00A0и\u00A0на\u00A0пустых регистрациях без\u00A0доходимости. Выстраиваю закупку трафика вокруг экономики потока, а\u00A0не\u00A0формального отчёта по\u00A0CPL.',
+      description: 'Покажу, по каким объявлениям пришли те, кто в итоге купил курс.',
       cards: [
         {
           icon: Target,
           title: 'Экономика и\u00A0воронка',
-          description: 'Считаю допустимую стоимость регистрации, доходимость до\u00A0эфира, конверсию заявок и\u00A0окупаемость потока до\u00A0запуска трафика.',
-          features: ['Вебинар / автовебинар', 'Лид-магнит', 'Трипваер', 'Точка безубыточности'],
+          description: 'По цене курса и результатам прошлых запусков считаю, сколько можно потратить на одну регистрацию.',
+          features: ['Вебинар', 'Лид-магнит', 'Трипваер', 'Окупаемость'],
           gradient: 'from-primary to-accent',
         },
         {
           icon: BarChart3,
           title: 'Пиксель, CAPI и\u00A0CRM',
-          description: 'Проверяю передачу событий из\u00A0лендинга, чат-бота и\u00A0GetCourse / CRM: Meta Pixel + Conversions API с\u00A0дедупликацией и\u00A0сквозными UTM-метками.',
-          features: ['Meta Pixel + CAPI', 'UTM до CRM / GetCourse', 'События оплаты', 'Контроль дублей'],
+          description: 'Проверяю, что метки из рекламы доходят до GetCourse или CRM, а каждая оплата учитывается один раз.',
+          features: ['Pixel и CAPI', 'UTM-метки', 'Оплаты', 'Поиск дублей'],
           platform: 'meta',
           gradient: 'from-accent to-secondary',
         },
         {
           icon: Zap,
           title: 'Креативы и\u00A0сценарии',
-          description: 'Готовлю тезисы и\u00A0ТЗ под\u00A0Reels, Stories и\u00A0статику: реальная боль ученика, конкретный результат обучения и\u00A0отсечение неплатёжеспособной аудитории.',
-          features: ['Сценарии для эксперта', 'Reels и Stories', 'Ретаргетинг дожима', 'Ротация без выгорания'],
+          description: 'Готовлю сценарии для Reels и Stories. В одном ролике показываем фрагмент урока, в другом отвечаем на частый вопрос о курсе. Сравниваю, какие сюжеты приводят покупателей.',
+          features: ['Сценарии', 'Reels и Stories', 'Напоминания', 'Новые сюжеты'],
           gradient: 'from-secondary to-primary',
         },
         {
           icon: TrendingUp,
           title: 'Масштабирование потоков',
-          description: 'Управляю бюджетом между запусками и\u00A0в\u00A0вечнозелёных автоворонках: добавляю горячий спрос из\u00A0Google Ads и\u00A0перераспределяю бюджет на\u00A0связки с\u00A0оплатами.',
-          features: ['Meta Ads + Google Ads', 'Сегментация гео', 'Контроль частоты', 'Решения по ROMI'],
+          description: 'Сверяю рекламные расходы с оплатами в CRM. Сначала увеличиваю бюджет тех объявлений, которые приводят учеников по приемлемой цене.',
+          features: ['Meta и Google', 'Регионы', 'Частота показов', 'ROMI'],
           gradient: 'from-primary via-accent to-secondary',
         },
       ],
@@ -741,24 +796,24 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
         button: 'Обсудить воронку',
         sections: [
           {
-            title: '1. ДЕКОМПОЗИЦИЯ И\u00A0ЭКОНОМИКА',
+            title: '1. БЮДЖЕТ ЗАПУСКА',
             icon: Target,
-            text: 'Разбираем продукт, средний чек, долю рассрочек, цикл принятия решения и\u00A0текущие конверсии воронки.\n\n• Допустимая цена регистрации (CPL) и\u00A0участника эфира\n• Целевые страны и\u00A0часовые пояса русскоязычной аудитории\n• Выбор первого входа: вебинар, автовебинар, мини-курс или\u00A0диагностика\n• Расчёт бюджета теста без\u00A0риска слить оборотку на\u00A0одной гипотезе\n\nДо старта фиксируем цифры, по\u00A0которым будем оценивать окупаемость.',
+            text: 'Выбираем, куда вести людей из рекламы. Это может быть вебинар, пробный урок или консультация. Учитываем цену курса, рассрочки и расходы школы. Согласуем бюджет теста и условия, при которых остановим рекламу.',
           },
           {
-            title: '2. ТРЕКИНГ И\u00A0СКВОЗНЫЕ МЕТКИ',
+            title: '2. УЧЁТ РЕГИСТРАЦИЙ И ОПЛАТ',
             icon: BarChart3,
-            text: 'Наводим порядок в\u00A0передаче данных между рекламой, лендингом, чат-ботом и\u00A0платёжной платформой.\n\n• Meta Pixel + серверный Conversions API без\u00A0задвоения регистраций\n• Передача UTM-меток в\u00A0GetCourse, amoCRM, Bitrix или\u00A0SendPulse\n• Разделение тёплой базы, партнёров и\u00A0холодного платного трафика\n• Учёт возвратов и\u00A0отложенных оплат после эфира\n\nВидно, какой креатив привёл покупателей, а\u00A0какой — только бесплатных зрителей.',
+            text: 'Прохожу путь ученика от объявления до оплаты. Проверяю, что источник регистрации сохранился в CRM, а платёж учтён один раз. Отдельно отмечаю тех, кто уже был в вашей базе.',
           },
           {
-            title: '3. КРЕАТИВЫ И\u00A0ЗАПУСК ТЕСТОВ',
+            title: '3. ПЕРВЫЕ ОБЪЯВЛЕНИЯ',
             icon: Zap,
-            text: 'Тестируем 3–5 разных смысловых углов: боль, результат, кейс ученика, разбор ошибки и\u00A0прогрев к\u00A0бесплатному шагу.\n\n• Видеообращения эксперта и\u00A0короткие ролики под\u00A0Reels / Stories\n• Статичные макеты с\u00A0чётким фильтром аудитории по\u00A0уровню и\u00A0задаче\n• Отдельные связки ретаргетинга для дожима зарегистрированных и\u00A0заявок\n• Поисковые и\u00A0брендовые кампании Google Ads для\u00A0горячего спроса\n\nКаждый тест привязан к\u00A0конкретной гипотезе и\u00A0порогу отключения.',
+            text: 'Запускаю объявления в Instagram и Facebook. Сравниваю стоимость регистрации и долю участников, которые пришли на эфир. Для тех, кто зарегистрировался, готовлю напоминания о вебинаре.',
           },
           {
-            title: '4. ОПТИМИЗАЦИЯ ПО\u00A0ОПЛАТАМ И\u00A0РОСТ',
+            title: '4. ИТОГИ ЗАПУСКА',
             icon: TrendingUp,
-            text: 'Сравниваем связки не\u00A0только в\u00A0день клика, а\u00A0на\u00A0окне 7–30 дней, пока дозревают заявки и\u00A0дожимает отдел продаж.\n\n• Еженедельная сверка расходов кабинета с\u00A0оплатами в\u00A0CRM\n• Плановая замена креативов до\u00A0падения CTR и\u00A0роста частоты показов\n• Расширение гео (Казахстан, Беларусь, Украина, Европа, США, ОАЭ)\n• Поэтапное увеличение бюджета без\u00A0поломки обучения алгоритмов\n\nВ отчёте — фактические цифры, выводы и\u00A0план на\u00A0следующий цикл.',
+            text: 'После вебинара сверяю продажи с расходами на рекламу. Учитываю возвраты и тех, кто оплатил позже. В отчёте показываю, где мы потеряли учеников и что стоит изменить к следующему потоку.',
           },
         ],
       },
@@ -767,7 +822,7 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
       badge: 'Опыт и рабочие воронки',
       titlePrefix: 'Форматы продвижения',
       titleAccent: 'для\u00A0онлайн-школ',
-      description: 'Подтверждённый опыт в\u00A0онлайн-образовании и\u00A0три базовые воронки, с\u00A0которыми работаю. Без выдуманных процентов — только реальная логика окупаемости.',
+      description: 'Покажу, как оцениваю рекламу для разных форматов обучения и на каком этапе проверяю расходы.',
       items: [
         {
           title: 'Онлайн-образование: воронка до\u00A0оплаты',
@@ -783,7 +838,7 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
         {
           title: 'Живой вебинар и\u00A0запуск потока',
           category: 'Сценарий · Meta Ads',
-          description: 'Сбор регистраций за\u00A05–10 дней до\u00A0эфира, ретаргетинг-напоминания в\u00A0день вебинара и\u00A0отдельный дожим участников до\u00A0закрытия окна продаж.',
+          description: 'Приглашаю на вебинар, напоминаю о начале и показываю участникам программу курса. Считаю стоимость зрителя и покупателя отдельно.',
           image: CASE_IMAGES.info,
           stats: [
             { label: 'Вход', value: 'Вебинар' },
@@ -792,9 +847,9 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
           ],
         },
         {
-          title: 'Автовебинар и\u00A0чат-бот (вечнозелёный поток)',
+          title: 'Автовебинар и чат-бот',
           category: 'Сценарий · Meta Ads + CRM',
-          description: 'Ежедневный предсказуемый трафик с\u00A0контролем выгорания креативов, сквозными UTM до\u00A0GetCourse и\u00A0оптимизацией на\u00A0заявки в\u00A0отдел продаж.',
+          description: 'Отслеживаю, сколько людей перешли из бота на автовебинар, посмотрели запись и оставили заявку на курс.',
           image: CASE_IMAGES.b2c,
           stats: [
             { label: 'Вход', value: 'Автоэфир' },
@@ -803,12 +858,12 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
           ],
         },
         {
-          title: 'Лид-магнит, трипваер и\u00A0диагностика',
+          title: 'Пробный урок и консультация',
           category: 'Сценарий · Meta + Google Поиск',
-          description: 'Для дорогих программ и\u00A0наставничества: быстрый тест спроса через\u00A0полезный материал или\u00A0мини-продукт с\u00A0переводом в\u00A0квалифицированный созвон.',
+          description: 'Сначала знакомим будущих учеников с преподавателем на пробном уроке. Затем приглашаем на разговор о том, подходит ли им программа.',
           image: CASE_IMAGES.concierge,
           stats: [
-            { label: 'Вход', value: 'Трипваер' },
+            { label: 'Вход', value: 'Урок' },
             { label: 'Фокус', value: 'SQL' },
             { label: 'Контроль', value: 'Оплаты' },
           ],
@@ -841,15 +896,15 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
       url: '/consult/',
     },
     hero: {
-      badge: 'Консультация один на один',
-      titlePrefix: 'Консультация по рекламе:',
-      titleAccent: 'для бизнеса и таргетологов',
+      badge: 'Meta Ads / Google Ads',
+      titlePrefix: 'Консультация',
+      titleAccent: 'по рекламе',
       paragraphs: [
-        'Бизнесу и тем, кто ведёт рекламу сам, — разбор кабинета: где утекает бюджет, что с данными и что чинить первым. Таргетологам — оффер, кейсы и продажа своих услуг.',
-        'Формат простой: до созвона присылаете один главный вопрос, после — конкретные правки и план на 30 дней. Стоимость — $70. Если задача за одну встречу не решается, скажу до оплаты.',
+        'Разберём ваш главный вопрос.',
+        'Выясним, что мешает продажам и с чего начать.',
       ],
-      primaryButton: 'Записаться на разбор',
-      secondaryButton: 'С чем можно прийти',
+      primaryButton: 'Оставить задачу',
+      secondaryButton: 'Темы для бизнеса и таргетологов',
       stats: [
         { value: '$70', label: 'встреча 60–90 минут' },
         { value: '1', label: 'главный запрос' },
@@ -857,36 +912,36 @@ export const pageConfigs: Record<ServiceType, Omit<ServiceLandingPageProps, 'ser
       ],
     },
     services: {
-      badge: 'Темы разбора',
-      titlePrefix: 'С чем можно прийти',
-      titleAccent: 'на консультацию',
-      description: 'Выбираем одну основную задачу и разбираем её глубоко — неважно, свой это бизнес, своя реклама или свои клиенты.',
+      badge: '',
+      titlePrefix: 'Что разберём',
+      titleAccent: 'на встрече',
+      description: 'Выберите одну задачу для разбора.',
       cards: [
         {
           icon: Target,
           title: 'Аудит рекламного кабинета',
-          description: 'Для бизнеса. Смотрим кампании, события и бюджет: где деньги тратятся впустую, что с данными и что менять в первую очередь.',
+          description: 'Проверим, куда уходит бюджет и что стоит исправить в первую очередь.',
           features: ['Кампании', 'Pixel и CAPI', 'Бюджет', 'Приоритеты'],
           gradient: 'from-primary to-accent',
         },
         {
           icon: TrendingUp,
-          title: 'Ведёте рекламу сами',
-          description: 'Проверим настройки, аудитории и креативы, разберём, почему дорожает результат, и соберём план тестов — чтобы не жечь бюджет вслепую.',
+          title: 'Рост стоимости заявки',
+          description: 'Проверим настройки, аудитории и объявления. Решим, что протестировать, чтобы снизить цену заявки.',
           features: ['Настройки', 'Креативы', 'Тесты', 'План'],
           gradient: 'from-accent to-secondary',
         },
         {
           icon: Briefcase,
           title: 'Проверка подрядчика',
-          description: 'Непонятно, что делает ваш таргетолог? Посмотрю кабинет и отчёты и скажу честно: всё в порядке — или что именно спросить и поменять.',
+          description: 'Сверим отчёт подрядчика с данными в кабинете и составим список вопросов по расхождениям.',
           features: ['Кабинет', 'Отчёты', 'Вопросы', 'Выводы'],
           gradient: 'from-secondary to-primary',
         },
         {
           icon: Users,
-          title: 'Таргетологам: оффер и клиенты',
-          description: 'Правим оффер, кейсы и переписку на ваших материалах: как показать ценность, назвать цену и взять следующий проект.',
+          title: 'Клиенты для таргетолога',
+          description: 'На примере ваших кейсов и переписки разберём, как предложить услугу и назвать цену.',
           features: ['Оффер', 'Кейсы', 'Цена', 'Переговоры'],
           gradient: 'from-primary via-accent to-secondary',
         },
@@ -1121,10 +1176,16 @@ function DeferredSection({
   }, [anchorId, location.hash, location.key, shouldRender]);
 
   useEffect(() => {
-    const shouldAlignHash = navigationType !== 'POP' || location.key === 'default';
-    if (!shouldAlignHash || !shouldRender || !anchorId || !hashTargetsSection(anchorId)) return;
-
+    // A refreshed SPA entry keeps its router key. The deferred sections must
+    // align again once real content replaces the server placeholders.
+    const shouldAlignHash = navigationType !== 'POP' || location.key === 'default'
+      || (isInitialEntry(location.key) && sectionRef.current?.closest('main[data-paper]'));
+    if (!shouldAlignHash || !shouldRender || !anchorId) return;
     const section = sectionRef.current;
+    if (anchorId === 'services' && hashTargetsSection('process') && section?.closest('main[data-paper]')) {
+      return alignDeferredAnchor('process', section);
+    }
+    if (!hashTargetsSection(anchorId)) return;
     if (section) return alignDeferredAnchor(anchorId, section);
   }, [anchorId, location.hash, location.key, navigationType, shouldRender]);
 
@@ -1175,7 +1236,7 @@ function ServicePracticeLinks({ service, theme }: Pick<ServiceLandingPageProps, 
   );
 }
 
-function ContactSection({ service, contact, theme }: Pick<ServiceLandingPageProps, 'service' | 'contact' | 'theme'>) {
+function ContactSection({ service, contact, theme, reelsStyle, clearStyle }: Pick<ServiceLandingPageProps, 'service' | 'contact' | 'theme'> & { reelsStyle?: string; clearStyle?: () => void }) {
   const sectionRef = useRef<HTMLElement>(null);
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(contact.typography), { minFontSize: 16 });
   // Соседние секции монтируются только при приближении к viewport. Эта — нет,
@@ -1236,7 +1297,7 @@ function ContactSection({ service, contact, theme }: Pick<ServiceLandingPageProp
                 />
               }
             >
-              <LandingForm service={service} />
+              <LandingForm service={service} reelsStyle={reelsStyle} clearStyle={clearStyle} />
             </Suspense>
           </div>
         </div>
@@ -1256,6 +1317,8 @@ export function serviceThemeStyle(service: ServiceType): CSSProperties {
 }
 
 export function ServiceLandingPage({ service }: { service: ServiceType }) {
+  const [reelsStyle, setReelsStyle] = useState('');
+  const navigationType = useNavigationType();
   const config = useServiceContent<typeof pageConfigs[ServiceType] & LandingLayout>(service, pageConfigs[service]);
   const theme = themes[service];
   const cssVars = serviceThemeStyle(service);
@@ -1263,6 +1326,15 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
   // Первый экран уже лежит в HTML сборки: не прятать его появлениями.
   const settledEntrance = hasGeneratedFirstScreen(location.pathname, location.key);
   useWarmSections(SERVICE_SECTION_LOADERS);
+
+  // The Reels gallery and process are rendered outside DeferredSection.
+  useEffect(() => {
+    if (service !== 'reels' || (navigationType === 'POP' && location.key !== 'default')) return;
+    const id = location.hash.slice(1);
+    if (!['styles', 'examples', 'services'].includes(id)) return;
+    const main = document.querySelector<HTMLElement>('main[data-paper="reels"]');
+    if (main) return alignDeferredAnchor(id, main);
+  }, [service, location.hash, location.key, navigationType]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1292,9 +1364,9 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
   }, [theme]);
 
   const page = (
-    <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-clip" style={cssVars}>
+    <main data-paper={service === 'online-schools' || service === 'reels' || service === 'consult' ? service : undefined} className="marketing-typography min-h-screen bg-background text-foreground overflow-x-clip" style={cssVars}>
       <SEO {...config.seo} />
-      <Navbar variant="service" />
+      <Navbar variant="service" paper={service === 'reels' || service === 'consult' || service === 'online-schools' ? service : undefined} />
       <Suspense fallback={
         <div className="min-h-screen bg-background px-4 pt-28 pb-16" aria-hidden="true">
           <div className="mx-auto max-w-6xl space-y-6 opacity-50">
@@ -1316,14 +1388,18 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
       }>
         {service === 'meta-ads' ? (
           <MetaAdsEditorialHero content={config.hero} settledEntrance={settledEntrance} />
+        ) : service === 'reels' ? (
+          <ReelsHero content={config.hero} onSelect={setReelsStyle} />
+        ) : service === 'online-schools' ? (
+          <SchoolsHero content={config.hero} />
         ) : service === 'consult' ? (
-          <ConsultStudioHero content={config.hero} settledEntrance={settledEntrance} secondaryTarget={config.hero.secondaryButton === pageConfigs.consult.hero.secondaryButton ? 'services' : 'cases'} />
+          <ConsultStudioHero content={config.hero} />
         ) : (
           <Hero
             content={config.hero}
             visual={service === 'meta-apps' ? 'meta-apps' : 'default'}
             google={service === 'google-ads'}
-              secondaryTarget={service === 'online-schools' && config.hero.secondaryButton === pageConfigs[service].hero.secondaryButton ? 'services' : 'cases'}
+            secondaryTarget="cases"
             settledEntrance={settledEntrance}
           />
         )}
@@ -1333,11 +1409,13 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
       {/* Высоты повторяют адаптивную геометрию секций до их монтирования:
           подвал — 1070/430, кейсы — 1050/1730 на mobile/desktop. */}
       {applyLandingLayout<ReactNode>([
-        ['services', <DeferredSection key="services"
+        ['services', service === 'reels' ? <ReelsSteps key="services" content={config.services} /> : <DeferredSection key="services"
           anchorId="services"
           heights={{ mobile: 1075, tablet: 1585, desktop: 1585 }}
         >
-          <Services content={config.services} platformTone={service === 'google-ads' ? 'color' : 'white'} />
+          {service === 'online-schools' || service === 'consult'
+            ? <PaperServices content={config.services} consult={service === 'consult'} />
+            : <Services content={config.services} platformTone={service === 'google-ads' ? 'color' : 'white'} />}
         </DeferredSection>],
         ['cases', <DeferredSection key="cases"
           anchorId="cases"
@@ -1348,7 +1426,7 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
             moreHref="/cases/"
           />
         </DeferredSection>],
-        ['cta', <DeferredSection key="cta" heights={{ mobile: 410, tablet: 390, desktop: 371 }}>
+        ['cta', service === 'reels' ? <ReelsOrder key="cta" content={config.cta} /> : <DeferredSection key="cta" heights={{ mobile: 410, tablet: 390, desktop: 371 }}>
           <CallToAction content={config.cta} />
         </DeferredSection>],
         ['testimonials', <DeferredSection key="about"
@@ -1367,7 +1445,7 @@ export function ServiceLandingPage({ service }: { service: ServiceType }) {
           // достаточна для 390px, но давала скачок страницы на узких телефонах.
           heights={{ mobile: 1555, mobileNarrow: 1900, tablet: 1450, desktop: 1030 }}
         >
-          <ContactSection service={service} contact={config.contact} theme={theme} />
+          <ContactSection reelsStyle={reelsStyle} clearStyle={() => setReelsStyle('')} service={service} contact={config.contact} theme={theme} />
         </DeferredSection>],
       ], config)}
       <ServicePracticeLinks service={service} theme={theme} />

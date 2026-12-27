@@ -5,6 +5,7 @@ export const SERVICE_CONTENT_KEYS = [
   'service:meta-ads',
   'service:meta-apps',
   'service:online-schools',
+  'service:reels',
   'service:google-ads',
   'service:consult',
 ] as const;

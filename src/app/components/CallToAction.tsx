@@ -6,6 +6,7 @@ import { useAmbientVisibility } from './hooks/useAmbientVisibility';
 import { useScrollTo } from './hooks/useScrollTo';
 import { useSiteSection } from '../hooks/useServiceContent';
 import { useLandingVisibility } from '../hooks/useLandingVisibility';
+import { usePaperSection } from '../hooks/usePaperAnchor';
 import {
   managedBodyClasses,
   managedBodyStyle,
@@ -37,14 +38,16 @@ function CallToAction({ content: contentProp = defaultCallToActionContent, conte
   useAmbientVisibility(sectionRef);
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 14 });
   const { scrollToWhenReady } = useScrollTo();
+  const follow = usePaperSection();
   const { contact } = useLandingVisibility();
 
   const scrollToContact = useCallback(() => {
+    if (follow) return follow('#contact');
     scrollToWhenReady('contact');
-  }, [scrollToWhenReady]);
+  }, [follow, scrollToWhenReady]);
 
   return (
-    <section ref={sectionRef} className="relative py-12 md:py-16 overflow-hidden">
+    <section data-service-cta ref={sectionRef} className="relative py-12 md:py-16 overflow-hidden">
       {/* Background Gradient */}
       <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-accent/5 to-secondary/5" />
       

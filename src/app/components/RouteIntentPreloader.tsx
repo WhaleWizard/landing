@@ -10,6 +10,7 @@ const SITE_CONTENT_KEY_BY_PATH: Record<string, string> = {
   '/google-ads': 'service:google-ads',
   '/consult': 'service:consult',
   '/meta-apps': 'service:meta-apps',
+  '/reels': 'service:reels',
   '/online-schools': 'service:online-schools',
 };
 

@@ -13,6 +13,8 @@ import { staticPageCacheKey } from './_lib/static-page-cache-key';
 import { isBotRequest } from './_lib/seo';
 import { CHUNK_RECOVERY_QUERY, isRecentChunkRecovery } from '../shared/chunk-recovery';
 
+import { serviceRedirect } from '../shared/service-redirects.mjs';
+
 const CANONICAL_HOST = 'www.whalewzrd.com';
 const LEGACY_HOSTS = new Set(['whalewzrd.com']);
 
@@ -344,10 +346,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, next, waitUn
     }), request);
   }
 
-  if (LEGACY_HOSTS.has(url.hostname)) {
+  const servicePath = request.method === 'GET' || request.method === 'HEAD'
+    ? serviceRedirect(url.pathname)
+    : undefined;
+  if (LEGACY_HOSTS.has(url.hostname) || servicePath) {
     const redirectUrl = new URL(request.url);
-    redirectUrl.hostname = CANONICAL_HOST;
-    redirectUrl.protocol = 'https:';
+    if (LEGACY_HOSTS.has(url.hostname)) {
+      redirectUrl.hostname = CANONICAL_HOST;
+      redirectUrl.protocol = 'https:';
+    }
+    if (servicePath) redirectUrl.pathname = servicePath;
     return withSecurityHeaders(Response.redirect(redirectUrl.toString(), 301), request);
   }
 

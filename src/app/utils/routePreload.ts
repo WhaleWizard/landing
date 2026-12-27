@@ -1,12 +1,12 @@
 import { memoizedImport } from './memoizedImport';
 import {
   loadHero, loadCosmicHeroScene, loadMetaAppsHeroVisual,
-  loadConsultStudioHero, loadMetaAdsEditorialHero,
+  loadReelsHero, loadSchoolsHero, loadConsultStudioHero, loadMetaAdsEditorialHero,
 } from './heroPreload';
 export type { MemoizedLoader } from './memoizedImport';
 export {
   loadHero, loadCosmicHeroScene, loadMetaAppsHeroVisual,
-  loadConsultStudioHero, loadMetaAdsEditorialHero,
+  loadReelsHero, loadSchoolsHero, loadConsultStudioHero, loadMetaAdsEditorialHero,
 } from './heroPreload';
 
 type RouteLoader = () => Promise<unknown>;
@@ -94,10 +94,13 @@ function routeLoader(pathname: string): { key: string; loader: RouteLoader } | n
       ]),
     };
   }
+  if (pathname === '/reels' || pathname === '/reels/') {
+    return { key: 'reels', loader: () => Promise.all([loadServiceLandingPage(), loadReelsHero()]) };
+  }
   if (pathname === '/online-schools' || pathname === '/online-schools/') {
     return {
       key: 'online-schools',
-      loader: () => Promise.all([loadServiceLandingPage(), loadHero()]),
+      loader: () => Promise.all([loadServiceLandingPage(), loadSchoolsHero()]),
     };
   }
   return null;

@@ -119,7 +119,7 @@ test('first-screen consumers use the same loaders that bootstrap prepares', asyn
   for (const name of ['CosmicHeroScene', 'MetaAppsHeroVisual']) {
     assert.ok(hero.includes(`const ${name} = preloadable(load${name});`), `${name} must consume its prepared module`);
   }
-  for (const name of ['Hero', 'ConsultStudioHero', 'MetaAdsEditorialHero']) {
+  for (const name of ['Hero', 'ReelsHero', 'SchoolsHero', 'ConsultStudioHero', 'MetaAdsEditorialHero']) {
     assert.ok(service.includes(`const ${name} = preloadable(load${name});`), `${name} must consume its prepared module`);
   }
   assert.ok(!hero.includes("from '../utils/routePreload'"), 'hero must not import the entire route registry');

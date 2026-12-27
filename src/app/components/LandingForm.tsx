@@ -45,9 +45,11 @@ import { fetchGeoPayload } from '../utils/geoLookup';
 import { getLeadEntryPath, saveLeadContext } from '../utils/leadContext';
 import { CALCULATOR_BRIEF_READY, takeCalculatorBrief } from '../calculator/contactBrief';
 
-type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps' | 'online-schools';
+type ServiceType = 'meta-ads' | 'google-ads' | 'consult' | 'meta-apps' | 'online-schools' | 'reels';
 
 interface LandingFormProps {
+  reelsStyle?: string;
+  clearStyle?: () => void;
   service: ServiceType;
   title?: string;
   buttonText?: string;
@@ -58,6 +60,7 @@ const serviceLabels: Record<ServiceType, string> = {
   'google-ads': 'Google Ads',
   'consult': 'Консультация',
   'meta-apps': 'Продвижение приложения в Meta',
+  reels: 'Создание Reels с ИИ',
   'online-schools': 'Продвижение онлайн-школ',
 };
 
@@ -65,6 +68,7 @@ const formCopy: Record<ServiceType, { title: string; button: string }> = {
   'google-ads': { title: 'Обсудить Google Ads', button: 'Отправить на разбор' },
   'meta-ads': { title: 'Обсудить Meta Ads', button: 'Отправить на разбор' },
   'meta-apps': { title: 'Обсудить продвижение приложения', button: 'Отправить на разбор' },
+  reels: { title: '10 Reels за $100', button: 'Обсудить серию' },
   'online-schools': { title: 'Обсудить продвижение школы', button: 'Отправить на разбор' },
   consult: { title: 'Записаться на разбор', button: 'Отправить запрос' },
 };
@@ -96,10 +100,11 @@ function extractWebsiteDomain(value: string): string | undefined {
   }
 }
 
-const websiteFieldConfig: Record<'meta-ads' | 'google-ads' | 'meta-apps' | 'online-schools', { label: string; placeholder: string }> = {
+const websiteFieldConfig: Record<'meta-ads' | 'google-ads' | 'meta-apps' | 'online-schools' | 'reels', { label: string; placeholder: string }> = {
   'google-ads': { label: 'Ссылка на ваш сайт', placeholder: 'example.com' },
   'meta-ads': { label: 'Ссылка на сайт или Instagram', placeholder: 'example.com или @account' },
   'meta-apps': { label: 'Приложение: ссылка или название', placeholder: 'App Store / Google Play или название' },
+  reels: { label: 'Сайт или Instagram', placeholder: 'example.com или @account' },
   'online-schools': { label: 'Ссылка на сайт, вебинар или Instagram', placeholder: 'school.example.com или @account' },
 };
 
@@ -114,6 +119,8 @@ function LandingForm({
   service, 
   title,
   buttonText,
+  reelsStyle,
+  clearStyle,
 }: LandingFormProps) {
   const resolvedTitle = title ?? formCopy[service].title;
   const resolvedButtonText = buttonText ?? formCopy[service].button;
@@ -296,9 +303,11 @@ function LandingForm({
           email,
           phone,
           name: formData.name,
-          message: service !== 'consult' && calculatorBrief
-            ? `${baseMessage}\n${calculatorBrief}`
-            : baseMessage,
+          message: service === 'reels'
+            ? ['10 Reels за $100', reelsStyle && 'Стиль «' + reelsStyle + '»', formData.website, formData.problem].filter(Boolean).join('\n')
+            : service !== 'consult' && calculatorBrief
+              ? `${baseMessage}\n${calculatorBrief}`
+              : baseMessage,
           budget: formData.budget,
           website: formData.website,
           website_domain: websiteDomain,
@@ -463,7 +472,7 @@ function LandingForm({
         setIsSubmitting(false);
       }
     },
-    [formData, contactMethod, navigate, agreed, service, hpTrap, phoneCode, getTurnstileToken],
+    [formData, contactMethod, navigate, agreed, service, reelsStyle, hpTrap, phoneCode, getTurnstileToken],
   );
 
 
@@ -649,7 +658,17 @@ function LandingForm({
                     websiteFieldConfig[service].placeholder
                   )}
 
-                  {/* Budget Select */}
+                  {service === 'reels' ? <div className="grid gap-3">
+                    {reelsStyle && <button type="button" disabled={isSubmitting} className="text-left text-sm font-semibold" onClick={clearStyle} aria-label="Убрать выбранный стиль">
+                      Стиль «{reelsStyle}» ×
+                    </button>}
+                    <label className="grid gap-2 text-sm font-medium">
+                    Идея и стиль роликов
+                    <textarea name="problem" id="reels-description" className="w-full min-h-24 p-3 border border-border rounded-xl bg-background/60" rows={3}
+                      placeholder="Например, хочу показать новую коллекцию в стиле «Витрина»"
+                      value={formData.problem} maxLength={1000} disabled={isSubmitting}
+                      onChange={handleChange} />
+                  </label></div> :
                   <div className="relative">
                     <p className="flex min-w-0 items-start gap-2 text-sm mb-2 font-medium leading-snug">
                       <DollarSign className="w-4 h-4 text-primary" />
@@ -688,7 +707,7 @@ function LandingForm({
                         </m.button>
                       ))}
                     </div>
-                  </div>
+                  </div>}
                 </>
               )}
 

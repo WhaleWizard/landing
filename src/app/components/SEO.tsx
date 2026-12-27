@@ -22,7 +22,7 @@ const normalizeRoutePath = (rawPath: string): string => {
 
 const INITIAL_SSR_PATH = typeof window !== 'undefined' ? normalizeRoutePath(window.location.pathname) : null;
 let lastSchemaPath = INITIAL_SSR_PATH;
-const SERVICE_ROUTES = new Set(['/meta-ads','/google-ads','/meta-apps','/online-schools','/consult']);
+const SERVICE_ROUTES = new Set(['/meta-ads','/google-ads','/meta-apps','/online-schools', '/reels','/consult']);
 
 const toAbsoluteUrl = (path: string): string => {
   if (!path) return SITE_URL;

@@ -1,3 +1,4 @@
+import { paperImages } from '../shared/paper-images.mjs';
 import { insertBeforeHeadClose, insertBeforeHtmlAnchor } from './literal-html-insert.js';
 import { effectiveArticleModified } from '../shared/article-modified.mjs';
 import { supplementaryArticleFaq } from '../shared/article-faq.js';
@@ -326,7 +327,8 @@ const ROUTE_ENTRY_MODULES = {
     'src/app/components/Hero.tsx',
     'src/app/components/MetaAppsHeroVisual.tsx',
   ],
-  '/online-schools': ['src/app/pages/ServiceLandingPage.tsx', 'src/app/components/Hero.tsx'],
+  '/reels': ['src/app/pages/ServiceLandingPage.tsx', 'src/app/components/service-heroes/ReelsHero.tsx'],
+  '/online-schools': ['src/app/pages/ServiceLandingPage.tsx', 'src/app/components/service-heroes/SchoolsHero.tsx'],
   '/google-ads': ['src/app/pages/ServiceLandingPage.tsx', 'src/app/components/Hero.tsx'],
   '/consult': [
     'src/app/pages/ServiceLandingPage.tsx',
@@ -509,6 +511,7 @@ const SSR_PRELOAD_SHALLOW_ROUTES = new Set([
   '/meta-ads',
   '/meta-apps',
   '/online-schools',
+  '/reels',
   '/google-ads',
   '/consult',
 ]);
@@ -518,6 +521,7 @@ const DEFERRED_BOOTSTRAP_ROUTES = new Set([
   '/meta-ads',
   '/meta-apps',
   '/online-schools',
+  '/reels',
   '/google-ads',
   '/consult',
   '/marketing-glossary',
@@ -1073,41 +1077,9 @@ const HERO_PRELOADS = {
       priority: true,
     },
   ],
-  '/consult': [
-    {
-      // ConsultDeskScene replaced the old single workspace portrait. Keep the
-      // responsive preload in sync with .cds-desk so the real background starts
-      // from HTML and the retired photo does not consume the mobile bandwidth.
-      // Плотность экрана выбирается теми же дескрипторами, что и image-set в
-      // CSS: 2× телефоны берут 800-пиксельный вариант, 3× — оригинал.
-      href: '/images/consult-proof/desk-v-800.webp',
-      priority: true,
-      media: '(max-width: 1023px)',
-      imageSrcSet: '/images/consult-proof/desk-v-800.webp 2x, /images/consult-proof/desk-v.webp 3x',
-    },
-    {
-      href: '/images/consult-proof/desk-h.webp',
-      priority: true,
-      // Match the CSS default at fractional widths too (zoom can yield 1023.33px).
-      media: 'not all and (max-width: 1023px)',
-    },
-    // Предметы сцены рисует React после загрузки чанка хиро; без preload
-    // браузер узнавал о них на 6–7-й секунде холодной загрузки, а ноутбук и
-    // блокнот — ключевые визуальные объекты первого экрана.
-    {
-      href: '/images/consult-proof/scene/laptop.webp',
-      imageSrcSet: '/images/consult-proof/scene/laptop-mobile.webp 480w, /images/consult-proof/scene/laptop.webp 720w',
-      imageSizes: '(max-width: 1023px) 240px, 720px',
-      priority: true,
-      media: 'not all and (max-width: 1023px)',
-    },
-    {
-      href: '/images/consult-proof/scene/notebook.webp',
-      imageSrcSet: '/images/consult-proof/scene/notebook-mobile.webp 400w, /images/consult-proof/scene/notebook.webp 700w',
-      imageSizes: '(max-width: 1023px) 210px, 700px',
-      media: 'not all and (max-width: 1023px)',
-    },
-  ],
+  '/reels': [paperImages.frames],
+  '/online-schools': [paperImages.book],
+  '/consult': [paperImages.lighthouse],
   '/meta-apps': [
     {
       href: '/images/meta-phone-3d-shell-mobile.webp',
@@ -1770,6 +1742,7 @@ const SHELL_NAV_LINKS = [
   { href: '/', label: 'Главная' },
   { href: '/meta-ads/', label: 'Реклама в Meta' },
   { href: '/meta-apps/', label: 'Реклама приложений' },
+  { href: '/reels/', label: 'Создание Reels с ИИ' },
   { href: '/online-schools/', label: 'Онлайн-школы' },
   { href: '/google-ads/', label: 'Google Ads' },
   { href: '/consult/', label: 'Консультация' },
@@ -2086,17 +2059,22 @@ function heroSupportingText(hero = {}) {
 const SERVICE_TYPE_LABELS = {
   'meta-ads': 'Таргетированная реклама в Instagram и Facebook (Meta Ads)',
   'meta-apps': 'Продвижение мобильных приложений в Meta Ads (iOS и Android)',
-  'online-schools': 'Продвижение онлайн-школ в Meta Ads и Google Ads',
+  'online-schools': 'Продвижение онлайн-школ, экспертов и блогеров в Meta Ads',
+  reels: 'Создание Reels с ИИ',
   'google-ads': 'Контекстная реклама в Google Ads',
   consult: 'Консультация по рекламе и аудит рекламного кабинета',
 };
 
 // Кому адресована услуга и что она стоит — для Service JSON-LD. Цена есть
-// только у консультации: у ведения она зависит от бюджета и объёма работ,
+// у консультации и серии Reels: у ведения она зависит от бюджета и объёма работ,
 // а выдуманная «от …» нарушила бы правило сайта не придумывать числа.
 const SERVICE_SCHEMA_DETAILS = {
   'meta-ads': { audience: 'Бизнес, e-commerce, инфобизнес и B2B, которым нужны заявки и продажи из Instagram и Facebook' },
   'meta-apps': { audience: 'Команды iOS- и Android-приложений, которым нужны платящие пользователи, а не дешёвые установки' },
+  reels: {
+    audience: 'Бренды, эксперты и создатели контента в Instagram',
+    offer: { price: '100', priceCurrency: 'USD', description: 'Серия из 10 вертикальных роликов с графикой, субтитрами и звуком' },
+  },
   'online-schools': { audience: 'Онлайн-школы, авторы курсов и EdTech-проекты, которым нужны окупаемые регистрации и оплаты по CRM' },
   'google-ads': { audience: 'Услуги, B2B и интернет-магазины, которых уже ищут в Google' },
   consult: {
@@ -2232,6 +2210,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
     serviceStaticPage('meta-ads'),
     serviceStaticPage('meta-apps'),
     serviceStaticPage('online-schools'),
+    serviceStaticPage('reels'),
     serviceStaticPage('google-ads'),
     serviceStaticPage('consult'),
     {
@@ -2337,7 +2316,7 @@ async function renderStaticPages(baseHtml, { content, latestArticles, publishedC
       if (bodyHtml.includes(SSR_ASSET_PLACEHOLDER)) {
         throw new Error(`Server-rendered ${page.route} references a bundled image; its URL would differ from the browser build and break hydration.`);
       }
-      const MARKETING_HERO_ROUTES = new Set(['/', '/meta-ads', '/meta-apps', '/online-schools', '/google-ads', '/consult']);
+      const MARKETING_HERO_ROUTES = new Set(['/', '/meta-ads', '/meta-apps', '/online-schools', '/reels', '/google-ads', '/consult']);
       if (MARKETING_HERO_ROUTES.has(page.route) && !bodyHtml.includes('id="hero"')) {
         throw new Error(`Server-rendered ${page.route} has no hero: the generated first screen is incomplete.`);
       }

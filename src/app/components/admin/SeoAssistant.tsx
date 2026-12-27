@@ -119,7 +119,7 @@ export const CANONICAL_STATIC_ROUTES = new Set([
   '/',
   '/meta-ads',
   '/meta-apps',
-  '/online-schools',
+  '/online-schools', '/reels',
   '/google-ads',
   '/consult',
   '/about',

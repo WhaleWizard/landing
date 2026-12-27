@@ -1,0 +1,78 @@
+main[data-paper=consult] .ww-public-navbar>div { padding-inline:4.5vw 3.1vw; }
+main[data-paper=consult] .ww-public-navbar>div>div { height:clamp(63px,4.17vw,90px); border-bottom:1px solid #dac2fd61; }
+main[data-paper=consult] .ww-public-navbar .ww-nav-desktop-link { font-size:clamp(15px,1.32vw,22px); font-weight:520; }
+main[data-paper=consult] .ww-public-navbar .lg\:flex { gap:1.45vw; }
+main[data-paper=consult] .ww-public-navbar .lg\:flex>button:last-child { font-size:clamp(15px,1.24vw,22px); background:var(--paper-grad); }
+.pp-consult.pp { --consult-cream:#f8eddd; background:#0c0d22; }
+.pp-consult .pp-stage { min-height:44.07cqw; }
+.pp-consult .pp-channels {
+  gap:0; color:var(--consult-cream); font:600 clamp(14px,1.25cqw,18px)/1.25 var(--ww-font-text);
+  margin-bottom:clamp(12px,1.1cqw,18px);
+}
+.pp-consult .pp-channels>span { gap:.45em; min-height:0; --platform-responsive-size:1.18em; }
+.pp-consult .pp-channels>span+span { margin-left:.9em; padding-left:.9em; border-color:#f8eddd59; }
+.pp-consult h1.pp-title { color:var(--consult-cream); }
+.pp-consult .pp-title .pp-ink { position:relative; background-image:linear-gradient(96deg,#9a98ff,#e594ff 61%,#ffaad2); }
+.pp-consult .pp-title .pp-ink::after {
+  content:''; position:absolute; inset:auto 1% -.075em 1%; height:.14em;
+  background:var(--paper-heading); border-radius:50%; transform:rotate(-1deg);
+  clip-path:polygon(0 74%,17% 20%,57% 0,81% 9%,100% 69%,97% 99%,60% 69%,0 100%);
+}
+.pp-consult .pp-description {
+  font-size:clamp(15px,1.35cqw,19px); margin-top:clamp(29px,2.5cqw,38px);
+  max-width:24em; line-height:1.42;
+}
+.pp-consult .pp-description p { text-wrap:balance; }
+.pp-consult .pp-offer {
+  width:min(100%,380px); margin-top:clamp(18px,1.6cqw,24px);
+  padding:clamp(12px,1.2cqw,18px); border:1px solid #d2caff40; border-radius:20px;
+  background:linear-gradient(112deg,#252946ed,#18182fea);
+  box-shadow:0 10px 24px #07071538,inset 0 1px #ffffff0a;
+}
+.pp-consult .pp-fee { display:grid; grid-template-columns:43% 57%; margin:0; font-family:var(--ww-font-text); }
+.pp-fee>div { display:grid; justify-items:center; gap:4px; }
+.pp-fee>div+div { border-left:1px solid #d2caff40; }
+.pp-fee dt { display:flex; gap:.45em; align-items:center; color:#d3d4e7; font-size:clamp(13px,1.05cqw,15px); }
+.pp-fee dt svg { width:1.1em; height:1.1em; color:#ccc3ff; }
+.pp-fee dd { margin:0; font:700 clamp(19px,1.85cqw,25px)/1.2 var(--ww-font-display); color:#fff; }
+.pp-consult .pp-offer .pp-links { margin-top:clamp(12px,1.1cqw,16px); }
+.pp-consult .pp-offer .pp-links:empty { display:none; }
+.pp-consult .pp-offer .pp-cta { width:100%; border-radius:12px; font-size:clamp(15px,1.28cqw,17px); min-height:46px; padding:.72em 1em; }
+/* Both layers share the original 1586 × 699 artboard and lower right corner.
+   Tint only the whale. The book, chart and purple waves keep their palette. */
+.pp-whale {
+  position:absolute; bottom:0; right:0; width:100%; max-width:none; height:auto;
+  pointer-events:none; z-index:-1; mask:url(/images/paper/whale-silhouette.svg) 0 0 / 100% 100% no-repeat;
+  filter:hue-rotate(-50deg) saturate(1.2) brightness(1.1);
+}
+@media(min-width:761px) {
+  .pp-consult .pp-offer { width:clamp(266px,32cqw,380px); }
+}
+.pp-consult .pp-map {
+  display:flex; flex-direction:column; align-items:center; color:#191433;
+  background:#f7e9d5 url(/images/paper/chart-1586.webp) top right / 100% 100% no-repeat;
+  min-height:18.47cqw; padding-bottom:2.3cqw;
+}
+.pp-map h2 { margin:-.34cqw 0 1.03cqw; font:700 4.9cqw/.96 var(--paper-serif); letter-spacing:-.044em; }
+.pp-map ol { display:flex; align-items:center; list-style:none; margin:0; padding:0 2cqw 0 0; }
+.pp-map li { display:flex; align-items:center; gap:.22cqw; font:bold 2cqw/1 var(--paper-serif); letter-spacing:-.024em; }
+.pp-map li img { width:6.32cqw; flex:none; border-radius:50%; }
+.pp-map li svg { width:6.5cqw; color:#674dba; }
+.pp-topic-link { display:inline-flex; align-items:center; gap:.48em; min-height:44px; color:inherit; font:660 1.66cqw/1.32 var(--paper-text); border-bottom:2px solid; margin-top:1.8cqw; }
+.pp-topic-link svg { width:1em; height:1em; }
+.pp-topic-link:hover { color:#5636a8; }
+@media(min-width:761px) and (max-width:1023px){
+  .pp-consult .pp-stage .pp-art { mask-image:linear-gradient(transparent 0%,black 11%); }
+}
+@media(max-width:760px){
+  .pp-consult .pp-copy { padding:85px 0 0; width:90%; }
+  .pp-consult .pp-art { width:158%; margin-top:-2cqw; }
+  .pp-consult .pp-whale { width:158%; }
+  .pp-consult .pp-map { padding:5cqw 5% 8cqw; align-items:start; background:linear-gradient(transparent 17cqw,#f7ebdb 29cqw),url(/images/paper/chart-1586.webp) top right/158% auto no-repeat,#f7ebdb; }
+  .pp-map h2 { font-size:min(8.6cqw,26px); margin:0 0 4cqw; }
+  .pp-map ol { flex-direction:column; align-items:start; gap:1.2cqw; }
+  .pp-map li { font-size:5.24cqw; gap:3cqw; }
+  .pp-map li img { width:13.6cqw; }
+  .pp-map li svg { display:none; }
+  .pp-topic-link { font-size:clamp(14px,4.1cqw,19px); margin-top:4cqw; }
+}

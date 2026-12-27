@@ -55,7 +55,7 @@ const CASE_IMAGE_META: Record<string, { webp: string; width: number; height: num
   '/images/case-b2c.jpg': { webp: '/images/case-b2c.webp', width: 665, height: 355 },
 };
 
-function caseImageProps(image: string): { src: string; width?: number; height?: number } {
+function caseImageProps(image: string = '/images/paper/frames-640.webp'): { src: string; width?: number; height?: number } {
   const meta = CASE_IMAGE_META[image];
   return meta ? { src: meta.webp, width: meta.width, height: meta.height } : { src: image };
 }

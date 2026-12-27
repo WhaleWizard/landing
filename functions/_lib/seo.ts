@@ -515,7 +515,8 @@ ${safeContent}
             <li><a href="/blog/">Все статьи блога</a></li>
             <li><a href="/meta-ads/">Таргетированная реклама в Instagram и Facebook (Meta Ads)</a></li>
             <li><a href="/meta-apps/">Продвижение мобильных приложений в Meta Ads под ключ</a></li>
-            <li><a href="/online-schools/">Продвижение онлайн-школ в Instagram, Facebook и Google Ads</a></li>
+            <li><a href="/reels/">Создание Reels с ИИ</a></li>
+          <li><a href="/online-schools/">Продвижение онлайн-школ, экспертов и блогеров в Instagram и Facebook</a></li>
             <li><a href="/google-ads/">Контекстная реклама в Google Ads: Поиск, PMax, Ремаркетинг</a></li>
             <li><a href="/consult/">Разовая консультация маркетолога и аудит рекламы ($70)</a></li>
             <li><a href="/marketing-glossary/">Глоссарий терминов performance-маркетинга и формулы</a></li>
@@ -724,6 +725,7 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
           <li><a href="/">Главная</a></li>
           <li><a href="/meta-ads/">Таргетированная реклама Meta Ads</a></li>
           <li><a href="/meta-apps/">Продвижение мобильных приложений</a></li>
+          <li><a href="/reels/">Создание Reels с ИИ</a></li>
           <li><a href="/online-schools/">Продвижение онлайн-школ</a></li>
           <li><a href="/google-ads/">Контекстная реклама Google Ads</a></li>
           <li><a href="/consult/">Консультация маркетолога ($70)</a></li>

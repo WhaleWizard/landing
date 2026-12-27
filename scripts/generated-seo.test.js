@@ -322,7 +322,7 @@ test('discovery files are present and robots points to the canonical sitemap', (
 test('commercial pages expose links in their visible SSR content and use truthful sitemap dates', () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const indexableUrls = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url));
-  for (const route of ['meta-ads', 'meta-apps', 'online-schools', 'google-ads', 'consult']) {
+  for (const route of ['meta-ads', 'meta-apps', 'online-schools', 'reels', 'google-ads', 'consult']) {
     const html = readFileSync(join(DIST, route, 'index.html'), 'utf8');
     const section = html.match(/<section aria-labelledby="service-practice-title"[^>]*>[\s\S]*?<\/section>/)?.[0];
     assert.ok(section, route + ' needs the commercial search section in SSR');
@@ -481,47 +481,34 @@ test('service HTML links route stylesheets before its lazy route executes', () =
   }
 });
 
-test('consultation image preloads match the responsive desk actually rendered by its hero', () => {
-  const html = readFileSync(join(DIST, 'consult', 'index.html'), 'utf8');
-  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] || '';
-  const images = links(head, 'preload').filter((tag) => attribute(tag, 'as') === 'image');
-  const sceneCss = readFileSync(join(ROOT, 'src', 'styles', 'consult-desk-scene.css'), 'utf8');
-  const expected = [
-    ['/images/consult-proof/desk-v-800.webp', '(max-width: 1023px)'],
-    ['/images/consult-proof/desk-h.webp', 'not all and (max-width: 1023px)'],
-  ];
-  for (const [href, media] of expected) {
-    assert.ok(sceneCss.includes(`url('${href}')`), `preload ${href} must be consumed by the actual scene CSS`);
-    assert.ok(existsSync(join(DIST, href.slice(1))), `missing built desk image ${href}`);
-    const matches = images.filter((tag) => attribute(tag, 'href') === href);
-    assert.equal(matches.length, 1, `the first HTML response must discover ${href} exactly once`);
-    assert.equal(attribute(matches[0], 'media'), media, `do not preload both desk orientations on one device`);
-    assert.equal(attribute(matches[0], 'fetchpriority'), 'high');
+test('paper illustrations use the same responsive candidates for preload and rendering', async () => {
+  const { default: sharp } = await import('sharp');
+  for (const [route, name] of [['consult','lighthouse'], ['reels','frames'], ['online-schools','book']]) {
+    const html = readFileSync(join(DIST, route, 'index.html'), 'utf8');
+    const images = links(html, 'preload').filter(tag => attribute(tag, 'as') === 'image');
+    const base = '/images/paper/' + name;
+    const widths = name === 'frames' ? [640, 920, 1024] : [640, 920, 1232, 1586];
+    const candidates = widths.map(width => base + '-' + width + '.webp');
+    const image = images.filter(tag => attribute(tag, 'href')?.startsWith(base));
+    assert.equal(image.length, 1, route);
+    assert.equal(attribute(image[0], 'fetchpriority'), 'high');
+    const art = html.match(/<img[^>]*class="pp-art"[^>]*>/)?.[0];
+    assert.ok(art, route);
+    assert.equal(attribute(image[0], 'href'), candidates.at(-1));
+    assert.equal(attribute(art, 'src'), candidates.at(-1));
+    assert.equal(attribute(art, 'fetchpriority'), 'high');
+    for (const [index, candidate] of candidates.entries()) {
+      const meta = await sharp(join(DIST,candidate.slice(1))).metadata();
+      assert.equal(meta.format, 'webp', candidate);
+      assert.equal(meta.width, widths[index], candidate);
+    }
+    assert.equal(attribute(image[0], 'imagesrcset'),
+      candidates.map((url,index) => url + ' ' + widths[index] + 'w').join(', '));
+    assert.ok(attribute(image[0], 'imagesizes')?.includes('760px'), route);
+    assert.equal(attribute(image[0], 'imagesrcset'), attribute(art, 'srcset'));
+    assert.equal(attribute(image[0], 'imagesizes'), attribute(art, 'sizes'));
+    assert.ok(!images.some(tag => tag.includes('/consult-proof/')));
   }
-  // Телефон получает вариант под плотность экрана теми же дескрипторами, что
-  // и image-set в CSS: иначе preload и CSS выбрали бы разные файлы и картинка
-  // скачивалась бы дважды.
-  const mobileDesk = images.find((tag) => attribute(tag, 'href') === '/images/consult-proof/desk-v-800.webp');
-  const mobileSrcSet = '/images/consult-proof/desk-v-800.webp 2x, /images/consult-proof/desk-v.webp 3x';
-  assert.equal(attribute(mobileDesk, 'imagesrcset'), mobileSrcSet, 'mobile desk preload must carry the density set');
-  assert.ok(sceneCss.includes(`image-set(url('/images/consult-proof/desk-v-800.webp') 2x, url('/images/consult-proof/desk-v.webp') 3x)`), 'scene CSS must select the same density set');
-  assert.ok(existsSync(join(DIST, 'images', 'consult-proof', 'desk-v.webp')), 'the 3x desk original must stay built');
-  // Крупные предметы сцены объявлены из HTML: React рисует их после загрузки
-  // чанка хиро, и без preload ноутбук (LCP телефона) обнаруживался на 6–7-й секунде.
-  for (const href of ['/images/consult-proof/scene/laptop.webp', '/images/consult-proof/scene/notebook.webp']) {
-    assert.equal(images.filter((tag) => attribute(tag, 'href') === href).length, 1, `${href} must be preloaded exactly once`);
-    assert.ok(existsSync(join(DIST, href.slice(1))), `missing built scene object ${href}`);
-  }
-  const fontPreloads = links(head, 'preload').filter((tag) => attribute(tag, 'as') === 'font').map((tag) => attribute(tag, 'href'));
-  assert.deepEqual(
-    fontPreloads.filter((href) => href.includes('/commissioner-')),
-    [],
-    'consult uses unified site typography without separate Commissioner font preload',
-  );
-  assert.ok(
-    images.every((tag) => !attribute(tag, 'href')?.includes('/workspace-')),
-    'the retired workspace photo must not compete with the live desk on the network',
-  );
 });
 
 test('critical lazy route visuals are linked before React discovers them', () => {
@@ -698,7 +685,7 @@ test('bypassed static assets retain security and cache headers', () => {
     assert.ok(line.length <= 2_000, `_headers line exceeds the Cloudflare Pages 2,000-character limit`);
   }
   const hintRules = parseHeadersFile(output.slice(markerAt));
-  for (const route of ['/', '/meta-ads/', '/meta-apps/', '/online-schools/', '/google-ads/', '/consult/']) {
+  for (const route of ['/', '/meta-ads/', '/meta-apps/', '/online-schools/', '/reels/', '/google-ads/', '/consult/']) {
     const link = hintRules.get(route)?.get('link') || '';
     assert.match(link, /<\/assets\/index-[^>]+\.css>; rel=preload; as=style; crossorigin/, `${route}: early hints must preload the global stylesheet`);
   }
