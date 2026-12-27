@@ -3,13 +3,13 @@ import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorksp
 import { WorkspaceClient } from './AdminWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, CalendarClock, CircleAlert, CircleDollarSign, ClipboardCheck, ExternalLink, FileText, KeyRound,
+  ArrowLeft, ArrowRight, ArrowUpRight, LayoutGrid, List, CalendarClock, CircleAlert, CircleDollarSign, ClipboardCheck, ExternalLink, FileText, KeyRound,
   NotebookPen, Pencil, Plus, RefreshCw, Save, Trash2, Upload, UserPlus, Users, X, Briefcase,
 } from 'lucide-react';
 import { AdminDecimalInput, AdminSelect } from './AdminUI';
 import { AdminBlank, AdminDetailSkeleton, AdminSectionSkeleton, confirmAsk, notify } from './AdminFeedback';
 import { toIsoDate } from './plannerModel';
-import { CountUpValue, joinAmounts } from './AttributionCharts';
+import { CountUpValue } from './AttributionCharts';
 import CaseBuilderDialog from './CaseBuilderDialog';
 import type { CaseDataDraft } from './caseFromClient';
 import ClientLaunchpad from './ClientLaunchpad';
@@ -164,12 +164,6 @@ const ACCESS_PRESET = [
   'CRM клиента',
 ];
 
-const HEALTH_LABEL: Record<Health, string> = {
-  ok: 'всё ровно',
-  attention: 'стоит посмотреть',
-  critical: 'требует действий',
-};
-
 function formatMoney(amount: number, currency: string): string {
   return `${Math.round(amount).toLocaleString('ru-RU')} ${currency}`;
 }
@@ -246,6 +240,104 @@ function localIsoDay(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+const CLIENT_VIEW_KEY = 'ww_admin_clients_view';
+type ClientView = 'cards' | 'list';
+
+function initialClientView(): ClientView {
+  try {
+    return localStorage.getItem(CLIENT_VIEW_KEY) === 'list' ? 'list' : 'cards';
+  } catch {
+    return 'cards';
+  }
+}
+
+function clientNote(client: Client): string {
+  const reason = client.healthReasons?.[0];
+  if (reason) {
+    const missing = /^Отчёт за (\d{4}-\d{2}) не отправлен/.exec(reason);
+    if (missing) return `Нет отчёта за ${formatMonth(missing[1])}`;
+    return reportReason(reason);
+  }
+  const shortDate = (iso: string) => iso.split('-').reverse().join('.');
+  if (client.status !== 'active') {
+    if (client.status === 'paused' && client.paused_until) return `Пауза до ${shortDate(client.paused_until)}`;
+    if (client.finished_at) return client.started_at
+      ? `${shortDate(client.started_at)} — ${shortDate(client.finished_at)}`
+      : `Завершён ${shortDate(client.finished_at)}`;
+    return client.started_at ? `Начало работы ${shortDate(client.started_at)}` : '';
+  }
+  if (client.workspaceSummary) return 'Отчёты в проектах';
+  if (client.lastReportMonth) return `Отчёт за ${formatMonth(client.lastReportMonth)}`;
+  if (client.relationship_type === 'one_off') return client.started_at ? `Клиент с ${shortDate(client.started_at)}` : '';
+  return 'Отчётов пока нет';
+}
+
+function ClientEntry({ client, onOpen, onNavigate }: {
+  client: Client;
+  onOpen: (id: number) => void;
+  onNavigate?: (target: import('../../../../shared/admin-workspace').WorkspaceTarget) => void;
+}) {
+  const { name, company, status, workspaceSummary, healthReasons = [] } = client;
+  const oneOff = client.relationship_type === 'one_off';
+  const work = workspaceSummary?.titles.length
+    ? workspaceSummary.titles.join(' · ')
+    : client.services.map(service => service.name).join(', ');
+  const subtitle = [company && company !== name && company !== work && company, work]
+    .filter(Boolean).join(' · ') || (oneOff ? 'Разовые услуги' : 'Услуги не указаны');
+  const rates = workspaceSummary
+    ? workspaceSummary.recurring.map(item => formatMoney(item.amount, item.currency))
+    : !oneOff && client.retainer_amount > 0 ? [formatMoney(client.retainer_amount, client.retainer_currency)] : [];
+  const reasons = healthReasons.map(reportReason);
+  const note = clientNote(client);
+  const NoteIcon = reasons.length ? CircleAlert : status !== 'active' ? CalendarClock : FileText;
+  const words = name.match(/[\p{L}\p{N}]+/gu) || [];
+  const initials = words.slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase();
+
+  return (
+    <li className="orbit-client">
+      <button type="button" className="orbit-client__open" onClick={() => onOpen(client.id)}>
+        <span className="orbit-client__identity">
+          <span className="orbit-client__avatar" aria-hidden="true">{initials || <Users />}</span>
+          <span className="orbit-client__title">
+            <strong title={name}>{name}</strong>
+            <span title={subtitle}>{subtitle}</span>
+          </span>
+          <ArrowUpRight className="orbit-client__arrow" aria-hidden="true" />
+        </span>
+        <span className={`orbit-client__status is-${status}`}>
+          {STATUS_OPTIONS.find(option => option.value === status)?.label}
+        </span>
+        {rates.length > 0 && (
+          <span className="orbit-client__rate" title={`${rates.join(' · ')} в месяц`}>
+            <span className="orbit-client__amounts">
+              {rates.slice(0, 2).map(rate => <strong key={rate}>{rate}</strong>)}
+              {rates.length > 2 && <span>Ещё валют — {rates.length - 2}</span>}
+            </span>
+            <span>/ мес.</span>
+          </span>
+        )}
+        {note && (
+          <span className={`orbit-client__note is-${client.health || 'ok'}`} title={reasons.join(' · ') || note}>
+            <NoteIcon aria-hidden="true" />
+            <span>{note}</span>
+            {reasons.length > 1 && <b>+{reasons.length - 1}</b>}
+          </span>
+        )}
+      </button>
+      {onNavigate && (
+        <div className="orbit-client__links">
+          <button type="button" aria-label={`Проекты · ${name}`} onClick={() => onNavigate({ section: 'projects', clientId: client.id, returnTo: { section: 'clients' } })}>
+            <Briefcase aria-hidden="true" />Проекты
+          </button>
+          <button type="button" aria-label={`Счета · ${name}`} onClick={() => onNavigate({ section: 'finance', clientId: client.id, tab: 'all', returnTo: { section: 'clients' } })}>
+            <CircleDollarSign aria-hidden="true" />Счета
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
 export default function AdminClients({ password, onOpenLead, onCreateCase, target, onNavigate, onRegisterLeaveGuard }: {
   password: string;
   target?: import('../../../../shared/admin-workspace').WorkspaceTarget;
@@ -266,6 +358,16 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
   currentPassword.current = password;
   const [migration, setMigration] = useState('');
   const [filter, setFilter] = useState<'all' | ClientStatus | 'attention'>('all');
+  const [view, setView] = useState<ClientView>(initialClientView);
+
+  function chooseView(next: ClientView) {
+    setView(next);
+    try {
+      localStorage.setItem(CLIENT_VIEW_KEY, next);
+    } catch {
+      // В приватном окне вид всё равно меняется до выхода из раздела.
+    }
+  }
 
   const [caseBuilderOpen, setCaseBuilderOpen] = useState(false);
   // «Собрать кейс» из обзора: окно открывается, когда полная карточка
@@ -1230,12 +1332,22 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
         </div>
       )}
 
-      <div className="crm-view-switch" role="group" aria-label="Фильтр клиентов">
-        {([['all', 'Все'], ['active', 'Активные'], ['paused', 'На паузе'], ['finished', 'Завершённые'], ['attention', 'Требуют внимания']] as const).map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={filter === value} className={filter === value ? 'is-active' : ''} onClick={() => setFilter(value)}>
-            {label}
+      <div className="clients__toolbar">
+        <div className="crm-view-switch" role="group" aria-label="Фильтр клиентов">
+          {([['all', 'Все'], ['active', 'Активные'], ['paused', 'На паузе'], ['finished', 'Завершённые'], ['attention', 'Требуют внимания']] as const).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={filter === value} className={filter === value ? 'is-active' : ''} onClick={() => setFilter(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="crm-view-switch clients__view" role="group" aria-label="Вид клиентов">
+          <button type="button" aria-pressed={view === 'cards'} onClick={() => chooseView('cards')}>
+            <LayoutGrid aria-hidden="true" />Карточки
           </button>
-        ))}
+          <button type="button" aria-pressed={view === 'list'} onClick={() => chooseView('list')}>
+            <List aria-hidden="true" />Список
+          </button>
+        </div>
       </div>
 
       {visible.length === 0 ? (!error || clients.length > 0) && (
@@ -1246,41 +1358,9 @@ export default function AdminClients({ password, onOpenLead, onCreateCase, targe
             : 'Заведите первого вручную или переведите выигранную сделку в CRM — оттуда клиент попадёт сюда одной кнопкой.'}
         />
       ) : (
-        <ul className="clients__list">
-          {visible.map((client) => (
-            <li key={client.id} className="orbit-client">
-              <button type="button" className="orbit-client__open" onClick={() => void openClient(client.id)}>
-                <span className={`clients__dot is-${client.health || 'ok'}`} title={HEALTH_LABEL[client.health || 'ok']} aria-hidden="true" />
-                <span className="clients__name">
-                  <strong>{client.name}</strong>
-                  {client.company && client.company !== client.name && <em>{client.company}</em>}
-                </span>
-                <span className="clients__services">
-                  {client.workspaceSummary ? client.workspaceSummary.titles.join(' · ') : client.services.length ? client.services.map((service) => service.name).join(', ') : client.relationship_type==='one_off' ? 'Разовые услуги и консультации' : 'услуги не заданы'}
-                </span>
-                <span className="clients__money">
-                  {client.workspaceSummary ? joinAmounts(client.workspaceSummary.recurring.map(m=>formatMoney(m.amount,m.currency))) || '—' : client.relationship_type!=='one_off' && client.retainer_amount > 0 ? formatMoney(client.retainer_amount, client.retainer_currency) : '—'}
-                </span>
-                <span className="clients__meta">
-                  {client.status === 'paused' ? 'на паузе'
-                    : client.status === 'finished' ? 'завершён'
-                    : client.workspaceSummary ? 'отчёты в проектах' : client.relationship_type==='one_off' ? 'разовые обращения' : client.lastReportMonth ? `отчёт за ${formatMonth(client.lastReportMonth)}` : 'отчётов не было'}
-                </span>
-              </button>
-              {connectedWorkspace && onNavigate && (
-                <div className="orbit-client__links">
-                  <button type="button" aria-label={`Проекты · ${client.name}`} onClick={() => onNavigate({ section: 'projects', clientId: client.id, returnTo: { section: 'clients' } })}>
-                    <Briefcase aria-hidden />Проекты
-                  </button>
-                  <button type="button" aria-label={`Счета · ${client.name}`} onClick={() => onNavigate({ section: 'finance', clientId: client.id, tab: 'all', returnTo: { section: 'clients' } })}>
-                    <CircleDollarSign aria-hidden />Счета
-                  </button>
-                </div>
-              )}
-              {client.healthReasons && client.healthReasons.length > 0 && (
-                <p className={`clients__reasons is-${client.health}`}>{client.healthReasons.map(reportReason).join(' · ')}</p>
-              )}
-            </li>
+        <ul className="clients__list" data-view={view} aria-label="Клиенты">
+          {visible.map(client => (
+            <ClientEntry key={client.id} client={client} onOpen={openClient} onNavigate={connectedWorkspace ? onNavigate : undefined} />
           ))}
         </ul>
       )}

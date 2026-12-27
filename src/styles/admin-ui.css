@@ -13955,104 +13955,6 @@ body[data-admin-theme] .admin-cmdk__foot kbd {
 
 .admin-root .clients__health.is-critical strong { color: var(--adm-danger); }
 
-/* --- Список клиентов --- */
-
-.admin-root .clients__list {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.admin-root .clients__list > li {
-  display: grid;
-  gap: 2px;
-}
-
-.admin-root .clients__list button {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--adm-border);
-  border-radius: var(--adm-radius-card);
-  background: var(--adm-surface-elevated);
-  text-align: start;
-  cursor: pointer;
-  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
-}
-
-.admin-root .clients__list button:hover {
-  border-color: color-mix(in srgb, var(--adm-primary) 42%, var(--adm-border));
-  border-color: var(--adm-border-strong);
-  background: var(--adm-surface-raised);
-}
-
-.admin-root .clients__dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--adm-success);
-}
-
-.admin-root .clients__dot.is-attention { background: var(--adm-warning); }
-.admin-root .clients__dot.is-critical { background: var(--adm-danger); }
-
-.admin-root .clients__name {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-
-.admin-root .clients__name strong {
-  overflow: hidden;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-root .clients__name em {
-  overflow: hidden;
-  font-style: normal;
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--adm-text-tertiary);
-}
-
-.admin-root .clients__services {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--adm-text-secondary);
-}
-
-.admin-root .clients__money {
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.admin-root .clients__meta {
-  font-size: 11.5px;
-  white-space: nowrap;
-  color: var(--adm-text-tertiary);
-}
-
-.admin-root .clients__reasons {
-  margin: 0 0 0 14px;
-  font-size: 11.5px;
-  color: var(--adm-warning);
-}
-
-.admin-root .clients__reasons.is-critical { color: var(--adm-danger); }
-
 /* --- Доступы, памятки, месяцы --- */
 
 .admin-root .clients__access,
@@ -14131,21 +14033,6 @@ body[data-admin-theme] .admin-cmdk__foot kbd {
   display: flex;
   gap: 8px;
   margin-top: 10px;
-}
-
-@media (max-width: 860px) {
-  .admin-root .clients__list button {
-    grid-template-columns: 10px minmax(0, 1fr) auto;
-    row-gap: 4px;
-  }
-
-  .admin-root .clients__services {
-    grid-column: 2 / -1;
-  }
-
-  .admin-root .clients__meta {
-    grid-column: 2 / -1;
-  }
 }
 
 @media (max-width: 560px) {
@@ -20565,15 +20452,6 @@ body[data-admin-theme] .planner-weekpick {
   .admin-root .admin-crm-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .admin-root .admin-crm-search { grid-column: 1 / -1; }
   .admin-root .admin-crm-toolbar > .admin-button:last-child { justify-self: start; }
-}
-@container admin-main (min-width: 580px) and (max-width: 960px) {
-  .admin-root .clients__list button { grid-template-columns: 10px minmax(0,1fr) auto auto; grid-template-areas: "dot name name name" ". services money meta"; gap: 8px 12px; }
-  .admin-root .clients__dot { grid-area: dot; }
-  .admin-root .clients__name { grid-area: name; }
-  .admin-root .clients__name :is(strong,em) { white-space: normal; overflow-wrap: normal; text-wrap: pretty; }
-  .admin-root .clients__services { grid-area: services; white-space: normal; text-wrap: pretty; }
-  .admin-root .clients__money { grid-area: money; }
-  .admin-root .clients__meta { grid-area: meta; }
 }
 @container admin-main (max-width: 480px) {
   .admin-root .admin-launchpad-item-header {

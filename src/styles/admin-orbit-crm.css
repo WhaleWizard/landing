@@ -248,27 +248,232 @@
   border-color: var(--adm-border-subtle);
 }
 
-/* Карточки клиентов читаются как единый список с действиями справа. */
-.admin-root .clients .clients__list {
-  gap: 0;
+/* Clients share content and navigation across both views. */
+.admin-root .clients__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.admin-root .clients__toolbar .clients__view button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 13px;
+}
+.admin-root .clients__view svg,
+.admin-root .orbit-client__links svg { width: 16px; height: 16px; flex: none; }
+.admin-root .clients__list {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.admin-root .clients__list[data-view="cards"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 16px;
+}
+.admin-root .orbit-client {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  color: var(--adm-text-primary);
+}
+.admin-root .clients__list[data-view="cards"] .orbit-client,
+.admin-root .clients__list[data-view="list"] {
   border-radius: var(--adm-radius-card);
-  background: var(--adm-surface-elevated);
+  border: 1px solid var(--g-frame, var(--adm-border-subtle));
+  background: var(--g-card, var(--adm-surface-elevated));
+  box-shadow: var(--g-rim, var(--adm-shadow-sm));
 }
-.admin-root .clients__list .orbit-client {
-  box-shadow: none;
-  border: none;
-  border-radius: 0;
+.admin-root .clients__list[data-view="cards"] .orbit-client:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--adm-primary) 55%, var(--adm-border));
+}
+.admin-root .orbit-client button {
   background: transparent;
+  border: none;
+  color: inherit;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 10px;
 }
-.admin-root .clients__list .orbit-client + .orbit-client { border-top: 1px solid var(--adm-border-subtle); }
-.admin-root .clients__list .orbit-client:is(:hover, :focus-within) { background: var(--adm-surface-hover); }
-.admin-root .orbit-client .orbit-client__open:hover { background: transparent; }
+.admin-root .orbit-client button:focus-visible {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: -3px;
+}
+.admin-root .orbit-client__open {
+  display: grid;
+  text-align: start;
+  grid-template-areas: "identity identity" "status rate" "note note";
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(34px, auto) 1fr;
+  column-gap: 10px;
+  align-items: center;
+  padding: 18px;
+}
+.admin-root .orbit-client__identity {
+  grid-area: identity;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+.admin-root .orbit-client__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--adm-primary-tint);
+  color: var(--adm-primary-strong);
+  font-size: 15px;
+  font-weight: 650;
+}
+.admin-root .orbit-client__avatar svg { width: 18px; }
+.admin-root .orbit-client__title { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.admin-root .orbit-client__title > *,
+.admin-root .orbit-client__amounts > *,
+.admin-root .orbit-client__note span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-root .orbit-client__title strong { font-size: 16px; line-height: 22px; }
+.admin-root .orbit-client__title > span { font-size: 13px; line-height: 18px; color: var(--adm-text-secondary); }
+.admin-root .orbit-client__arrow { width: 17px; height: 17px; color: var(--adm-text-tertiary); flex: none; }
+.admin-root .orbit-client__open:is(:hover, :focus-visible) .orbit-client__arrow { color: var(--adm-primary); }
+.admin-root .orbit-client__status {
+  grid-area: status;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-self: start;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--adm-text-secondary);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.admin-root .orbit-client__status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.admin-root .orbit-client__status.is-active { color: var(--adm-success); }
+.admin-root .orbit-client__status.is-paused { color: var(--adm-warning); }
+.admin-root .orbit-client__rate {
+  grid-area: rate;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.admin-root .orbit-client__amounts { display: grid; min-width: 0; text-align: end; font-size: 14px; line-height: 17px; }
+.admin-root .orbit-client__amounts > span { font-size: 12px; }
+.admin-root .orbit-client__rate > span:last-child { color: var(--adm-text-tertiary); font-size: 12px; white-space: nowrap; }
+.admin-root .orbit-client__note {
+  grid-area: note;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--adm-text-tertiary);
+}
+.admin-root .orbit-client__note svg { width: 15px; height: 15px; flex: none; }
+.admin-root .orbit-client__note.is-attention { color: var(--adm-warning); }
+.admin-root .orbit-client__note.is-critical { color: var(--adm-danger); }
+.admin-root .orbit-client__links {
+  display: flex;
+  padding: 7px 10px;
+  gap: 6px;
+  align-items: center;
+  border-top: 1px solid var(--adm-border-subtle);
+}
+.admin-root .orbit-client__links button {
+  flex: 1;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding-inline: 10px;
+  color: var(--adm-primary-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+.admin-root .orbit-client__links button:is(:hover, :focus-visible) { background: var(--adm-primary-tint); }
+.admin-root .clients__list[data-view="list"] {
+  max-width: 1140px;
+  width: 100%;
+  grid-auto-rows: 1fr;
+}
+@container client-list (min-width: 680px) and (max-width: 810px) {
+  .admin-root .clients__toolbar { column-gap: 12px; }
+  .admin-root .clients__toolbar .crm-view-switch button { padding-inline: 8px; }
+}
+.admin-root [data-view="list"] .orbit-client + .orbit-client { border-top: 1px solid var(--adm-border-subtle); }
+.admin-root [data-view="list"] .orbit-client:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--adm-primary) 6%, transparent);
+}
+.admin-root [data-view="list"] .orbit-client__arrow { display: none; }
+.admin-root [data-view="list"] .orbit-client__title strong { font-size: 14px; }
+.admin-root [data-view="list"] .orbit-client__avatar { height: 36px; width: 36px; font-size: 13px; border-radius: 10px; }
+@container client-list (min-width: 660px) {
+  .admin-root [data-view="list"] .orbit-client {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    align-items: center;
+  }
+  .admin-root [data-view="list"] .orbit-client__open {
+    grid-template-areas: "identity status rate" "identity note note";
+    grid-template-columns: minmax(0, 1fr) 100px minmax(148px, .65fr);
+    grid-template-rows: auto auto;
+    gap: 0 14px;
+    padding: 11px 16px;
+    align-self: stretch;
+  }
+  .admin-root [data-view="list"] .orbit-client__identity { margin: 0; }
+  .admin-root [data-view="list"] .orbit-client__note { margin: 4px 0 0; }
+  .admin-root [data-view="list"] .orbit-client__links {
+    border-top: 0;
+    border-inline-start: 1px solid var(--adm-border-subtle);
+    padding-block: 0;
+  }
+  .admin-root [data-view="list"] .orbit-client__links button { flex: auto; }
+}
+@container client-list (min-width: 660px) and (max-width: 830px) {
+  .admin-root [data-view="list"] .orbit-client__links button { padding-inline: 6px; }
+  .admin-root [data-view="list"] .orbit-client__open { column-gap: 8px; padding-inline: 12px; }
+}
+@container client-list (min-width: 1040px) {
+  .admin-root [data-view="list"] .orbit-client__open {
+    grid-template-areas: "identity status note rate";
+    grid-template-columns: minmax(0, 1.15fr) 106px minmax(0, 1fr) minmax(148px, .6fr);
+    grid-template-rows: auto;
+  }
+  .admin-root [data-view="list"] .orbit-client__note { margin: 0; }
+}
+
 .admin-root .admin-app[data-section="projects"] .ws-stat {
   box-shadow: none;
   background: var(--adm-surface-elevated);
   padding: 16px;
 }
-.admin-root[data-theme='dark'] .clients .clients__list,
 .admin-root[data-theme='dark'] .admin-app[data-section="projects"] :is(.ws-stat, .ws-filter-panel, .ws-table) {
   background: var(--g-plate);
   border: 1px solid var(--g-frame);
@@ -278,8 +483,6 @@
   background: var(--g-card);
 }
 .admin-root .admin-app[data-section="projects"] .ws-stat::after { content: none; }
-.admin-root .clients__list .orbit-client:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
-.admin-root .clients__list .orbit-client:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
 .admin-root :is(.clients__list, .ws-table, .admin-crm-summary) {
   font-variant-numeric: tabular-nums;
 }

@@ -465,78 +465,7 @@ body[data-admin-theme='light'], .admin-root[data-theme='light'] {
 .admin-root .crm-column .crm-card__main { flex: 1; padding-block: 14px; }
 .admin-root .crm-column .crm-card__top strong { font-size: 15px; font-weight: 630; }
 .admin-root .crm-column .crm-card.is-selected { outline: 2px solid var(--adm-primary); }
-.admin-root .clients__list .orbit-client {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  background: var(--adm-surface-elevated);
-  border-radius: 14px;
-  border: 1px solid var(--adm-border-subtle);
-  box-shadow: var(--adm-shadow-sm);
-}
-.admin-root .orbit-client .orbit-client__open {
-  border: none;
-  min-width: 0;
-  background: transparent;
-}
-.admin-root .orbit-client__links {
-  display: flex;
-  align-items: center;
-  padding-inline: 10px;
-  gap: 4px;
-  border-inline-start: 1px solid var(--adm-border-subtle);
-}
-.admin-root .orbit-client .orbit-client__links button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  gap: 6px;
-  padding: 8px 10px;
-  min-height: 38px;
-  font-size: 13px;
-  color: var(--adm-primary-strong);
-  background: transparent;
-  border: none;
-  border-radius: 9px;
-}
-.admin-root .orbit-client .orbit-client__links button:hover { background: var(--adm-primary-tint); }
-.admin-root .orbit-client .orbit-client__links svg { width: 16px; height: 16px; }
-.admin-root .orbit-client .clients__reasons {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0 16px 10px 36px;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
 .admin-root .admin-app .clients { container: client-list / inline-size; }
-@container client-list (max-width: 980px) {
-  .admin-root .clients__list .orbit-client { grid-template-columns: minmax(0,1fr); }
-  .admin-root .orbit-client .orbit-client__links {
-    grid-row: 3;
-    border: none;
-    border-top: 1px solid var(--adm-border-subtle);
-  }
-  .admin-root .orbit-client .orbit-client__links button { flex: 1; min-height: 44px; }
-}
-@container client-list (max-width: 579px) {
-  .admin-root .orbit-client .clients__dot { grid-area: dot; }
-  .admin-root .orbit-client .clients__name { grid-area: name; }
-  .admin-root .orbit-client .clients__services { grid-area: services; }
-  .admin-root .orbit-client .clients__money { grid-area: money; }
-  .admin-root .orbit-client .clients__meta { grid-area: meta; }
-  .admin-root .clients__list .orbit-client .orbit-client__open {
-    grid-template-columns: 10px minmax(0, 1fr);
-    grid-template-areas: 'dot name' '. services' '. money' '. meta';
-    gap: 5px 10px;
-  }
-  .admin-root .orbit-client .clients__reasons { padding-inline-start: 34px; }
-  .admin-root .orbit-client :is(.clients__name strong,.clients__money,.clients__services,.clients__meta) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: start;
-  }
-}
 @media (max-width: 1023px) {
   .admin-root .admin-content .crm-view-switch button, .admin-root .crm-column .crm-card__move button { min-height: 44px; }
 }

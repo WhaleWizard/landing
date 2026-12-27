@@ -1161,6 +1161,52 @@ function clientsServer({ months = [], access = [], accessGate = null } = {}) {
   return calls;
 }
 
+test('Клиенты: карточки по умолчанию, общий фильтр, сохранение вида и переходы к проектам и счетам', async () => {
+  const key = 'ww_admin_clients_view';
+  localStorage.removeItem(key);
+  const client = { ...clientFixture(), id: 17, name: 'Анна', status: 'finished',
+    workspaceSummary: { titles: ['Реклама недвижимости'], recurring: [] } };
+  const other = { ...clientFixture(), workspaceSummary: { titles: ['Поиск'], recurring: [
+    { currency: 'USD', amount: 500 }, { currency: 'EUR', amount: 300 },
+  ] } };
+  const calls = mockFetch([['/api/admin/clients', { success: true, connectedWorkspace: true, clients: [other, client] }]]);
+  const navigation = [];
+  const props = { password: 'x', onNavigate: target => navigation.push(target) };
+  let view = await mount(clientsModule.AdminClients, props);
+  const list = () => view.container.querySelector('.clients__list');
+  const choose = text => click(buttonByText(view.container, text));
+  try {
+    await settle();
+    assert.equal(list().dataset.view, 'cards');
+    assert.equal(list().children.length, 2);
+    assert.match(list().textContent, /500 USD/);
+    assert.match(list().textContent, /300 EUR/);
+    await choose('Завершённые');
+    await choose('Проекты');
+    await choose('Список');
+    assert.equal(list().dataset.view, 'list');
+    assert.equal(list().children.length, 1);
+    assert.ok(list().textContent.includes('Реклама недвижимости'));
+    assert.equal(list().querySelector('.orbit-client__rate'), null);
+    await choose('Счета');
+    assert.deepEqual(navigation, [
+      { section: 'projects', clientId: 17, returnTo: { section: 'clients' } },
+      { section: 'finance', clientId: 17, tab: 'all', returnTo: { section: 'clients' } },
+    ]);
+    assert.equal(calls.length, 1, 'смена вида и быстрые действия не открывают редактор и не перезапрашивают данные');
+    await view.unmount();
+    view = await mount(clientsModule.AdminClients, props);
+    await settle();
+    assert.equal(list().dataset.view, 'list');
+    await choose('Карточки');
+    assert.equal(list().dataset.view, 'cards');
+    assert.equal(localStorage.getItem(key), 'cards');
+  } finally {
+    await view.unmount();
+    localStorage.removeItem(key);
+  }
+});
+
 /** Месяц на шаг раньше в формате «ГГГГ-ММ» — как `previousMonth` в AdminClients. */
 const monthBefore = (month) => {
   const [year, part] = month.split('-').map(Number);
