@@ -140,6 +140,13 @@ export function AboutBody({ content, previewSection }: { content: AboutContent; 
           : order.filter((section): section is AboutSection => ABOUT_SECTIONS.includes(section as AboutSection))
             .filter((section) => section === 'aboutIntro' || !content.hiddenSections?.includes(section))
             .map(renderSection)}
+        {!previewSection && (
+          <p className="mt-6 text-sm text-muted-foreground">
+            <a href="https://techbehemoths.com/company/whale-wizard" target="_blank" rel="noopener" data-techbehemoths-verification="" className="inline-flex min-h-8 items-center underline underline-offset-4 hover:text-primary">
+              Verified on TechBehemoths
+            </a>
+          </p>
+        )}
       </div>
     </main>
   );
