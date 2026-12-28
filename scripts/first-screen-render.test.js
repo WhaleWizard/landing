@@ -61,7 +61,15 @@ test('server-rendered home shows the real hero, published text and visible, link
   const { document } = parseHTML(html);
   assert.equal(document.querySelectorAll('h1').length, 1);
   assert.match(document.querySelector('h1').textContent, /Первый экран.*без\sмигания/);
-  assert.ok(document.querySelector('#hero.cosmic-hero .cosmic-stage .cosmic-whale img'));
+  const cover = document.querySelector('#hero .book-art');
+  assert.ok(document.querySelector('.imprint.centered h1'));
+  assert.equal(cover.getAttribute('fetchpriority'), 'high');
+  assert.equal(cover.getAttribute('sizes'), '100vw');
+  assert.equal(document.querySelectorAll('.cabinet .pick[role=tab]').length, 7);
+  assert.equal(document.querySelectorAll('.leaf.selected .file + [role=tabpanel]').length, 1);
+  for (const [i, img] of [...document.querySelectorAll('.leaf .die')].entries()) {
+    assert.equal(img.getAttribute('src'), '/images/ww-book-1/edges/cotton-' + i + '.webp');
+  }
   // Live hero does not force settled so title effects can play
   assert.equal(document.querySelector('#hero')?.hasAttribute('data-hero-effects'), false);
   // Пауза петель до гидратации живёт на <html> (ставит генератор), а не в
@@ -74,7 +82,7 @@ test('server-rendered home shows the real hero, published text and visible, link
   assert.doesNotMatch(html, /Загружаем интерактивную/);
   // Отложенные секции — заглушки своей высоты: их код не грузится на сборке,
   // а браузер в первом кадре рисует ровно то же.
-  assert.ok(document.querySelectorAll('[data-home-placeholder]').length >= 8);
+  assert.ok(document.querySelectorAll('[data-home-placeholder]').length >= 6);
 });
 
 test('published section layout controls SSR order and removes links to hidden targets', async () => {
@@ -105,7 +113,7 @@ test('every marketing route renders a visible hero without entrance styles or bu
     const html = await renderRoute(route, { siteContent: { key, content: null } });
     const { document } = parseHTML(html);
     assert.ok(document.querySelector('#hero'), `${route}: hero is missing`);
-    assert.ok(document.querySelector('nav.ww-public-navbar'), `${route}: navbar is missing`);
+    assert.ok(document.querySelector(route === '/' ? '#hero nav#menu' : 'nav.ww-public-navbar'), `${route}: navbar is missing`);
     assert.equal(document.querySelectorAll('h1').length, 1, `${route}: exactly one h1`);
     // Live hero does not force settled so title effects can play
     assert.equal(document.querySelector('#hero')?.hasAttribute('data-hero-effects'), false, `${route}: hero title effects enabled`);
@@ -149,6 +157,16 @@ test('every secondary hydratable route renders a complete first screen without e
   }
 });
 
+test('About distinguishes personal career start from the brand and keeps its verification link', async () => {
+  const { document } = parseHTML(await renderRoute('/about', { siteContent: { key: 'site:about', content: null } }));
+  const intro = document.querySelector('.about-hero-copy').textContent.replace(/\s+/gu, ' ');
+  assert.match(intro, /digital-рекламе с 2020 года/);
+  assert.match(intro, /В 2022 году создал бренд Whale Wizard/);
+  assert.equal(document.querySelector('[data-techbehemoths-verification]')?.getAttribute('href'), 'https://techbehemoths.com/company/whale-wizard');
+  const profile = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
+  assert.match(profile.mainEntity.description, /с 2020 года.*2022 году.*бренд Whale Wizard/);
+});
+
 test('About renders the published block edits for clients without JavaScript', async () => {
   const html = await renderRoute('/about', { siteContent: { key: 'site:about', content: {
     seo: { title: 'Новый заголовок выдачи' },
@@ -173,8 +191,17 @@ test('a route outside the hydratable list is refused instead of rendered half-wa
   await assert.rejects(() => renderRoute('/admin'), /not server-rendered/);
 });
 
+async function renderCosmicFixture() {
+  const bundle = await build(ssrBuildOptions({
+    entryPoints: ['src/app/components/CosmicHeroScene.tsx'], format: 'cjs', write: false,
+  }));
+  const scene = { exports: {} };
+  new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), scene, scene.exports);
+  return renderToStaticMarkup(createElement(scene.exports.default, { hydrating: true }));
+}
+
 test('desktop-only SSR decoration provides a non-network mobile source', async () => {
-  const { document } = parseHTML(await renderHome());
+  const { document } = parseHTML(await renderCosmicFixture());
   const sources = [...document.querySelectorAll('picture source[media="(max-width: 900px)"]')]
     .filter((source) => (source.getAttribute('srcSet') || source.getAttribute('srcset')).startsWith('data:image/'));
   assert.equal(sources.length, 6);
@@ -183,7 +210,7 @@ test('desktop-only SSR decoration provides a non-network mobile source', async (
 
 test('compact cosmic decoration preserves transparent 3x assets without competing with the hero', async () => {
   const config = JSON.parse(await readFile('src/app/data/cosmicCompactImages.json', 'utf8'));
-  const { document } = parseHTML(await renderHome());
+  const { document } = parseHTML(await renderCosmicFixture());
   const sources = [...document.querySelectorAll('picture source')]
     .filter((source) => (source.getAttribute('srcSet') || source.getAttribute('srcset')).endsWith('-compact.webp'));
   assert.equal(sources.length, Object.keys(config.widths).length);
@@ -245,7 +272,7 @@ test('first client render gives detached images the correct viewport fallback be
   const { document: hydrating } = parseHTML(renderToStaticMarkup(createElement(sceneModule.exports.default, { hydrating: true })));
   assert.equal(hydrating.querySelectorAll('.cosmic-moon,.cosmic-shard').length, 12);
 
-  const { document: server } = parseHTML(await renderHome());
+  const { document: server } = parseHTML(await renderCosmicFixture());
   assert.equal([...server.querySelectorAll('.cosmic-moon,.cosmic-shard')]
     .every(image => !image.getAttribute('src').endsWith('-compact.webp')), true,
   'SSR retains desktop fallbacks; media sources choose compact before JavaScript');
@@ -292,6 +319,7 @@ test('article pages render from their seed through the real sanitizer, without e
   assert.match(html, /blog-page--article/, 'страница статьи должна быть отрисована настоящим BlogPage');
   assert.match(html, /<h1[\s>]/);
   assert.match(html, /blog-article-content/);
+  assert.match(html, /В digital-рекламе с 2020 года/);
   assert.ok(html.includes('хвост'), 'очищенный текст остаётся');
   assert.doesNotMatch(html, /<script|onclick|evil\.example/i, 'санитайзер на сборке обязан вырезать опасное');
   assert.doesNotMatch(html, /opacity:\s*0[;"]/, 'появления через motion не должны прятать текст в HTML');

@@ -1,6 +1,6 @@
 import { memoizedImport } from './memoizedImport';
 import {
-  loadHero, loadCosmicHeroScene, loadMetaAppsHeroVisual,
+  loadHero, loadMetaAppsHeroVisual,
   loadReelsHero, loadSchoolsHero, loadConsultStudioHero, loadMetaAdsEditorialHero,
 } from './heroPreload';
 export type { MemoizedLoader } from './memoizedImport';
@@ -39,7 +39,7 @@ function routeLoader(pathname: string): { key: string; loader: RouteLoader } | n
   if (pathname === '/') {
     return {
       key: 'home',
-      loader: () => Promise.all([loadHome(), loadCosmicHeroScene()]),
+      loader: loadHome,
     };
   }
   if (/^\/blog(?:\/|$)/.test(pathname)) return { key: 'blog', loader: loadBlogPage };

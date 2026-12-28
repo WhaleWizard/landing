@@ -1,3 +1,4 @@
+import { restoreCareerStat } from '../../shared/career.mjs';
 import { CONTENT_BODY_FONTS, CONTENT_TITLE_FONTS } from './content-font-ids';
 import { normalizeLandingSections } from '../../src/app/data/landingLayout';
 
@@ -208,7 +209,7 @@ function applyStoredSiteContentCompatibility(
   key: SiteContentKey,
   value: UnknownRecord,
 ): UnknownRecord {
-  let current = dropSupersededStoredFields(key, value);
+  let current = restoreCareerStat(dropSupersededStoredFields(key, value));
   if (key === 'service:meta-ads' && current.hero && typeof current.hero === 'object' && !Array.isArray(current.hero)) {
     const hero = current.hero as UnknownRecord;
     if (Array.isArray(hero.titleLines) && isLegacyAccidentalMetaAdsHeroFonts(hero.titleLines)) {

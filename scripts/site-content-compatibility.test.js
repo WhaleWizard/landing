@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { build } from 'esbuild';
+import { applyStoredSiteContentCompatibility } from './site-content-sync.js';
 
 async function bundleTypeScript(path) {
   const result = await build({
@@ -17,6 +18,23 @@ async function bundleTypeScript(path) {
 }
 
 const siteContentModule = bundleTypeScript('functions/_lib/site-content.ts');
+
+test('Career start replaces only the old marketing stat on CMS read and first build', async () => {
+  const { safeSiteJsonObject, sanitizeSiteContent } = await siteContentModule;
+  const legacy = { value: '5 лет', label: 'Опыта в маркетинге' };
+  const separate = { value: '5 лет', label: 'В конкретном проекте' };
+  const changed = { value: '8 лет', label: legacy.label };
+  const custom = { testimonials: { stats: [separate, legacy, changed] } };
+  const expected = { testimonials: { stats: [separate, { value: 'с 2020', label: 'в digital-рекламе' }, changed] } };
+  for (const key of ['site:home', 'service:meta-ads', 'service:meta-apps', 'service:online-schools', 'service:reels', 'service:google-ads', 'service:consult']) {
+    const raw = JSON.stringify(custom);
+    assert.deepEqual(sanitizeSiteContent(key, custom), custom, key);
+    assert.deepEqual(safeSiteJsonObject(key, raw), expected, key);
+    assert.deepEqual(applyStoredSiteContentCompatibility(key, custom), expected, key);
+    assert.equal(JSON.stringify(custom), raw);
+    assert.deepEqual(applyStoredSiteContentCompatibility(key, expected), expected);
+  }
+});
 
 test('landing layouts preserve known sections and remove pinned and duplicate entries', async () => {
   const { sanitizeSiteContent, safeSiteJsonObject } = await siteContentModule;

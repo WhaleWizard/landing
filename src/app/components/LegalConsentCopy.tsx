@@ -23,6 +23,7 @@ function LegalConsentCopy({ onPrivacyClick, onOfferClick, className = '', id }: 
       Я даю согласие на обработку моих персональных данных для обработки заявки и обратной связи со мной в соответствии с{' '}
       <a
         href="/privacy-policy/"
+        aria-haspopup="dialog"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -35,6 +36,7 @@ function LegalConsentCopy({ onPrivacyClick, onOfferClick, className = '', id }: 
       и подтверждаю ознакомление с{' '}
       <a
         href="/offer/"
+        aria-haspopup="dialog"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();

@@ -1,6 +1,6 @@
 import { CALCULATOR_BRIEF_READY, takeCalculatorBrief } from '../calculator/contactBrief';
 import { useTouchDevice } from '../hooks/useTouchDevice';
-import { useState, useCallback, memo, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, memo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { m, AnimatePresence } from 'motion/react';
 import {
@@ -28,15 +28,10 @@ import {
   trackLead,
   trackLeadFormView,
 } from '../consent/consent';
-import Modal from './Modal';
+import LegalDialog, { type LegalDocument } from './legal/LegalDialog';
 import FormNotice, { type FormNoticeData } from './FormNotice';
 import ContactMethodPicker, { type ContactMethod } from './ContactMethodPicker';
 import { PlatformMark } from './brand/PlatformMark';
-// Тексты политики и оферты (~65 КБ кода) нужны только при открытии модалок —
-// грузим лениво, а не в общем чанке формы на каждом визите.
-const PrivacyPolicyContent = lazy(() => import('./legal/PrivacyPolicyContent'));
-const OfferContent = lazy(() => import('./legal/OfferContent'));
-import { LegalUpdatedAt } from './legal/legalMeta';
 import LegalConsentCopy from './LegalConsentCopy';
 import { API_ROUTES } from '../config';
 import {
@@ -62,6 +57,8 @@ import {
   withMobileTitleLines,
 } from '../utils/contentTypography';
 import AccentTitle from './AccentTitle';
+import { typographText } from '../utils/typography';
+import './book/binding.css';
 
 const budgetOptions = [
   {
@@ -117,7 +114,11 @@ export const defaultContactContent: ContactFormContent = {
 };
 
 
-function ContactForm({ content: contentProp = defaultContactContent, contentKey = null }: { content?: ContactFormContent; contentKey?: string | null }) {
+function ContactForm({ content: contentProp = defaultContactContent, contentKey = null, book = false }: {
+  content?: ContactFormContent;
+  contentKey?: string | null;
+  book?: boolean;
+}) {
   const content = useSiteSection(contentKey, 'contact', contentProp);
   const titleRef = useManagedTitleFit<HTMLHeadingElement>(withMobileTitleLines(content.typography), { minFontSize: 16 });
   const [formData, setFormData] = useState({
@@ -151,8 +152,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
   const [agreed, setAgreed] = useState(false);
   // Сообщение формы вместо системного окна браузера.
   const [notice, setNotice] = useState<FormNoticeData | null>(null);
-  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [showOfferModal, setShowOfferModal] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocument | null>(null);
   const [verificationFailed, setVerificationFailed] = useState(false);
   const { containerRef: turnstileRef, getToken: getTurnstileToken } = useTurnstile();
   const selectedPhoneOption = getCountryPhoneOption(phoneCountryCode)
@@ -468,62 +468,73 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
     setHpTrap(e.target.value);
   }, []);
 
-  const radioHover = !isTouch ? { whileHover: { scale: 1.05 } } : {};
-  const benefitHover = !isTouch ? { whileHover: { scale: 1.1 } } : {};
+  const radioHover = !book && !isTouch ? { whileHover: { scale: 1.05 } } : {};
+  const benefitHover = !book && !isTouch ? { whileHover: { scale: 1.1 } } : {};
 
   return (
     <section
       id="contact"
       ref={sectionRef}
-      className="relative py-16 md:py-24 overflow-hidden"
-      style={{ contain: 'layout style paint' }}
+      aria-labelledby={book ? 'brief-title' : undefined}
+      className={book ? 'book-contact' : 'relative py-16 md:py-24 overflow-hidden'}
+      style={book ? undefined : { contain: 'layout style paint' }}
     >
-      {/*
-        Пятна всегда в разметке, а вне экрана только стоят на паузе. Раньше они
-        монтировались и размонтировались на каждом пересечении границы секции:
-        возврат прокруткой вверх заново вставлял два слоя с размытием в 128 px,
-        и первая их отрисовка съедала кадр ровно в момент движения страницы.
-      */}
-      {/* Пульсация — на обёртке, размытие — на неподвижном пятне внутри: размытие рисуется один раз, а не на каждом кадре прокрутки (рывки на iPhone). Вид тот же. */}
-      <div
-        className="ww-ambient-motion pointer-events-none absolute top-0 left-1/4 w-96 h-96 animate-pulse"
-        style={{ willChange: 'opacity' }}
-      >
-        <div className="h-full w-full rounded-full bg-primary/20 blur-[128px]" />
-      </div>
-      <div
-        className="ww-ambient-motion pointer-events-none absolute bottom-0 right-1/4 w-96 h-96 animate-pulse"
-        style={{ animationDelay: '1s', willChange: 'opacity' }}
-      >
-        <div className="h-full w-full rounded-full bg-accent/20 blur-[128px]" />
-      </div>
+      {!book && <>
+        {/*
+          Пятна всегда в разметке, а вне экрана только стоят на паузе. Раньше они
+          монтировались и размонтировались на каждом пересечении границы секции:
+          возврат прокруткой вверх заново вставлял два слоя с размытием в 128 px,
+          и первая их отрисовка съедала кадр ровно в момент движения страницы.
+        */}
+        {/* Пульсация — на обёртке, размытие — на неподвижном пятне внутри: размытие рисуется один раз, а не на каждом кадре прокрутки (рывки на iPhone). Вид тот же. */}
+        <div
+          className="ww-ambient-motion pointer-events-none absolute top-0 left-1/4 w-96 h-96 animate-pulse"
+          style={{ willChange: 'opacity' }}
+        >
+          <div className="h-full w-full rounded-full bg-primary/20 blur-[128px]" />
+        </div>
+        <div
+          className="ww-ambient-motion pointer-events-none absolute bottom-0 right-1/4 w-96 h-96 animate-pulse"
+          style={{ animationDelay: '1s', willChange: 'opacity' }}
+        >
+          <div className="h-full w-full rounded-full bg-accent/20 blur-[128px]" />
+        </div>
+      </>}
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className={book ? 'book-contact-wrap' : 'relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}>
         <div className="grid lg:grid-cols-2 gap-8 md:gap-12 items-start">
           {/* Левая часть */}
           <m.div
-            initial={{ opacity: 0, x: -50 }}
+            initial={book ? false : { opacity: 0, x: -50 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="space-y-6"
+            className={book ? 'book-letter' : 'space-y-6'}
           >
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 backdrop-blur-sm">
-              <Sparkles className="w-4 h-4 text-primary animate-pulse ww-ambient-motion" />
-              <span className="text-sm text-primary font-semibold">{content.badge}</span>
+            <div className={book ? 'book-letter-badge' : 'inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 backdrop-blur-sm'}>
+              <Sparkles size={18} className={book ? undefined : 'w-4 h-4 text-primary animate-pulse ww-ambient-motion'} />
+              <span className={book ? undefined : 'text-sm text-primary font-semibold'}>{content.badge}</span>
             </div>
+            {book ? (
+              <h2 id="brief-title" style={managedTitleStyle(content.typography)}>
+                {typographText(content.titlePrefix)}
+                {content.titlePrefix && content.titleAccent && <br />}
+                <em>{typographText(content.titleAccent)}</em>
+              </h2>
+            ) : (
             <h2 ref={titleRef} style={managedTitleStyle(content.typography)} className={`max-w-[20ch] text-balance text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold leading-[1.12] ${managedTitleClasses(content.typography, 'contact')}`}>
               <AccentTitle prefix={content.titlePrefix} accent={content.titleAccent} />
             </h2>
+            )}
             <p style={managedBodyStyle(content.typography)} className={`max-w-[62ch] text-pretty text-[12.5px] min-[390px]:text-[13px] sm:text-sm md:text-lg text-muted-foreground leading-relaxed ${managedBodyClasses(content.typography)}`}>
-              {content.description}
+              {book ? typographText(content.description) : content.description}
             </p>
-            <div className="space-y-4 pt-4">
+            <div className={book ? 'book-benefits' : 'space-y-4 pt-4'}>
               {benefits.map((item, index) => (
                 <m.div
                   key={index}
                   className="flex items-start gap-4 group"
-                  initial={{ opacity: 0, x: -20 }}
+                  initial={book ? false : { opacity: 0, x: -20 }}
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: item.delay, duration: 0.5 }}
@@ -535,26 +546,34 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     <item.icon className="w-6 h-6 text-primary" />
                   </m.div>
                   <div className="min-w-0">
-                    <h4 className="font-semibold mb-1">{item.title}</h4>
+                    {book ? <h3>{item.title}</h3> : <h4 className="font-semibold mb-1">{item.title}</h4>}
                     <p className="text-pretty text-sm text-muted-foreground leading-relaxed">{item.description}</p>
                   </div>
                 </m.div>
               ))}
             </div>
+            {book && (
+              <div className="book-signature">
+                <span>Руслан</span>
+                <small><b>Руслан · </b>В digital-рекламе с 2020 года<br />Под брендом Whale Wizard с 2022 года</small>
+              </div>
+            )}
           </m.div>
 
           {/* Правая часть – форма */}
           <m.div
-            initial={{ opacity: 0, x: 50 }}
+            initial={book ? false : { opacity: 0, x: 50 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
           >
-            <div className="relative p-4 sm:p-6 md:p-8 rounded-3xl bg-card/50 backdrop-blur-xl border border-border shadow-2xl">
-              <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/10 via-accent/10 to-secondary/10 opacity-50" />
-              <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse ww-ambient-motion" />
-              <div className="pointer-events-none absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/20 to-transparent rounded-3xl blur-2xl" />
-              <div className="pointer-events-none absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-accent/20 to-transparent rounded-3xl blur-2xl" />
+            <div className={book ? 'book-binding' : 'relative p-4 sm:p-6 md:p-8 rounded-3xl bg-card/50 backdrop-blur-xl border border-border shadow-2xl'}>
+              {!book && <>
+                <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/10 via-accent/10 to-secondary/10 opacity-50" />
+                <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-tr from-primary/5 to-accent/5 animate-pulse ww-ambient-motion" />
+                <div className="pointer-events-none absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary/20 to-transparent rounded-3xl blur-2xl" />
+                <div className="pointer-events-none absolute bottom-0 left-0 w-32 h-32 bg-gradient-to-tr from-accent/20 to-transparent rounded-3xl blur-2xl" />
+              </>}
 
               <div className="relative">
                 {isSubmitted ? (
@@ -575,7 +594,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     <p className="text-sm md:text-base text-muted-foreground">Спасибо. Посмотрю вводные и свяжусь по указанному контакту.</p>
                   </m.div>
                 ) : (
-                  <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="space-y-5">
+                  <form onSubmit={handleSubmit} aria-busy={isSubmitting} className={book ? 'book-fields' : 'space-y-5'}>
                     {/* Honeypot – невидимое поле для ботов */}
                     <div style={{ position: 'absolute', left: '-9999px' }} aria-hidden="true">
                       <label htmlFor="hp_trap">Оставьте пустым</label>
@@ -610,7 +629,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                           autoComplete="name"
                           className="bg-background/50 border-border/50 focus:border-primary focus:bg-background/70 transition-all backdrop-blur-sm"
                         />
-                        {focusedField === 'name' && (
+                        {!book && focusedField === 'name' && (
                           <m.div
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -640,7 +659,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                           autoComplete="email"
                           className="bg-background/50 border-border/50 focus:border-primary focus:bg-background/70 transition-all backdrop-blur-sm"
                         />
-                        {focusedField === 'email' && (
+                        {!book && focusedField === 'email' && (
                           <m.div
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -653,7 +672,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     {/* Телефон */}
                     <div className="relative">
                       <label htmlFor="contact-phone" className="block text-sm mb-2 font-medium">Телефон *</label>
-                      <div className="group relative flex items-stretch gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-background/70 via-background/50 to-background/70 p-1.5 backdrop-blur-md transition-all focus-within:border-primary/50 focus-within:shadow-lg focus-within:shadow-primary/20">
+                      <div className={book ? 'book-phone' : 'group relative flex items-stretch gap-2 rounded-xl border border-border/60 bg-gradient-to-br from-background/70 via-background/50 to-background/70 p-1.5 backdrop-blur-md transition-all focus-within:border-primary/50 focus-within:shadow-lg focus-within:shadow-primary/20'}>
                         <div className="w-[116px] shrink-0 sm:w-[220px]">
                         <Select name="phone_country" open={countrySelectOpen} onOpenChange={setCountrySelectOpen} value={phoneCountryCode} onValueChange={handleSetPhoneCountry}>
                           <SelectTrigger
@@ -705,12 +724,12 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     {/* Бюджет */}
                     <div>
                       <p className="block text-sm mb-3 font-medium">Бюджет на рекламу в месяц</p>
-                      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                      <div className={book ? 'book-budget' : 'grid grid-cols-2 gap-2 sm:gap-3'}>
                         {budgetOptions.map((option) => (
                           <m.div
                             key={option.value}
                             {...radioHover}
-                            whileTap={{ scale: 0.95 }}
+                            whileTap={book ? undefined : { scale: 0.95 }}
                             // Анимации нажатия motion делает обёртку фокусируемой —
                             // лишняя остановка Tab, на которой Space и Enter ничего не
                             // выбирали (DA-163). Фокус принимает сама радиокнопка.
@@ -730,7 +749,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                               htmlFor={`budget-${option.value.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
                               className={`flex min-w-0 items-center justify-center min-[440px]:justify-start gap-1.5 px-2.5 py-2.5 sm:gap-3 sm:p-4 rounded-xl cursor-pointer transition-all duration-300 bg-background/50 border border-border/50 backdrop-blur-sm hover:border-primary/50 hover:bg-background/70 peer-checked:border-primary peer-checked:shadow-lg peer-checked:shadow-primary/20 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/70 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background`}
                               style={
-                                formData.budget === option.value
+                                !book && formData.budget === option.value
                                   ? { backgroundImage: `linear-gradient(to bottom right, ${option.bgGradient})` }
                                   : {}
                               }
@@ -743,7 +762,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                               <div className="flex-1 min-w-0">
                                 <div className="whitespace-nowrap text-center min-[440px]:text-left text-[11px] min-[375px]:text-xs sm:text-sm font-semibold leading-tight">{option.label}</div>
                               </div>
-                              {formData.budget === option.value && (
+                              {!book && formData.budget === option.value && (
                                 <m.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex-shrink-0">
                                   <CheckCircle2 className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-primary" />
                                 </m.div>
@@ -770,10 +789,10 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                           onBlur={() => setFocusedField(null)}
                           placeholder="Коротко: продукт, география, текущая реклама и что нужно"
                           autoComplete="off"
-                          rows={4}
+                          rows={book ? 2 : 4}
                           className="bg-background/50 border-border/50 focus:border-primary focus:bg-background/70 transition-all resize-none backdrop-blur-sm"
                         />
-                        {focusedField === 'message' && (
+                        {!book && focusedField === 'message' && (
                           <m.div
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -786,7 +805,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     <ContactMethodPicker value={contactMethod} onChange={handleSetContactMethod} />
 
                     {/* Условный блок */}
-                    <div className="min-h-[70px] md:min-h-[60px] transition-all duration-300">
+                    <div className={book ? 'book-reply' : 'min-h-[70px] md:min-h-[60px] transition-all duration-300'}>
                       <AnimatePresence mode="wait">
                         {contactMethod === 'telegram' && (
                           <m.div
@@ -830,7 +849,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                     </div>
 
                     {/* Чекбокс согласия */}
-                    <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 rounded-xl border border-border/30 bg-background/20 px-3 py-2.5 sm:border-0 sm:bg-transparent sm:p-0">
+                    <div className={book ? 'book-agreement' : 'grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-2.5 sm:gap-3 rounded-xl border border-border/30 bg-background/20 px-3 py-2.5 sm:border-0 sm:bg-transparent sm:p-0'}>
                       <label htmlFor="consent" className="relative flex h-11 w-11 -m-3 -mt-[11px] shrink-0 cursor-pointer items-center justify-center">
                         <input
                           type="checkbox"
@@ -849,8 +868,8 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
                       <LegalConsentCopy
                         id="contact-form-consent-copy"
                         className="max-w-[64ch]"
-                        onPrivacyClick={() => setShowPrivacyModal(true)}
-                        onOfferClick={() => setShowOfferModal(true)}
+                        onPrivacyClick={() => setLegalDoc('privacy')}
+                        onOfferClick={() => setLegalDoc('offer')}
                       />
                     </div>
 
@@ -917,33 +936,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
         </div>
       </div>
 
-      {/* Модальное окно Политики конфиденциальности */}
-      <Modal
-        isOpen={showPrivacyModal}
-        onClose={() => setShowPrivacyModal(false)}
-        title="Политика конфиденциальности и обработки персональных данных"
-        dialogClassName="max-w-4xl"
-        bodyClassName="prose prose-invert prose-sm max-w-none"
-      >
-        <LegalUpdatedAt className="mb-4" />
-        <Suspense fallback={null}>
-          <PrivacyPolicyContent />
-        </Suspense>
-      </Modal>
-
-      {/* Модальное окно Публичной оферты */}
-      <Modal
-        isOpen={showOfferModal}
-        onClose={() => setShowOfferModal(false)}
-        title="Публичная оферта"
-        dialogClassName="max-w-4xl"
-        bodyClassName="prose prose-invert prose-sm max-w-none"
-      >
-        <LegalUpdatedAt className="mb-4" />
-        <Suspense fallback={null}>
-          <OfferContent />
-        </Suspense>
-      </Modal>
+      {legalDoc && <LegalDialog initial={legalDoc} onClose={() => setLegalDoc(null)} />}
     </section>
   );
 }

@@ -1,0 +1,76 @@
+/* Final chapters */
+.ww-book .edition .lw-blog,.ww-book .edition .lw-calc { --lw-rule:1px solid #46304c40 }
+.ww-book .edition .lw-heading,.ww-book .edition .lw-articles a,.ww-book .edition .lw-heading>span,.ww-book .edition .lw-directory a { display:flex;align-items:center }
+.ww-book .edition .lw-heading { gap:clamp(20px,4vw,68px);margin-bottom:clamp(20px,2.6vw,44px) }
+.ww-book .edition .lw-heading>span { gap:2vw;font:clamp(22px,2vw,32px)/1.1 var(--serif) }
+.ww-book .edition .lw-heading>span::before { content:"";width:5vw;border-top:var(--lw-rule) }
+.ww-book .edition .lw-heading .link { margin-left:auto }
+.ww-book .edition .lw-blog-grid,.ww-book .edition .lw-calc-grid,.ww-book .edition .lw-directory,.ww-book .edition .lw-tools button,.ww-book .edition .lw-articles { display:grid }
+.ww-book .edition .lw-blog-grid { grid-template-columns:1.2fr 1fr;gap:4.3vw }
+.ww-book .edition .lw-cover { overflow:hidden;position:relative;min-height:clamp(200px,23vw,380px);border-radius:3px }
+.ww-book .edition .lw-cover img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .65s }
+.ww-book .edition .lw-articles { grid-template-rows:repeat(3,1fr) }
+.ww-book .edition .lw-articles a { gap:18px;justify-content:space-between;padding:clamp(14px,1.4vw,25px) 0;border-block-start:var(--lw-rule);font:clamp(24px,2.45vw,40px)/1.01 var(--serif);letter-spacing:-.018em;text-wrap:pretty }
+.ww-book .edition .lw-articles a:last-child { border-bottom:var(--lw-rule) }
+.ww-book .edition .lw-articles a span:first-child { max-width:22ch }
+.ww-book .edition .lw-articles .arrow,.ww-book .edition .lw-tools .arrow { flex:none;transition:translate .25s }
+.ww-book .edition .lw-calc { padding-bottom:clamp(50px,6vw,108px) }
+.ww-book .edition .lw-calc-grid { grid-template-columns:38fr 57fr;gap:5%;align-items:center }
+.ww-book .edition .lw-calc-grid { border-top:var(--lw-rule);padding-top:clamp(44px,5vw,88px) }
+.ww-book .edition .lw-calc-grid h2 { margin:22px 0 20px }
+.ww-book .edition .lw-calc-grid h2 em { color:var(--violet) }
+.ww-book .edition .lw-calc-grid h2+p { max-width:38ch;color:var(--muted);text-wrap:pretty }
+.ww-book .edition .lw-tools { position:relative;isolation:isolate;padding:0 clamp(20px,3.3vw,60px);background:linear-gradient(115deg,#33283e,#211a2a 80%);color:var(--paper);border-radius:5px;box-shadow:0 1px 0 #b19aa5,0 4px 0 #493e4d,0 12px 20px -7px #1c122444 }
+.ww-book .edition .lw-tools button { grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;gap:clamp(14px,2vw,32px);padding:clamp(30px,3vw,52px) 0;width:100%;color:inherit }
+.ww-book .edition .lw-tools button+button { border-top:1px solid #fff4 }
+.ww-book .edition .lw-tools svg { width:clamp(28px,2.5vw,44px);stroke:#dbc3fe;fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round }
+.ww-book .edition .lw-tool-name { display:block;font:clamp(27px,2.75vw,46px)/1.05 var(--serif);letter-spacing:-.022em;text-wrap:balance }
+.ww-book .edition .lw-tools small { display:block;color:#d6cbd9;font-size:clamp(13px,1vw,16px);line-height:1.45;margin-top:8px;text-wrap:pretty }
+.ww-book .edition .lw-tools .arrow { color:#d4baf6 }
+
+/* Ocean colophon */
+.ww-book .edition .night.lw-social { color:var(--paper);background-color:#14121e;background-image:linear-gradient(90deg,#11102085 30%,transparent 74%),url(/images/ww-book-1/images/home-paper/social-ocean.webp);background-position:center,right 35%;background-size:cover,cover;background-repeat:no-repeat }
+.ww-book .edition .lw-directory { grid-template-columns:1.35fr 1fr .8fr;gap:clamp(20px,3vw,56px);max-width:70%;margin-top:clamp(32px,4vw,64px) }
+.ww-book .edition .lw-directory h3 { margin:0 0 12px;border-top:1px solid #dac6ea69;padding-top:20px;font-size:clamp(28px,2.4vw,40px) }
+.ww-book .edition .lw-directory a { gap:12px;width:fit-content;min-height:42px;font:clamp(14px,1.15vw,18px)/1.2 var(--sans);color:#f5eee6e6;transition:color .2s }
+.ww-book .edition .lw-directory img { width:18px;height:18px;flex:none }
+
+@media (hover:hover) {
+.ww-book .edition .lw-cover:hover img { transform:scale(1.04) }
+.ww-book .edition .lw-articles a:hover { color:var(--violet) }
+.ww-book .edition .lw-articles a:hover .arrow,.ww-book .edition .lw-tools button:hover .arrow { translate:5px }
+.ww-book .edition .lw-tools button:hover .lw-tool-name,.ww-book .edition .lw-directory a:hover { color:#dec1ff }
+}
+@media(max-width:1100px) {
+.ww-book .edition .lw-directory { max-width:80% }
+}
+@media(max-width:880px) {
+.ww-book .edition .lw-blog-grid { grid-template-columns:1fr 1fr }
+.ww-book .edition .lw-directory { max-width:100% }
+.ww-book .edition .night.lw-social { background-image:linear-gradient(#12101d44,#12101dba),url(/images/ww-book-1/images/home-paper/social-ocean.webp) }
+}
+@media(max-width:700px) {
+.ww-book .edition .lw-blog-grid,.ww-book .edition .lw-calc-grid { grid-template-columns:1fr;gap:24px }
+.ww-book .edition .lw-heading>span { display:none }
+.ww-book .edition .lw-cover { min-height:0;aspect-ratio:2 }
+.ww-book .edition .lw-articles a { padding:16px 0 }
+.ww-book .edition .lw-calc-grid h2 br { display:none }
+.ww-book .edition .lw-tools button { padding:24px 0 }
+.ww-book .edition .lw-directory { gap:20px;grid-template-columns:1fr 1fr }
+.ww-book .edition .lw-directory>div:first-child { grid-column:1/-1 }
+.ww-book .edition .lw-directory h3 { padding-top:14px;margin-bottom:4px;font-size:26px }
+.ww-book .edition .lw-directory a { gap:9px }
+.ww-book .edition .night.lw-social { padding-bottom:43vw;background-image:linear-gradient(#14121e 0%,transparent 30%),url(/images/ww-book-1/images/home-paper/social-ocean.webp);background-size:100% 63vw,112% auto;background-position:bottom,right bottom }
+}
+@media(max-width:520px) {
+.ww-book .edition .lw-tool-name { font-size:25px }
+.ww-book .edition .lw-tools { padding:0 16px }
+.ww-book .edition .lw-tools button { gap:12px }
+.ww-book .edition .lw-tools svg { display:none }
+.ww-book .edition .lw-tools button { grid-template-columns:1fr auto }
+}
+@media(prefers-reduced-motion:reduce) {
+.ww-book .edition .lw-cover img,.ww-book .edition .lw-articles .arrow,.ww-book .edition .lw-tools .arrow { transition:none }
+}
+.ww-book .edition .lw-articles a{padding-right:14px}
+.ww-book .edition .lw-articles a .arrow{font-size:.75em}

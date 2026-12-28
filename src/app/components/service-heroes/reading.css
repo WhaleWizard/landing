@@ -118,8 +118,6 @@ main[data-paper] :is(#cases,#about,#contact) h2 { font-size:clamp(26px,3cqw,44px
   .pp .pp-description { font-size:clamp(15px,4cqw,19px); }
 }
 
-/* Keep the consent dialog and the permanent footer settings link. */
-body:has(main[data-paper]) [data-cookie-settings-trigger] { display:none; }
 main[data-paper] :is(h1,h2,h3) { text-wrap:balance; }
 @media(min-width:761px) { .pp-steps.pp h2 { margin-left:var(--pp-pad); } }
 @media(min-width:761px) and (max-width:1120px) {

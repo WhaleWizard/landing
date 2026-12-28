@@ -1,3 +1,4 @@
+import { CAREER_STAT } from '../../../shared/career.mjs';
 import { useTouchDevice } from '../hooks/useTouchDevice';
 import { m, useReducedMotion } from 'motion/react';
 import { Sparkles, Users, ChevronLeft, ChevronRight, Quote, Building2, MoveHorizontal } from 'lucide-react';
@@ -44,7 +45,7 @@ export type TestimonialsContent = {
 
 export const defaultTestimonialsStats: TestimonialStat[] = [
   { value: '150+', label: 'кейсов с результатом' },
-  { value: '5 лет', label: 'Опыта в маркетинге' },
+  CAREER_STAT,
   { value: '79%', label: 'проектов окупаются и масштабируются' },
   { value: '$2М+', label: 'откручено в рекламе' },
 ];

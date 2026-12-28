@@ -19,7 +19,8 @@ education paid traffic), and «специалист по Google Ads» (Google Ad
 answering in Russian, because that is what buyers search for; «performance-маркетолог» is the professional
 label, not the main search phrase.
 
-Whale Wizard is the professional pseudonym of Ruslan, who has worked in paid advertising since 2020.
+Ruslan is an independent performance marketer. He has worked in digital advertising since 2020.
+He launched the Whale Wizard brand in 2022.
 His [About page](https://www.whalewzrd.com/about/) describes his career, how he works with clients,
 selected projects, and his current focus on mobile app promotion through Meta Ads.
 
@@ -165,7 +166,7 @@ Service forms capture name, email, phone, optional Telegram, a site or app link,
 - /online-schools/ — Online schools, experts and bloggers (Meta Ads)
 - /google-ads/ — Google Ads service landing (Search, Shopping, Performance Max)
 - /consult/ — Consultation ($70, 60–90 min) for business owners, self-managing advertisers, and marketing specialists
-- /about/ — Author profile, background since 2020, working process, and focus areas
+- /about/ — Author profile, advertising career since 2020, brand launch in 2022, working process, and focus areas
 - /blog/ — Knowledge hub article list; /blog/:slug — article pages
 - /cases/ — Case studies list; /cases/:slug — case pages
 - /calculator/ — Preliminary estimate of the service fee and forecast for Google Ads and Meta Ads

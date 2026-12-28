@@ -7,11 +7,37 @@ import AccentTitle from './AccentTitle';
 const BudgetCalculatorPopup = lazy(() => import('./BudgetCalculatorPopup'));
 const RoiCalculatorPopup = lazy(() => import('./RoiCalculatorPopup'));
 
-export default function CalculatorButtons() {
+export default function CalculatorButtons({ book = false }: { book?: boolean }) {
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [isRoiModalOpen, setIsRoiModalOpen] = useState(false);
 
   return (
+    <>
+    {book ? (
+      <div className="edition" id="calculator-section">
+        <section className="light lw-calc" id="calculators" aria-labelledby="lw-calc-title">
+          <div className="wrap lw-calc-grid">
+            <div>
+              <p className="eyebrow">Калькуляторы</p>
+              <h2 id="lw-calc-title">Сначала <br /><em>посчитаем</em></h2>
+              <p>Сколько стоит ведение рекламы? Сколько остаётся после расходов на&nbsp;маркетинг?</p>
+            </div>
+            <div className="lw-tools">
+              <button type="button" onClick={() => setIsBudgetModalOpen(true)} aria-haspopup="dialog">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="3" width="20" height="26" rx="2"/><path d="M10 8h12M10 14h1m4 0h1m4 0h1M10 19h1m4 0h1m4 0h1M10 24h1m4 0h1m4 0h1"/></svg>
+                <span><span className="lw-tool-name">Стоимость ведения</span><small>Запуск и дальнейшая работа с&nbsp;кампаниями</small></span>
+                <span className="arrow" aria-hidden="true"></span>
+              </button>
+              <button type="button" onClick={() => setIsRoiModalOpen(true)} aria-haspopup="dialog">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 4v23h24M8 21l6-9 5 5 9-11m-7 1 7-1-1 7"/></svg>
+                <span><span className="lw-tool-name">Окупаемость рекламы</span><small>ROAS, ROMI и прибыль по вашим данным</small></span>
+                <span className="arrow" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    ) : (
     <section 
       id="calculator-section" 
       className="relative pt-6 pb-14 md:pt-8 md:pb-20 overflow-hidden"
@@ -151,6 +177,8 @@ export default function CalculatorButtons() {
         </div>
       </div>
 
+    </section>
+    )}
       <Modal
         isOpen={isBudgetModalOpen}
         onClose={() => setIsBudgetModalOpen(false)}
@@ -180,6 +208,6 @@ export default function CalculatorButtons() {
           <RoiCalculatorPopup onClose={() => setIsRoiModalOpen(false)} />
         </Suspense>
       </Modal>
-    </section>
+    </>
   );
 }

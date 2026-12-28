@@ -1,3 +1,4 @@
+import { BRAND_YEAR, RUSLAN_BIO } from '../../shared/career.mjs';
 import { effectiveArticleModified } from '../../shared/article-modified.mjs';
 import type { Article } from './types';
 import { sanitizeArticleHtml } from './sanitize';
@@ -169,6 +170,7 @@ export function organizationJsonLd(siteUrl: string): string {
     '@id': `${siteUrl}/#organization`,
     name: 'Whale Wizard',
     url: siteUrl,
+    foundingDate: BRAND_YEAR,
     logo: {
       '@type': 'ImageObject',
       url: `${siteUrl}/images/brand/whale-wizard.png`,
@@ -207,6 +209,7 @@ export function organizationJsonLd(siteUrl: string): string {
       name: 'Руслан',
       alternateName: 'Whale Wizard',
       jobTitle: 'Таргетолог и performance-маркетолог',
+      description: RUSLAN_BIO,
       url: `${siteUrl}/about/`,
     },
     sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
@@ -269,6 +272,7 @@ export function articleJsonLd(siteUrl: string, article: Article, sectionPath = g
         '@id': `${siteUrl}/about/#ruslan`,
         name: 'Руслан (Whale Wizard)',
         jobTitle: 'Таргетолог и performance-маркетолог',
+        description: RUSLAN_BIO,
         url: `${siteUrl}/about/`,
         sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
       },

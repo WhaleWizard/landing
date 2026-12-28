@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { preferredScrollBehavior } from '../../utils/motionPreference';
 
 // Каркас юридического документа: оглавление, разделы-аккордеоны, прогресс
@@ -23,7 +23,11 @@ function splitTitle(title: string): { num: string | null; text: string } {
   return { num: match[1], text: match[2] };
 }
 
-export default function LegalDoc({ intro, sections, idPrefix }: LegalDocProps) {
+export const LegalDialogContext = createContext(false);
+
+export default function LegalDoc({ intro, sections, idPrefix: prefix }: LegalDocProps) {
+  // A privacy page can itself open a copy of the policy in cookie settings.
+  const idPrefix = useContext(LegalDialogContext) ? `dialog-${prefix}` : prefix;
   const rootRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLSpanElement>(null);
 

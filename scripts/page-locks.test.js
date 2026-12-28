@@ -41,6 +41,21 @@ const client = await importModule('src/app/utils/pageLocks.ts', 'client');
 
 const catalogPaths = server.PAGE_LOCK_ROUTES.map((route) => route.path);
 
+test('в форме заглушки открываются актуальные документы без скриптов и отправки формы', async () => {
+  const { generateDocuments, target } = await import('./build-page-lock-docs.js');
+  assert.equal(readFileSync(target, 'utf8').replaceAll('\r\n', '\n'), await generateDocuments(), 'Запустите node scripts/build-page-lock-docs.js');
+  const html = page.renderPageLockHtml({
+    lock: server.emptyLock('/blog'), path: '/blog', formState: 'idle', formStamp: 'stamp',
+  });
+  for (const key of ['privacy', 'cookie']) {
+    assert.match(html, new RegExp(`type="button" popovertarget="lock-${key}" tabindex="0"`));
+    assert.ok(html.includes('commandfor="lock-' + key + '" command="show-modal"'));
+    assert.ok(html.includes('commandfor="lock-' + key + '" command="close"'));
+    assert.ok(html.includes(`popover id="lock-${key}" role="dialog"`));
+  }
+  assert.doesNotMatch(html, /<script|<iframe/);
+});
+
 test('последняя блокировка из памяти переживает одновременный сбой D1 и Cache API', async (t) => {
   const originalCaches = globalThis.caches;
   const originalNow = Date.now;

@@ -14,6 +14,7 @@ const MODAL_TITLE_FIT = { maxLines: 2, minFontSize: 12 } as const;
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onBack?: () => void;
   title: string;
   children: React.ReactNode;
   dialogClassName?: string;
@@ -27,6 +28,7 @@ interface ModalProps {
 export default function Modal({
   isOpen,
   onClose,
+  onBack,
   title,
   children,
   dialogClassName,
@@ -36,9 +38,11 @@ export default function Modal({
   mobileFullscreen = false,
   flushBody = false,
 }: ModalProps) {
-  const modalRef = useDialogFocus<HTMLDivElement>(isOpen, onClose);
-  const titleRef = useManagedTitleFit<HTMLHeadingElement>(undefined, MODAL_TITLE_FIT);
   const [isMounted, setIsMounted] = useState(false);
+  // A lazily mounted modal has no portal on its first render. Wait for
+  // that portal before scheduling focus or its first frame can miss the ref.
+  const modalRef = useDialogFocus<HTMLDivElement>(isMounted && isOpen, onBack ?? onClose);
+  const titleRef = useManagedTitleFit<HTMLHeadingElement>(undefined, MODAL_TITLE_FIT);
 
   useEffect(() => {
     setIsMounted(true);
@@ -83,6 +87,7 @@ export default function Modal({
                 {title}
               </h2>
               <m.button
+                type="button"
                 whileHover={{ rotate: 90 }}
                 whileTap={{ scale: 0.95 }}
                 transition={{ duration: 0.2 }}
@@ -97,8 +102,13 @@ export default function Modal({
               {children}
             </div>
             {!hideFooter && (
-              <div className="p-4 border-t border-border flex justify-end">
-                <button onClick={onClose} className="min-h-11 px-4 py-2 rounded-lg border border-primary/30 hover:bg-primary/10 transition-colors">
+              <div className="p-4 border-t border-border flex justify-end gap-2">
+                {onBack && (
+                  <button type="button" data-legal-back onClick={onBack} className="mr-auto min-h-11 px-3 rounded-lg hover:bg-primary/10">
+                    ← Назад
+                  </button>
+                )}
+                <button type="button" onClick={onClose} className="min-h-11 px-4 py-2 rounded-lg border border-primary/30 hover:bg-primary/10 transition-colors">
                   Закрыть
                 </button>
               </div>

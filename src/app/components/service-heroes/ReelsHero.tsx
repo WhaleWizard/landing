@@ -15,13 +15,15 @@ const wrap = (index: number) => (index + styles.length) % styles.length;
 
 export default function ReelsHero({ content, onSelect }: { content: HeroContent; onSelect?: (name: string) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [first,setFirst] = useState(0);
   const [current,setCurrent] = useState<number | null>(null);
   const { contact } = useLandingVisibility();
   const location = useLocation();
   const navigate = useNavigate();
   const clip = current === null ? null : styles[current];
-  function play(index: number) {
+  function play(index: number, source?: HTMLButtonElement) {
+    if (source) opener.current = source;
     setCurrent(wrap(index));
     if (!dialog.current?.open) dialog.current?.showModal();
   }
@@ -36,7 +38,7 @@ export default function ReelsHero({ content, onSelect }: { content: HeroContent;
         </div>
       </div>
       <PaperArt name="frames" width={1024} height={615} />
-      <button type="button" className="pp-open" aria-label="Смотреть примеры стилей Reels" onClick={() => play(first)} />
+      <button type="button" className="pp-open" aria-label="Смотреть примеры стилей Reels" onClick={event => play(first, event.currentTarget)} />
     </div>
     <div className="pp-show" id="styles">
       <div className="pp-show-head">
@@ -48,14 +50,19 @@ export default function ReelsHero({ content, onSelect }: { content: HeroContent;
         {styles.map((_,i) => {
           const index = wrap(first+i);
           const style = styles[index];
-          return <button type="button" key={style.key} aria-label={'Смотреть пример. ' + style.name} onClick={() => play(index)}>
+          return <button type="button" key={style.key} aria-label={'Смотреть пример. ' + style.name} onClick={event => play(index, event.currentTarget)}>
             <img alt="" decoding="async" loading="lazy" src={'/images/paper/' + style.key + '.webp'} /><Play aria-hidden="true" fill="currentColor" />
             <strong>{style.name}</strong>
           </button>;
         })}
       </div>
     </div>
-    <dialog ref={dialog} className="pp-player" aria-label="Демонстрация стиля" onClose={() => setCurrent(null)}
+    <dialog ref={dialog} className="pp-player" aria-label="Демонстрация стиля" onClose={() => {
+      if (dialog.current?.open) return;
+      setCurrent(null);
+      opener.current?.focus({ preventScroll: true });
+      opener.current = null;
+    }}
       onClick={e => { if(e.target === dialog.current) dialog.current.close(); }}
       onKeyDown={e => {
         if (current === null || e.target instanceof HTMLVideoElement) return;
@@ -76,6 +83,7 @@ export default function ReelsHero({ content, onSelect }: { content: HeroContent;
             </div>
             {contact && <button type="button" className="pp-cta" onClick={() => {
               onSelect?.(clip.name);
+              opener.current = null;
               dialog.current?.close();
               navigate({ pathname:location.pathname, search:location.search, hash:'#contact' }, { state:location.state });
             }}>Выбрать стиль <ArrowUpRight /></button>}

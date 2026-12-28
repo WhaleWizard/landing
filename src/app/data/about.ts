@@ -1,3 +1,5 @@
+import { RUSLAN_BIO } from '../../../shared/career.mjs';
+
 export const ABOUT_CONTENT_KEY = 'site:about';
 
 export const ABOUT_SECTIONS = [
@@ -23,7 +25,7 @@ export type AboutContent = {
 
 const ABOUT_SEO = {
   title: 'Руслан — таргетолог Meta Ads и Google Ads',
-  description: 'О Руслане, который работает под псевдонимом Whale Wizard. Как я пришёл в таргет, как веду рекламу в Meta Ads и Google Ads и почему занимаюсь продвижением приложений.',
+  description: 'Я Руслан, таргетолог. Работаю в digital-рекламе с 2020 года. В 2022 году создал бренд Whale Wizard. Веду кампании в Meta Ads и Google Ads, продвигаю приложения.',
 } as const;
 
 const aboutUrl = 'https://www.whalewzrd.com/about/';
@@ -45,6 +47,7 @@ export const ABOUT_PROFILE = {
     name: 'Руслан',
     alternateName: 'Whale Wizard',
     jobTitle: 'Таргетолог и performance-маркетолог',
+    description: RUSLAN_BIO,
     url: aboutUrl,
     worksFor: {
       '@type': 'Organization',
@@ -71,7 +74,7 @@ export const ABOUT_DEFAULTS: AboutContent = {
     "title": "Обо мне",
     "lead": "В 2020-м я искал подработку на карантин. В итоге нашёл профессию.",
     "paragraphs": [
-      "Сейчас я веду рекламу в Meta Ads и Google Ads и продвигаю мобильные приложения через Meta. Меня зовут Руслан. Whale Wizard, или «кит-волшебник», — мой рабочий псевдоним. Под этим именем я веду сайт, Telegram-канал и Instagram."
+      "Меня зовут Руслан. Я работаю в digital-рекламе с 2020 года. В 2022 году создал бренд Whale Wizard, или «кит-волшебник». Под этим именем я веду сайт, Telegram-канал и Instagram. Сейчас настраиваю рекламу в Meta Ads и Google Ads, продвигаю мобильные приложения через Meta."
     ],
     "imageAlt": "Иллюстрация: Руслан за рабочим столом, со спины, перед рекламным кабинетом"
   },

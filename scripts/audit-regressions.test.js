@@ -349,8 +349,8 @@ test('мобильный hero не получает тёмную полосу и
   );
   assert.match(
     home,
-    /import ['"]\.\.\/\.\.\/styles\/cosmic-hero\.css['"]/,
-    'геометрия cosmic fallback должна загружаться с Home до вложенного lazy-компонента',
+    /import ['"]\.\.\/components\/book\/style\.css['"]/,
+    'геометрия обложки должна загружаться вместе с Home до первого кадра',
   );
   assert.doesNotMatch(
     hero,
@@ -592,7 +592,7 @@ test('FX-13: заголовки разделов на телефоне — од�
 test('FX-10: размытые световые пятна неподвижны, пульсирует обёртка', () => {
   const files = ['src/app/components/Hero.tsx', 'src/app/components/Services.tsx', 'src/app/components/ContactForm.tsx', 'src/app/pages/BlogPage.tsx', 'src/app/pages/ServiceLandingPage.tsx', 'src/app/components/CallToAction.tsx', 'src/app/components/Testimonials.tsx', 'src/app/components/Cases.tsx'];
   for (const file of files) {
-    for (const match of readFileSync(file, 'utf8').matchAll(/className=["{`]([^"`]*)["`}]/g)) {
+    for (const match of readFileSync(file, 'utf8').matchAll(/className=["{`]([^"`}]*)["`}]/g)) {
       const classes = match[1];
       const pulses = /\banimate-(pulse|ping)\b|ww-hero-card-glow/.test(classes);
       const blurs = /\bblur-(?:sm|md|lg|xl|2xl|3xl|\[)/.test(classes);

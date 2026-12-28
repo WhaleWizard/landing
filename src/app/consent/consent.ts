@@ -35,6 +35,7 @@ export type GeoResolution = {
 const META_SESSION_TTL_MS = 30 * 60 * 1000;
 const META_FBC_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const OPEN_SETTINGS_EVENT = 'open-cookie-settings';
+let settingsRequested = false;
 
 const REGULATED_COUNTRIES = new Set([
   'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR',
@@ -43,12 +44,18 @@ const REGULATED_COUNTRIES = new Set([
 ]);
 
 export function openCookieSettings(): void {
+  // A legal page or footer can be ready before the deferred manager.
+  settingsRequested = true;
   window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT));
 }
 
 export function onOpenCookieSettings(handler: () => void): () => void {
-  const listener = () => handler();
+  const listener = () => {
+    settingsRequested = false;
+    handler();
+  };
   window.addEventListener(OPEN_SETTINGS_EVENT, listener);
+  if (settingsRequested) listener();
   return () => window.removeEventListener(OPEN_SETTINGS_EVENT, listener);
 }
 

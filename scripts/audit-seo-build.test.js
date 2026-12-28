@@ -22,7 +22,9 @@ const botUtils = await compile('src/app/utils/isBotUserAgent.ts');
 const articleLinks = await compile('src/app/data/articleServiceLink.ts');
 const casesOverview = await compile('src/app/data/casesOverview.ts');
 const articleDates = await import('../shared/article-modified.mjs');
+const career = await import('../shared/career.mjs');
 const seoLib = await compile('functions/_lib/seo.ts', (id) => {
+  if (id.endsWith('career.mjs')) return career;
   if (id.endsWith('article-modified.mjs')) return articleDates;
   if (id.includes('sanitize')) {
     return { sanitizeArticleHtml: (html) => html };
@@ -141,6 +143,7 @@ test('F-120: internal links and static route references include trailing slashes
 
 test('F-098 & F-122: public/llms.txt content accuracy and canonical trailing slashes', () => {
   const llms = readFileSync('public/llms.txt', 'utf8');
+  assert.match(llms, /in digital advertising since 2020\.\s+He launched the Whale Wizard brand in 2022\./);
 
   // No fake 20+ count
   assert.ok(!llms.includes('20+ articles'));
@@ -329,6 +332,8 @@ test('Phase 7 GEO/AEO: bot HTML exposes llms.txt discovery, unified @id JSON-LD 
   assert.ok(articleSchemas.some((s) => s['@type'] === 'WebSite' && s['@id'] === 'https://www.whalewzrd.com/#website'));
   const posting = articleSchemas.find((s) => s['@type'] === 'BlogPosting');
   assert.equal(posting?.author?.['@id'], 'https://www.whalewzrd.com/about/#ruslan');
+  assert.equal(articleSchemas.find((s) => s['@type'] === 'Organization')?.foundingDate, '2022');
+  assert.match(posting?.author?.description, /с 2020 года.*2022 году.*бренд Whale Wizard/);
   assert.equal(posting?.isPartOf?.['@id'], 'https://www.whalewzrd.com/#website');
   assert.ok(posting?.wordCount >= 10, `expected wordCount >= 10, got ${posting?.wordCount}`);
   assert.deepEqual(posting?.speakable?.cssSelector, ['h1', '.ww-article-summary']);

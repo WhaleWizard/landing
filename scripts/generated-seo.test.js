@@ -228,6 +228,9 @@ test('every generated HTML route has one coherent SEO contract', () => {
     } else {
       assert.ok(types.includes('Organization'), `${route}: missing organization schema`);
       assert.ok(types.includes('WebSite'), `${route}: missing website schema`);
+      const org = jsonLd.find((item) => item.value?.['@type'] === 'Organization')?.value;
+      assert.equal(org?.foundingDate, '2022', route);
+      assert.match(org?.founder?.description, /в digital-рекламе с 2020 года/, route);
       const website = jsonLd.find((item) => item.value?.['@type'] === 'WebSite')?.value;
       assert.equal(website?.['@id'], `${SITE_URL}/#website`, `${route}: WebSite must carry canonical @id`);
       assert.equal(website?.publisher?.['@id'], `${SITE_URL}/#organization`, `${route}: WebSite must reference Organization @id`);
@@ -685,14 +688,14 @@ test('bypassed static assets retain security and cache headers', () => {
     assert.ok(line.length <= 2_000, `_headers line exceeds the Cloudflare Pages 2,000-character limit`);
   }
   const hintRules = parseHeadersFile(output.slice(markerAt));
-  for (const route of ['/online-schools/', '/reels/', '/consult/']) {
+  for (const route of ['/', '/online-schools/', '/reels/', '/consult/']) {
     assert.doesNotMatch(hintRules.get(route)?.get('link') || '', /as=image/, route + ' must only preload the responsive HTML candidate');
   }
   for (const route of ['/', '/meta-ads/', '/meta-apps/', '/online-schools/', '/reels/', '/google-ads/', '/consult/']) {
     const link = hintRules.get(route)?.get('link') || '';
     assert.match(link, /<\/assets\/index-[^>]+\.css>; rel=preload; as=style; crossorigin/, `${route}: early hints must preload the global stylesheet`);
   }
-  assert.match(hintRules.get('/')?.get('link') || '', /whale\.webp>; rel=preload; as=image/, 'home early hints must preload the whale (LCP image)');
+  assert.match(readFileSync('dist/index.html', 'utf8'), /<link[^>]+imagesrcset="\/images\/ww-book-1\/images\/home-paper\/hero-desktop-960\.webp 960w,[^"]*1920w"[^>]+imagesizes="100vw"/i, 'load the responsive book cover from HTML');
   for (const [, headers] of hintRules) {
     assert.ok(!/media=/.test(headers.get('link') || ''), 'early hints cannot carry media conditions');
   }

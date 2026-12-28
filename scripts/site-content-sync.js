@@ -1,3 +1,4 @@
+import { restoreCareerStat } from '../shared/career.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 export const SITE_CONTENT_KEYS = [
@@ -150,7 +151,7 @@ function isLegacyAccidentalMetaAdsHeroFonts(lines) {
 }
 
 export function applyStoredSiteContentCompatibility(key, storedContent) {
-  let content = dropSupersededStoredFields(key, storedContent);
+  let content = restoreCareerStat(dropSupersededStoredFields(key, storedContent));
   if (key === 'service:meta-ads' && isRecord(content) && isRecord(content.hero) && Array.isArray(content.hero.titleLines) && isLegacyAccidentalMetaAdsHeroFonts(content.hero.titleLines)) {
     const titleLines = content.hero.titleLines.map((line) => {
       if (isRecord(line)) {

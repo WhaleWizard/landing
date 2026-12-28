@@ -1,3 +1,4 @@
+import { BRAND_YEAR, RUSLAN_BIO } from '../shared/career.mjs';
 import { paperImages } from '../shared/paper-images.mjs';
 import { insertBeforeHeadClose, insertBeforeHtmlAnchor } from './literal-html-insert.js';
 import { effectiveArticleModified } from '../shared/article-modified.mjs';
@@ -296,14 +297,7 @@ async function buildTitlePrefitScript() {
 // браузер узнаёт о файле только после разбора index.js — загрузка выстраивается
 // лесенкой и на мобильной сети стоит несколько сотен миллисекунд.
 const ROUTE_ENTRY_MODULES = {
-  // The Home hero mounts CosmicHeroScene through a nested React.lazy. Include
-  // that chunk in the generated shell's critical preload set so the browser
-  // can fetch the actual first-screen scene while the entry module evaluates,
-  // instead of waiting for a second Suspense pass after hand-off.
-  '/': [
-    'src/app/pages/Home.tsx',
-    'src/app/components/CosmicHeroScene.tsx',
-  ],
+  '/': ['src/app/pages/Home.tsx'],
   '/blog': ['src/app/pages/BlogPage.tsx'],
   '/cases': ['src/app/pages/CasesPage.tsx'],
   '/about': ['src/app/pages/AboutPage.tsx'],
@@ -744,6 +738,7 @@ function buildOrganizationJsonLd() {
     '@id': `${SITE_URL}/#organization`,
     name: 'Whale Wizard',
     url: SITE_URL,
+    foundingDate: BRAND_YEAR,
     logo: {
       '@type': 'ImageObject',
       url: `${SITE_URL}/images/brand/whale-wizard.png`,
@@ -782,6 +777,7 @@ function buildOrganizationJsonLd() {
       name: 'Руслан',
       alternateName: 'Whale Wizard',
       jobTitle: 'Таргетолог и performance-маркетолог',
+      description: RUSLAN_BIO,
       url: `${SITE_URL}/about/`,
     },
     sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
@@ -890,6 +886,7 @@ function buildArticleJsonLd(article) {
       '@id': `${SITE_URL}/about/#ruslan`,
       name: 'Руслан (Whale Wizard)',
       jobTitle: 'Таргетолог и performance-маркетолог',
+      description: RUSLAN_BIO,
       url: `${SITE_URL}/about/`,
       sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
     },
@@ -1029,19 +1026,10 @@ function renderJsonLdScripts(schemas = []) {
 const HERO_PRELOADS = {
   '/': [
     {
-      href: '/images/cosmic/whale.webp',
-      imageSrcSet: '/images/cosmic/whale-compact.webp 768w, /images/cosmic/whale.webp 1195w',
-      imageSizes: '(max-width: 900px) 430px, 1195px',
-      priority: true,
-    },
-    // Небо: тот же набор вариантов и те же размеры, что у <img> (DA-16).
-    // Раньше предзагрузка по медиа-условию брала компактный файл, а srcset на
-    // телефоне с плотным экраном выбирал полный — качались оба. Ширины —
-    // настоящие (800 и 2048), а не 900 и 1920.
-    {
-      href: '/images/cosmic/sky.webp',
-      imageSrcSet: '/images/cosmic/sky-compact.webp 800w, /images/cosmic/sky.webp 2048w',
-      imageSizes: '(max-width: 900px) 100vw, 100vw',
+      href: '/images/ww-book-1/images/home-paper/hero-desktop.webp',
+      earlyHints: false, // A fixed Link header would also download the desktop asset on phones.
+      imageSrcSet: '/images/ww-book-1/images/home-paper/hero-desktop-960.webp 960w, /images/ww-book-1/images/home-paper/hero-desktop-1600.webp 1600w, /images/ww-book-1/images/home-paper/hero-desktop.webp 1920w',
+      imageSizes: '100vw',
       priority: true,
     },
   ],
@@ -1951,7 +1939,7 @@ function renderServicePageSections(config, applyLandingLayout) {
     {
       layoutSection: 'testimonials',
       heading: [testimonialContent.titlePrefix, testimonialContent.titleAccent].filter(Boolean).join(' ') || 'Отзывы клиентов',
-      bodyHtml: renderTestimonialsSection({ ...testimonialContent, stats: config.defaultTestimonialsStats }, config.testimonialItems),
+      bodyHtml: renderTestimonialsSection({ ...testimonialContent, stats: config.testimonials?.stats ?? config.defaultTestimonialsStats }, config.testimonialItems),
     },
     {
       layoutSection: 'contact',

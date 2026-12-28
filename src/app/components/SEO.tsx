@@ -1,3 +1,4 @@
+import { BRAND_YEAR, RUSLAN_BIO } from '../../../shared/career.mjs';
 import { useEffect } from 'react';
 
 interface SEOProps {
@@ -196,6 +197,7 @@ export default function SEO({
       '@id': `${SITE_URL}/#organization`,
       name: siteTitle,
       url: SITE_URL,
+      foundingDate: BRAND_YEAR,
       logo: {
         '@type': 'ImageObject',
         url: `${SITE_URL}/images/brand/whale-wizard.png`,
@@ -226,6 +228,7 @@ export default function SEO({
         name: 'Руслан',
         alternateName: 'Whale Wizard',
         jobTitle: 'Таргетолог и performance-маркетолог',
+        description: RUSLAN_BIO,
         url: `${SITE_URL}/about/`,
       },
       email: 'white@whalewzrd.com',

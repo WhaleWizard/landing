@@ -1,5 +1,5 @@
 import { CONSENT_KEY } from '../../consent/consentStorage';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '../../routerInstance';
 import {
   ensureAnalyticsLoaded,
@@ -20,21 +20,17 @@ import {
   type ConsentRecord,
 } from '../../consent/consent';
 
-// Полные тексты документов нужны только при открытии попапа — грузим лениво.
-const PdConsentContent = lazy(() => import('../legal/PdConsentContent'));
-const PrivacyPolicyContent = lazy(() => import('../legal/PrivacyPolicyContent'));
-const CookiePolicyContent = lazy(() => import('../legal/CookiePolicyContent'));
-import { LegalUpdatedAt } from '../legal/legalMeta';
+import LegalDialog from '../legal/LegalDialog';
 import { useDialogFocus, useDialogScrollLock } from '../hooks/useDialogFocus';
-const Modal = lazy(() => import('../Modal'));
+import './book-cookie.css';
 
 type BannerMode = 'hidden' | 'banner' | 'modal';
 type DocKey = 'pd' | 'privacy' | 'cookie';
 
-const DOCS: Record<DocKey, { link: string; title: string }> = {
-  pd: { link: 'Обработка ПД', title: 'Согласие на обработку персональных данных' },
-  privacy: { link: 'Конфиденциальность', title: 'Политика конфиденциальности и обработки персональных данных' },
-  cookie: { link: 'Cookie', title: 'Политика cookie' },
+const DOCS: Record<DocKey, string> = {
+  pd: 'Обработка ПД',
+  privacy: 'Конфиденциальность',
+  cookie: 'Cookie',
 };
 
 type IdleWindow = Window & {
@@ -284,17 +280,38 @@ function Switch({
   );
 }
 
+function BookCookieMark() {
+  return (
+    <svg className="ww-cookie-mark hidden" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M17 3A13 13 0 1 0 29 16c-4 1-6-2-6-5-4 1-7-4-6-8Z" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" />
+      <g fill="currentColor">
+        <circle cx="11" cy="11" r="1.7" />
+        <circle cx="10" cy="20" r="1.5" />
+        <circle cx="18.5" cy="22" r="1.8" />
+        <circle cx="16" cy="15.4" r="1.2" />
+        <circle cx="23" cy="5" r="1.4" />
+        <circle cx="28" cy="9" r="1.3" />
+      </g>
+    </svg>
+  );
+}
+
 function DocLinks({ onOpen, className = '' }: { onOpen: (doc: DocKey) => void; className?: string }) {
   return (
-    <div className={`flex flex-wrap gap-x-3 gap-y-1 ${className}`}>
+    <div className={`ww-cookie-docs flex flex-wrap gap-x-3 gap-y-1 ${className}`}>
       {(Object.keys(DOCS) as DocKey[]).map((key) => (
         <button
           key={key}
           type="button"
-          onClick={() => onOpen(key)}
-          className="text-[11px] text-muted-foreground/80 underline decoration-dotted underline-offset-2 transition-colors hover:text-primary"
+          onClick={(event) => {
+            // Safari may leave focus on the parent section on pointer input.
+            event.currentTarget.focus({ preventScroll: true });
+            onOpen(key);
+          }}
+          aria-haspopup="dialog"
+          className="min-h-7 text-[11px] text-muted-foreground/90 underline decoration-dotted underline-offset-2 transition-colors hover:text-primary"
         >
-          {DOCS[key].link}
+          {DOCS[key]}
         </button>
       ))}
     </div>
@@ -367,6 +384,7 @@ export default function CookieConsentManager() {
       const next = loadConsent();
       consentRef.current = next;
       pendingAutoRegionRef.current = null;
+      setDocModal(null);
       setAnalytics(next?.categories.analytics === true);
       setMarketing(next?.categories.marketing === true);
       cancelPendingTrackingRuntimeLoad();
@@ -444,10 +462,8 @@ export default function CookieConsentManager() {
   useEffect(() => {
     return onOpenCookieSettings(() => {
       const stored = consentRef.current ?? loadConsent();
-      if (stored) {
-        setAnalytics(stored.categories.analytics);
-        setMarketing(stored.categories.marketing);
-      }
+      setAnalytics(stored?.categories.analytics === true);
+      setMarketing(stored?.categories.marketing === true);
       setMode('modal');
     });
   }, []);
@@ -556,6 +572,11 @@ export default function CookieConsentManager() {
     setMode(consentRef.current ? 'hidden' : 'banner');
   }, []);
 
+  const showSettings = () => {
+    if (mode !== 'banner') return;
+    openCookieSettings();
+  };
+
   const isVisible = mode !== 'hidden';
 
   // Баннер и ручные настройки — одно окно, поэтому общий механизм диалогов
@@ -573,59 +594,36 @@ export default function CookieConsentManager() {
       if (!root) return;
       const target = mode === 'banner'
         ? root.querySelector<HTMLElement>('[data-cookie-manual]')
-        : root.querySelector<HTMLElement>('input, button');
-      target?.focus();
+        : root.querySelector<HTMLElement>('button[role="switch"]:not(:disabled)');
+      target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [dialogRef, mode]);
 
   useDialogScrollLock(isVisible);
 
-  const docDialog =
-    docModal !== null ? (
-      <Suspense fallback={null}>
-        <Modal
-          isOpen
-          onClose={() => setDocModal(null)}
-          title={DOCS[docModal].title}
-          dialogClassName="max-w-4xl"
-          bodyClassName="prose prose-invert prose-sm max-w-none"
-        >
-          <LegalUpdatedAt className="mb-4" />
-          <Suspense fallback={null}>
-            {docModal === 'pd' && <PdConsentContent />}
-            {docModal === 'privacy' && <PrivacyPolicyContent />}
-            {docModal === 'cookie' && <CookiePolicyContent />}
-          </Suspense>
-        </Modal>
-      </Suspense>
-    ) : null;
-
-  if (!isVisible && !loadingGeo) {
-    return (
-      <>
+  // Keep the opener mounted behind the backdrop while the settings are open.
+  // Otherwise the focus restoration target disappears in the same commit.
+  return (
+    <>
+      {!loadingGeo && consentRef.current && (
         <button
           type="button"
           data-cookie-settings-trigger
+          aria-haspopup="dialog"
           onClick={openCookieSettings}
           className="fixed bottom-2 left-2 z-[55] inline-flex h-11 w-11 items-center justify-center rounded-full border border-border/60 bg-card/85 p-0 text-[11px] font-semibold text-muted-foreground backdrop-blur transition-colors hover:border-primary/40 hover:text-primary sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs md:bottom-4 md:left-4"
           aria-label="Открыть настройки cookie"
         >
+          <BookCookieMark />
           <span aria-hidden="true">🍪</span>
           <span className="sr-only sm:not-sr-only">Cookie</span>
         </button>
-        {docDialog}
-      </>
-    );
-  }
-
-  if (!isVisible) return null;
-
-  return (
-    <div className="fixed inset-0 z-[70] pointer-events-none">
+      )}
+    {isVisible && <div data-cookie-dialog className="fixed inset-0 z-[70] pointer-events-none">
       <div
-        className="absolute inset-0 bg-black/30 backdrop-blur-[1px] pointer-events-auto"
-        onClick={() => setMode('modal')}
+        className="ww-cookie-backdrop absolute inset-0 bg-black/30 backdrop-blur-[1px] pointer-events-auto"
+        onClick={showSettings}
       />
 
       <section
@@ -640,7 +638,8 @@ export default function CookieConsentManager() {
           <div className="relative rounded-[19px] bg-[#0b0c1a]/95 px-4 py-4 backdrop-blur-xl sm:px-5">
             {mode === 'banner' ? (
               <>
-                <div className="flex items-center gap-2.5">
+                <div className="ww-cookie-heading flex items-center gap-2.5">
+                  <BookCookieMark />
                   <span
                     aria-hidden="true"
                     className="h-2 w-2 flex-none rounded-full bg-gradient-to-r from-primary to-accent shadow-[0_0_12px_var(--primary)]"
@@ -651,7 +650,7 @@ export default function CookieConsentManager() {
                   Используем cookie, чтобы честно считать заявки и рекламу. Принимая, вы соглашаетесь с документами:
                 </p>
                 <DocLinks onOpen={setDocModal} className="mt-2" />
-                <div className="mt-3.5 flex gap-2">
+                <div className="ww-cookie-actions mt-3.5 flex gap-2">
                   <button
                     type="button"
                     onClick={rejectAll}
@@ -671,15 +670,15 @@ export default function CookieConsentManager() {
                 <button
                   type="button"
                   data-cookie-manual=""
-                  onClick={() => setMode('modal')}
-                  className="mt-2.5 text-[11.5px] text-muted-foreground/70 underline decoration-dotted underline-offset-2 transition-colors hover:text-muted-foreground"
+                  onClick={showSettings}
+                  className="mt-1.5 min-h-7 text-[11.5px] text-muted-foreground/90 underline decoration-dotted underline-offset-2 transition-colors hover:text-muted-foreground"
                 >
                   Выбрать вручную
                 </button>
               </>
             ) : (
               <>
-                <div className="flex items-center gap-2.5">
+                <div className="ww-cookie-heading flex items-center gap-2.5">
                   <span
                     aria-hidden="true"
                     className="h-2 w-2 flex-none rounded-full bg-gradient-to-r from-primary to-accent shadow-[0_0_12px_var(--primary)]"
@@ -687,7 +686,7 @@ export default function CookieConsentManager() {
                   <h3 className="text-[15px] font-extrabold tracking-tight">Что разрешаем</h3>
                 </div>
 
-                <div className="mt-2 divide-y divide-white/10">
+                <div className="ww-cookie-choices mt-2 divide-y divide-white/10">
                   <div className="flex items-center justify-between gap-3 py-2.5">
                     <span>
                       <b className="block text-xs font-bold">Необходимые</b>
@@ -711,7 +710,7 @@ export default function CookieConsentManager() {
                   </div>
                 </div>
 
-                <div className="mt-3 flex gap-2">
+                <div className="ww-cookie-actions mt-3 flex gap-2">
                   <button
                     type="button"
                     onClick={backFromSettings}
@@ -735,7 +734,8 @@ export default function CookieConsentManager() {
         </div>
       </section>
 
-      {docDialog}
-    </div>
+      {docModal && <LegalDialog cookie initial={docModal} onClose={() => setDocModal(null)} />}
+    </div>}
+    </>
   );
 }

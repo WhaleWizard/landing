@@ -1,3 +1,4 @@
+import { coverCopy } from './book/coverCopy';
 import { Fragment, memo, Suspense, useCallback, useRef, useEffect, useState, startTransition, type CSSProperties, type ReactNode } from 'react';
 import { m } from 'motion/react';
 import { ArrowRight, TrendingUp, Target, Zap, BarChart3, Sparkles, Braces, Database } from 'lucide-react';
@@ -166,14 +167,7 @@ export type HeroContent = {
 
 export const defaultHeroContent: HeroContent = {
   badge: 'Таргетолог Meta Ads · Google Ads',
-  titlePrefix: 'Увеличу поток клиентов',
-  titleAccent: 'через Google Ads и Meta Ads',
-  paragraphs: [
-    'Настраиваю рекламу в Instagram, Facebook и Google, которая приводит первые заявки уже в период теста и масштабируется в прибыль — с аналитикой, по которой видно, сколько стоит заявка и клиент.',
-    'В управлении — $2 млн+ рекламного бюджета и 500 000+ лидов для клиентов. Средняя окупаемость — 240% в e-commerce и B2C.',
-  ],
-  primaryButton: 'Обсудить проект',
-  secondaryButton: 'Посмотреть кейсы',
+  ...coverCopy,
   stats: [
     { value: '150+', label: 'кейсов' },
     { value: '$2М+', label: 'инвестировано в трафик' },

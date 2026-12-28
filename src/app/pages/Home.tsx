@@ -8,8 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
-import Navbar from '../components/Navbar';
-import Hero from '../components/Hero';
+import '../components/book/fonts.css';
+import '../components/book/style.css';
+import '../components/book/lower.css';
+import { BookHero } from '../components/book/BookHero';
+import { BookServices } from '../components/book/BookServices';
+import { Chapters } from '../components/book/Chapters';
 import SEO from '../components/SEO';
 import { useSiteContent } from '../hooks/useServiceContent';
 import { applyLandingLayout, normalizeLandingSections, type LandingLayout } from '../data/landingLayout';
@@ -21,28 +25,19 @@ import { useWarmSections } from '../utils/sectionWarmup';
 import { hasGeneratedFirstScreen } from '../utils/firstScreen';
 import { isBotUserAgent } from '../utils/isBotUserAgent';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
-// The mobile cosmic stage participates in document flow. Load its geometry
-// with the Home route (rather than the nested lazy scene) so Suspense reserves
-// 320–430px immediately without making non-cosmic service heroes download it.
-// import '../../styles/cosmic-hero.css' -> consolidated into src/styles/index.css for single-stylesheet SSR CRP
-
 const defaultHomeSeo = {
   title: 'Таргетолог Meta Ads и Google Ads — реклама',
   description: 'Настраиваю и веду рекламу в Instagram, Facebook и Google для бизнеса и мобильных приложений: заявки, продажи, установки. Pixel, Conversions API, GA4 и данные CRM. Удалённо, по всему миру.',
 };
 const defaultHomeSettings: LandingLayout & { seo: typeof defaultHomeSeo } = { seo: defaultHomeSeo };
 
-const loadServices = memoizedImport(() => import('../components/Services'));
-const Services = lazyWithRetry(loadServices);
-const loadCases = memoizedImport(() => import('../components/Cases'));
+const loadCases = memoizedImport(() => import('../components/book/BookCases'));
 const Cases = lazyWithRetry(loadCases);
-const loadCallToAction = memoizedImport(() => import('../components/CallToAction'));
-const CallToAction = lazyWithRetry(loadCallToAction);
-const loadTestimonials = memoizedImport(() => import('../components/Testimonials'));
+const loadTestimonials = memoizedImport(() => import('../components/book/BookReviews'));
 const Testimonials = lazyWithRetry(loadTestimonials);
-const loadBlog = memoizedImport(() => import('../components/Blog'));
+const loadBlog = memoizedImport(() => import('../components/book/BookBlog'));
 const Blog = lazyWithRetry(loadBlog);
-const loadSocialBar = memoizedImport(() => import('../components/SocialBar'));
+const loadSocialBar = memoizedImport(() => import('../components/book/BookSocial'));
 const SocialBar = lazyWithRetry(loadSocialBar);
 const loadContactForm = memoizedImport(() => import('../components/ContactForm'));
 const ContactForm = lazyWithRetry(loadContactForm);
@@ -52,9 +47,7 @@ const loadCalculatorButtons = memoizedImport(() => import('../components/Calcula
 const CalculatorButtons = lazyWithRetry(loadCalculatorButtons);
 
 const HOME_SECTION_LOADERS = [
-  loadServices,
   loadCases,
-  loadCallToAction,
   loadTestimonials,
   loadBlog,
   loadSocialBar,
@@ -218,56 +211,44 @@ export default function Home() {
   const isHiddenInNav = useIsPathHiddenInNav();
   // Порядок совпадает с порядком секций на странице: первой греется ближайшая.
   useWarmSections(HOME_SECTION_LOADERS);
+  const cases = !isHiddenInNav('/cases') && !layout.hiddenSections?.includes("cases");
   const page = (
-    <main className="marketing-typography min-h-screen bg-background text-foreground overflow-x-clip">
+    <main className="ww-book min-h-screen overflow-x-clip">
       <SEO
         title={seo.title}
         description={seo.description}
         url="/"
       />
-      <Navbar />
-      <Hero contentKey="site:home" visual="cosmic" settledEntrance={hasGeneratedFirstScreen(location.pathname, location.key)} />
+      <div className="edition">
+        <BookHero contact={!contactHidden} cases={cases} services={!layout.hiddenSections?.includes('services')} />
+      </div>
       <span id="ww-hero-end" hidden aria-hidden="true" />
-
       {applyLandingLayout<ReactNode>([
-        ['services', <DeferredSection key="services" anchorId="services" heights={{ mobile: 1000, tablet: 1674, desktop: 1596 }}>
-          <Services contentKey="site:home" />
+        ['services', <div key="services" className="edition">
+          <BookServices chapters={!layout.hiddenSections?.includes('cta')} />
+        </div>],
+        ['cases', cases && <DeferredSection key="cases" anchorId="cases" heights={{ mobile: 810, tablet: 720, desktop: 860 }}>
+          <div className="edition"><Cases /></div>
         </DeferredSection>],
-        ['cases', !isHiddenInNav('/cases') && (
-          <DeferredSection key="cases" anchorId="cases" heights={{ mobile: 1062, tablet: 1720, desktop: 1569 }}>
-            <Cases contentKey="site:home" moreHref="/cases/" />
-          </DeferredSection>
-        )],
-        ['cta', <DeferredSection key="cta" heights={{ mobile: 352, tablet: 351, desktop: 332 }}>
-          <CallToAction contentKey="site:home" />
+        ['cta', <div key="cta" className="edition"><Chapters contact={!contactHidden} /></div>],
+        ['testimonials', <DeferredSection key="about" anchorId="about" heights={{ mobile: 655, tablet: 505, desktop: 555 }}>
+          <div className="edition"><Testimonials /></div>
         </DeferredSection>],
-        ['testimonials', <DeferredSection key="about" anchorId="about" heights={{ mobile: 1085, tablet: 1105, desktop: 1137 }}>
-          <Testimonials contentKey="site:home" />
+        [null, !isHiddenInNav('/blog') && <DeferredSection key="blog" anchorId="blog" heights={{ mobile: 740, tablet: 560, desktop: 650 }}>
+          <div className="edition"><Blog /></div>
         </DeferredSection>],
-        [null, !isHiddenInNav('/blog') && (
-          <DeferredSection key="blog" anchorId="blog" heights={{ mobile: 943, tablet: 1150, desktop: 1166 }}>
-            <Blog />
-          </DeferredSection>
-        )],
-
-        [null, <section key="social" className="w-full flex justify-center py-12 md:py-16">
-          <div className="relative w-full min-w-0">
-            <div className="absolute inset-0 bg-gradient-to-r from-primary/10 via-accent/10 to-secondary/10 blur-3xl opacity-40" />
-            <DeferredSection anchorId="social" heights={{ mobile: 348, tablet: 363, desktop: 353 }}>
-              <SocialBar />
-            </DeferredSection>
-          </div>
-        </section>],
-
-        [null, <DeferredSection key="calculator" anchorId="calculator-section" heights={{ mobile: 642, tablet: 679, desktop: 647 }}>
-          <CalculatorButtons />
+        [null, <DeferredSection key="calculator" anchorId="calculator-section" heights={{ mobile: 490, tablet: 390, desktop: 450 }}>
+          <CalculatorButtons book />
         </DeferredSection>],
-        ['contact', <DeferredSection key="contact" anchorId="contact" heights={{ mobile: 1721, tablet: 1701, desktop: 1175 }}>
-          <ContactForm contentKey="site:home" />
+        [null, <DeferredSection key="social" anchorId="social" heights={{ mobile: 680, tablet: 440, desktop: 600 }}>
+          <div className="edition"><SocialBar /></div>
+        </DeferredSection>],
+        ['contact', <DeferredSection key="contact" anchorId="contact" heights={{ mobile: 1500, tablet: 1350, desktop: 1000 }}>
+          <ContactForm contentKey="site:home" book />
         </DeferredSection>],
       ], layout)}
-      <DeferredSection heights={{ mobile: 1058, tablet: 515, desktop: 483 }}>
-        <Footer />
+      <DeferredSection heights={{ mobile: 840, tablet: 490, desktop: 450 }}>
+        <Footer book />
       </DeferredSection>
     </main>
   );

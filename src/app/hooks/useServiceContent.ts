@@ -1,3 +1,4 @@
+import { restoreCareerStat } from '../../../shared/career.mjs';
 import { typographContent } from '../utils/typography';
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { readInlineSiteContentSeed } from '../utils/siteContentSeed';
@@ -123,7 +124,8 @@ function loadSiteContent(cacheKey: string, revalidate = false): Promise<unknown>
           ? payload.content
           : undefined;
       if (loaded === undefined) throw new Error('site content payload is invalid');
-      return cacheResponse(cacheKey, loaded, publishedVersion(payload.version));
+      // До обновления кэша на CDN может прийти старый слепок с тем же номером версии.
+      return cacheResponse(cacheKey, loaded && restoreCareerStat(loaded), publishedVersion(payload.version));
     })
     .finally(() => serviceContentPending.delete(cacheKey));
 

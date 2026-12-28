@@ -9,6 +9,7 @@ import { usePaperSection } from '../hooks/usePaperAnchor';
 import { preferredScrollBehavior } from '../utils/motionPreference';
 import WhaleMark from './brand/WhaleMark';
 import { PlatformMark } from './brand/PlatformMark';
+import './book/imprint.css';
 
 const PlexusBackdrop = lazy(() => import('./PlexusBackdrop'));
 
@@ -32,7 +33,7 @@ function FooterServiceLabel({ label, icon }: { label: string; icon: ReactNode })
   );
 }
 
-function Footer() {
+function Footer({ book = false }: { book?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const follow = usePaperSection();
@@ -53,6 +54,7 @@ function Footer() {
   const linkState = withReturnTo(location);
 
   useEffect(() => {
+    if (book) return;
     const footer = footerRef.current;
     if (!footer || typeof IntersectionObserver === 'undefined') {
       setHasEntered(true);
@@ -66,7 +68,7 @@ function Footer() {
     }, { rootMargin: '160px 0px', threshold: 0 });
     observer.observe(footer);
     return () => observer.disconnect();
-  }, []);
+  }, [book]);
 
   const scrollToSection = useCallback((id: string) => {
     if (follow) return follow('#' + id);
@@ -97,32 +99,32 @@ function Footer() {
   }, [follow, location.pathname, navigate]);
 
   return (
-    <footer ref={footerRef} className="relative border-t border-border bg-card/30 backdrop-blur-sm overflow-hidden">
-      {/* Background Glow */}
-      <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-[600px] h-48 bg-gradient-radial from-primary/10 via-transparent to-transparent blur-3xl" />
+    <footer ref={footerRef} id={book ? 'footer' : undefined} className={book ? 'book-footer' : 'relative border-t border-border bg-card/30 backdrop-blur-sm overflow-hidden'}>
+      {!book && <>
+        {/* Background Glow */}
+        <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-[600px] h-48 bg-gradient-radial from-primary/10 via-transparent to-transparent blur-3xl" />
+        {/* Top Glow Line */}
+        <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
+        {/* Плексус-сеть, стягивающаяся к курсору (на тач — блуждает сама) */}
+        {/*
+          После первого показа сеть остаётся в разметке и сама решает, выдавать
+          ли кадры. Раньше выход из подвала размонтировал холст целиком, и
+          возврат прокруткой строил всю сеть заново.
+        */}
+        {hasEntered ? (
+          <Suspense fallback={null}>
+            <PlexusBackdrop className="absolute inset-0 h-full w-full" />
+          </Suspense>
+        ) : null}
+      </>}
 
-      {/* Top Glow Line */}
-      <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
-
-      {/* Плексус-сеть, стягивающаяся к курсору (на тач — блуждает сама) */}
-      {/*
-        После первого показа сеть остаётся в разметке и сама решает, выдавать
-        ли кадры. Раньше выход из подвала размонтировал холст целиком, и
-        возврат прокруткой строил всю сеть заново.
-      */}
-      {hasEntered ? (
-        <Suspense fallback={null}>
-          <PlexusBackdrop className="absolute inset-0 h-full w-full" />
-        </Suspense>
-      ) : null}
-
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12">
+      <div className={book ? 'book-footer-wrap' : 'relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12'}>
         <div className="grid grid-cols-1 gap-5 mb-5 sm:gap-8 sm:mb-8 sm:grid-cols-2 lg:grid-cols-[1.1fr_minmax(265px,1.25fr)_0.84fr_minmax(208px,1fr)] lg:gap-[clamp(18px,2vw,32px)]">
           
           {/* Brand */}
           <div className={`footer-reveal min-w-0 space-y-1 sm:space-y-4 ${hasEntered ? 'is-visible' : ''}`}>
             <Link to="/" aria-label="Whale Wizard — на главную" className="inline-flex items-center gap-1 hover:opacity-90">
-              <WhaleMark size={52} animated />
+              {book ? <img src="/images/ww-book-1/icons/whale.webp" width={52} height={52} loading="lazy" alt="" /> : <WhaleMark size={52} animated />}
               <p className="text-2xl lg:text-[clamp(18px,1.85vw,24px)] font-bold bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
                 Whale Wizard
               </p>

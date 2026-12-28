@@ -1,5 +1,5 @@
 import { useTouchDevice } from '../hooks/useTouchDevice';
-import { useState, useCallback, memo, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, memo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { m, useInView } from 'motion/react';
 import {
@@ -21,17 +21,12 @@ import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import CountryFlag from './CountryFlag';
 import { createEventId, getAnalyticsClientIds, getMetaBrowserContext, refreshLeadConsentContext, rememberMetaLeadIdentifiers, trackEngagedView, trackFormStart, trackLead, trackLeadFormView } from '../consent/consent';
-import Modal from './Modal';
+import LegalDialog, { type LegalDocument } from './legal/LegalDialog';
 import FormNotice, { type FormNoticeData } from './FormNotice';
 import ContactMethodPicker, { type ContactMethod } from './ContactMethodPicker';
 import { PlatformMark } from './brand/PlatformMark';
 import LegalConsentCopy from './LegalConsentCopy';
 import { useTurnstile } from './hooks/useTurnstile';
-// Тексты политики и оферты (~65 КБ кода) нужны только при открытии модалок —
-// грузим лениво, а не в общем чанке формы на каждом визите.
-const PrivacyPolicyContent = lazy(() => import('./legal/PrivacyPolicyContent'));
-const OfferContent = lazy(() => import('./legal/OfferContent'));
-import { LegalUpdatedAt } from './legal/legalMeta';
 import { API_ROUTES } from '../config';
 import {
   buildFullPhone,
@@ -148,8 +143,7 @@ function LandingForm({
   const [agreed, setAgreed] = useState(false);
   // Сообщение формы вместо системного окна браузера.
   const [notice, setNotice] = useState<FormNoticeData | null>(null);
-  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [showOfferModal, setShowOfferModal] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocument | null>(null);
   const [verificationFailed, setVerificationFailed] = useState(false);
   const { containerRef: turnstileRef, getToken: getTurnstileToken } = useTurnstile();
   const formStartTrackedRef = useRef(false);
@@ -780,8 +774,8 @@ function LandingForm({
                 </label>
                 <LegalConsentCopy
                   id="landing-form-consent-copy"
-                  onPrivacyClick={() => setShowPrivacyModal(true)}
-                  onOfferClick={() => setShowOfferModal(true)}
+                  onPrivacyClick={() => setLegalDoc('privacy')}
+                  onOfferClick={() => setLegalDoc('offer')}
                 />
               </div>
 
@@ -841,31 +835,7 @@ function LandingForm({
         </div>
       </div>
 
-      <Modal
-        isOpen={showPrivacyModal}
-        onClose={() => setShowPrivacyModal(false)}
-        title="Политика конфиденциальности и обработки персональных данных"
-        dialogClassName="max-w-4xl"
-        bodyClassName="prose prose-invert prose-sm max-w-none"
-      >
-        <LegalUpdatedAt className="mb-4" />
-        <Suspense fallback={null}>
-          <PrivacyPolicyContent />
-        </Suspense>
-      </Modal>
-
-      <Modal
-        isOpen={showOfferModal}
-        onClose={() => setShowOfferModal(false)}
-        title="Публичная оферта"
-        dialogClassName="max-w-4xl"
-        bodyClassName="prose prose-invert prose-sm max-w-none"
-      >
-        <LegalUpdatedAt className="mb-4" />
-        <Suspense fallback={null}>
-          <OfferContent />
-        </Suspense>
-      </Modal>
+      {legalDoc && <LegalDialog initial={legalDoc} onClose={() => setLegalDoc(null)} />}
     </m.div>
   );
 }

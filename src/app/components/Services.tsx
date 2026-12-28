@@ -139,7 +139,8 @@ function ServiceCardIcon({ card, tone, compact = false }: {
   );
 }
 
-function Services({ content, contentKey = null, platformTone = 'white' }: {
+function Services({ content, contentKey = null, platformTone = 'white', book = false }: {
+  book?: boolean;
   content?: ServicesContent;
   contentKey?: string | null;
   platformTone?: PlatformTone;
@@ -245,6 +246,11 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
 
   return (
     <>
+      {book ? (
+        <button className="link" type="button" onClick={openModal} aria-haspopup="dialog">
+          Подробнее о работе <span className="arrow" aria-hidden="true" />
+        </button>
+      ) : (
       <section id="services" ref={sectionRef} className="relative py-16 md:py-24 overflow-x-clip overflow-y-visible">
         {/* Орбы без отрицательного z-index: с -z-10 они рисовались позади
             непрозрачного фона страницы и были не видны. Пауза вне вьюпорта. */}
@@ -478,10 +484,21 @@ function Services({ content, contentKey = null, platformTone = 'white' }: {
           )}
         </div>
       </section>
+      )}
 
       {/* Модальное окно с кнопкой внизу (уменьшенной на мобильных) */}
       <Modal isOpen={isModalOpen} onClose={closeModal} title={modalContent.title} dialogClassName="marketing-typography">
         <div className="space-y-6 sm:space-y-8">
+          {book && <details className="border-b border-border pb-4">
+            <summary className="cursor-pointer font-medium">{sectionContent.badge}</summary>
+            <h3 className="mt-4 font-semibold">{sectionContent.titlePrefix} {sectionContent.titleAccent}</h3>
+            <p className="mt-1">{sectionContent.description}</p>
+            {serviceCards.map((card, i) => <div className="mt-4" key={i}>
+              <h4 className="font-medium">{card.title}</h4>
+              <p className="text-sm text-muted-foreground">{card.description}</p>
+              <ul className="list-disc pl-5 text-sm">{card.features.map((item, j) => <li key={j}>{item}</li>)}</ul>
+            </div>)}
+          </details>}
           {modalContent.sections.map((section, idx) => {
             const Icon = section.icon;
             const gradientClasses = [

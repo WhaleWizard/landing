@@ -1,3 +1,4 @@
+import { AUTHOR_BYLINE, RUSLAN_BIO } from '../../../shared/career.mjs';
 import { catalogTokens, matchesCatalogQuery } from '../../../shared/catalog-search';
 import { effectiveArticleModified } from '../../../shared/article-modified.mjs';
 // src/app/pages/BlogPage.tsx
@@ -389,6 +390,7 @@ function buildArticleStructuredData(article: Article, routeBase: '/blog' | '/cas
       '@id': `${SITE_URL}/about/#ruslan`,
       name: 'Руслан (Whale Wizard)',
       jobTitle: 'Таргетолог и performance-маркетолог',
+      description: RUSLAN_BIO,
       url: `${SITE_URL}/about/`,
       sameAs: ['https://t.me/white_rsh', 'https://instagram.com/whalewzrd'],
     },
@@ -1085,7 +1087,7 @@ function BlogPageComponent() {
                   />
                   <div>
                     <Link to="/about/" className="text-sm font-semibold text-foreground underline-offset-4 hover:underline">Руслан · Whale Wizard</Link>
-                    <p className="text-xs text-muted-foreground">Практика performance-маркетинга</p>
+                    <p className="text-xs text-muted-foreground">{AUTHOR_BYLINE}</p>
                   </div>
                 </div>
               </m.div>

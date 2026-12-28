@@ -1,4 +1,5 @@
 import { findPageLock, formatEta, resolveLockCopy, resolveLockSuggestions, type PageLock, type SubscriberFields } from './page-locks';
+import { lockDocuments } from './page-lock-documents.generated';
 
 /**
  * Заглушка закрытой страницы.
@@ -373,12 +374,51 @@ h1 {
 /* Правила .legal, .legal-note и повторные .consent-* удалены: элементов с
    этими классами в разметке нет, а .consent-* трижды объявляли одно и то же.
    Внешний вид не меняется — эти объявления ни на что не влияли. */
-.consent a {
+.consent a, .consent button, .lock-doc button {
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
   color: rgba(196, 181, 253, 0.95);
   text-decoration: none;
   box-shadow: inset 0 -1px 0 rgba(196, 181, 253, 0.3);
 }
-.consent a:hover { box-shadow: inset 0 -1px 0 rgba(196, 181, 253, 0.85); }
+.consent button { display: none; }
+.lock-doc {
+  display: none;
+  width: min(92vw, 720px);
+  max-height: 88dvh;
+  color: var(--ink);
+  background: #0d0d20;
+  padding: 0;
+  border: 1px solid #7962ab;
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 15px;
+  overscroll-behavior: contain;
+}
+@supports selector(:popover-open) {
+  .consent button { display: inline; }
+  .consent a { display: none; }
+  .lock-doc:popover-open, .lock-doc:modal { display: block; }
+  html:has(.lock-doc:popover-open, .lock-doc:modal) { overflow: hidden; }
+}
+.lock-doc::backdrop { background: rgba(0,0,0,.73); }
+.lock-doc header {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; background: #14142c; padding: 10px 16px; border-bottom: 1px solid var(--line);
+}
+.lock-doc header button { flex: none; min-height: 44px; min-width: 44px; font-size: 22px; box-shadow: none; }
+.lock-doc h2 { font-size: 16px; margin: 0; line-height: 1.3; }
+.lock-doc article { padding: 0 18px 18px; color: var(--ink-soft); }
+.lock-doc details { border-top: 1px solid var(--line); }
+.lock-doc summary { color: var(--ink); padding: 12px 0; font-weight: 700; cursor: pointer; }
+.lock-doc .legal-num::after { content: '. '; }
+.lock-doc .legal-badge { display: none; }
+.lock-doc ul { padding-left: 20px; }
+.consent a:hover, .consent button:hover { box-shadow: inset 0 -1px 0 rgba(196, 181, 253, 0.85); }
 .trap,
 .sr-only {
   position: absolute;
@@ -528,13 +568,32 @@ function renderNotifyForm(options: PageLockPageOptions): string {
         </label>
         ${contactRow}
         <p class="field-hint">${fields.phone || fields.telegram ? 'Достаточно чего-то одного — куда вам удобнее.' : 'Напишем один раз, когда страница откроется.'}</p>
-        <label class="consent">
-          <input type="checkbox" name="consent" value="1" required>
-          <span>Согласен на обработку персональных данных для сообщения об открытии страницы и принимаю <a href="/privacy-policy">Политику конфиденциальности и обработки ПД</a> и <a href="/cookie-policy">Политику Cookie</a></span>
-        </label>
+        <div class="consent">
+          <input id="lock-terms" type="checkbox" name="consent" value="1" required aria-labelledby="lock-terms-copy">
+          <span id="lock-terms-copy"><label for="lock-terms">Согласен на обработку персональных данных для сообщения об открытии страницы и принимаю</label> ${legalOpener('privacy', 'Политику конфиденциальности и обработки ПД')} и ${legalOpener('cookie', 'Политику Cookie')}</span>
+        </div>
         ${marketing}
         <button class="submit" type="submit">Сообщить, когда откроется</button>
-      </form>`;
+      </form>
+      ${legalPopover('privacy', 'Политика конфиденциальности и обработки персональных данных')}
+      ${legalPopover('cookie', 'Политика cookie')}`;
+}
+
+// Native modal commands preserve nested focus. Popovers cover engines without commands.
+// Both work without JS or trackers. Older browsers keep a normal
+// link opening in a separate tab so the notification fields remain intact.
+// Explicit tabindex keeps WebKit pointer activation in the popover focus chain.
+function legalOpener(key: keyof typeof lockDocuments, text: string): string {
+  return `<button type="button" popovertarget="lock-${key}" tabindex="0" commandfor="lock-${key}" command="show-modal">${text}</button><a href="/${key}-policy" target="_blank" rel="noopener">${text}</a>`;
+}
+
+function legalPopover(key: keyof typeof lockDocuments, title: string): string {
+  return `<dialog class="lock-doc" popover id="lock-${key}" role="dialog" aria-labelledby="lock-${key}-title">
+    <header><h2 id="lock-${key}-title">${title}</h2>
+      <button type="button" popovertarget="lock-${key}" tabindex="0" popovertargetaction="hide" commandfor="lock-${key}" command="close" aria-label="Закрыть окно" autofocus>×</button>
+    </header>
+    <article>${lockDocuments[key]}</article>
+  </dialog>`;
 }
 
 function renderStateNote(formState: PageLockFormState): string {
