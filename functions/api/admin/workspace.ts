@@ -54,7 +54,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     ] = await Promise.all([
       db
         .prepare(
-          `SELECT c.id,c.lead_id,c.name,c.company,c.status,c.needs,c.interests,c.relationship_type,
+          `SELECT c.id,c.lead_id,l.id AS active_lead_id,c.timezone_offset,c.name,c.company,c.status,c.needs,c.interests,c.relationship_type,
                   c.contact_method,c.contact_value,c.media_folder,c.contract_file_url,c.next_touch_at,
                   c.next_touch_text,c.scope_included,c.retainer_amount,c.retainer_currency,c.billing_day,
                   l.service AS lead_service,l.created_at AS lead_created_at,l.deal_value,l.deal_currency
@@ -87,7 +87,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           // Задачи сделки из корзины в карточке клиента не показываются — то же
           // правило, что в сводке CRM (DA-09). Корзина — с миграции 0020, а
           // рабочее место требует 0044, так что колонка уже есть.
-          "SELECT t.id,t.lead_id,t.title,t.status,t.due_at FROM crm_tasks t JOIN clients c ON c.lead_id=t.lead_id JOIN leads l ON l.id=t.lead_id AND l.deleted_at IS NULL ORDER BY t.id DESC",
+          "SELECT t.id,t.lead_id,t.title,t.kind,t.revision,t.status,t.due_at FROM crm_tasks t JOIN clients c ON c.lead_id=t.lead_id JOIN leads l ON l.id=t.lead_id AND l.deleted_at IS NULL ORDER BY t.id DESC",
         )
         .all(),
       db.prepare('SELECT * FROM time_entries WHERE day >= ? ORDER BY day DESC,id DESC LIMIT 1001').bind(historySince).all(),

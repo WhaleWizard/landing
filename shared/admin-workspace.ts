@@ -46,6 +46,8 @@ export interface ClientWork {
   updated_at: string;
 }
 export interface WorkClient {
+  active_lead_id?: number | null;
+  timezone_offset?: number | null;
   retainer_amount?: number;
   retainer_currency?: string;
   billing_day?: number | null;
@@ -135,6 +137,8 @@ export interface WorkspaceData {
     crmTasks: Array<{
       id: number;
       lead_id: number;
+      kind: string;
+      revision: number;
       title: string;
       status: string;
       due_at: string | null;
@@ -152,6 +156,8 @@ export type WorkspaceTarget = {
   mediaFilter?: "heavy" | "unused";
   folder?: string;
   tab?: string;
+  clientWeek?: string;
+  showCompleted?: boolean;
   nonce?: number;
   returnTo?: Omit<WorkspaceTarget, 'returnTo'>;
 };

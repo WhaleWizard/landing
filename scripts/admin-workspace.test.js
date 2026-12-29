@@ -605,21 +605,63 @@ test('workspace API authenticates, explains missing schema, and returns persiste
   current.sqlite.close();old.sqlite.close();
 });
 
+test('Client week round-trips one project task and one timed CRM call without touching personal weeks', async () => {
+  const api = await load('functions/api/admin/workspace.ts');
+  const crm = await load('functions/api/admin/lead-crm.ts');
+  const model = await load('src/app/components/admin/clientWeekModel.ts');
+  const { sqlite, db } = create();
+  try {
+    sqlite.exec(`
+      INSERT INTO leads(id,event_id,name) VALUES(41,'test-planner','Test');
+      INSERT INTO clients(id,name,lead_id,timezone_offset) VALUES(9,'Test',41,180);
+      INSERT INTO client_work(id,client_id,kind,title) VALUES(71,9,'project','Test');
+    `);
+    const env = { DB: db, ADMIN_PASSWORD: 'local-qa' };
+    const headers = { 'X-Admin-Password': 'local-qa', 'Content-Type': 'application/json' };
+    const post = (endpoint, body) => endpoint.onRequestPost({ env,
+      request: new Request('https://example.test/api/admin/' + (endpoint === api ? 'workspace' : 'lead-crm'),
+        { method: 'POST', headers, body: JSON.stringify(body) }) });
+    const read = async () => model.clientWeekEvents(await (await api.onRequestGet({ env,
+      request: new Request('https://example.test/api/admin/workspace', { headers }) })).json());
+    const task = { action: 'save_task', client_id: 9, work_id: 71, due_at: '2026-12-31', note: '', title: 'Проверить', request_key: randomUUID() };
+    const call = { action: 'create_task', kind: 'call', lead_id: 41, due_at: '2026-12-31T07:30:00.000Z', title: 'Обсудить', action_id: randomUUID() };
+    for (let n = 0; n < 2; n++) {
+      assert.equal((await post(api, task)).status, 200);
+      assert.equal((await post(crm, call)).status, 200);
+    }
+    const events = await read();
+    assert.equal(events.length, 2);
+    const event = events.find(e => e.kind === 'call');
+    assert.equal(event.clientId, 9);
+    assert.equal(event.crm.due_at, call.due_at);
+    assert.equal(events.find(e => e.kind === 'task').workId, 71);
+    const change = { action: 'update_task', task_id: event.crm.id, lead_id: 41, expected_revision: event.crm.revision };
+    assert.equal((await post(crm, { ...change, action_id: randomUUID(), status: 'completed' })).status, 200);
+    assert.equal((await post(crm, { ...change, action_id: randomUUID(), status: 'open' })).status, 409);
+    assert.equal((await read()).find(e => e.kind === 'call').done, true);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM planner_weeks').get().n, 0);
+  } finally { sqlite.close(); }
+});
+
 test('DA-09: задача сделки из корзины не видна в рабочем месте клиента', async () => {
   const api = await load('functions/api/admin/workspace.ts');
   const { sqlite, db } = create();
   try {
     const leadId = Number(sqlite.prepare("INSERT INTO leads (event_id, name) VALUES ('ws-trash', 'Сделка')").run().lastInsertRowid);
     sqlite.prepare("INSERT INTO clients (name, lead_id) VALUES ('Клиент', ?)").run(leadId);
-    sqlite.prepare("INSERT INTO crm_tasks (lead_id, title) VALUES (?, 'Позвонить')").run(leadId);
+    sqlite.prepare("INSERT INTO crm_tasks (lead_id, title, kind, revision) VALUES (?, 'Позвонить', 'call', 3)").run(leadId);
     const read = async () => (await api.onRequestGet({
       env: { DB: db, ADMIN_PASSWORD: 'test-only' },
       request: new Request('https://example.test/api/admin/workspace', { headers: { 'X-Admin-Password': 'test-only' } }),
     })).json();
     const before = await read();
+    assert.equal(before.clients[0].active_lead_id, leadId);
+    assert.equal(before.common.crmTasks[0].kind, 'call');
+    assert.equal(before.common.crmTasks[0].revision, 3);
     assert.equal(before.common.crmTasks.filter((item) => item.title === 'Позвонить').length, 1, 'задача видна, пока сделка активна');
     sqlite.prepare("UPDATE leads SET deleted_at = datetime('now') WHERE id = ?").run(leadId);
     const after = await read();
+    assert.equal(after.clients[0].active_lead_id, null);
     assert.equal(after.common.crmTasks.filter((item) => item.title === 'Позвонить').length, 0, 'после корзины задачи нет');
   } finally {
     sqlite.close();

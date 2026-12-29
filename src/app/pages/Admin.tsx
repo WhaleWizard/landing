@@ -78,7 +78,7 @@ const ContentPerformance = lazy(() => import('../components/admin/ContentPerform
 const SeoAssistant = lazy(() => import('../components/admin/SeoAssistant'));
 const AdminContentControl = lazy(() => import('../components/admin/AdminContentControl'));
 const AdminPerformance = lazy(() => import('../components/admin/AdminPerformance'));
-const AdminPlanner = lazy(() => import('../components/admin/AdminPlanner'));
+const PlannerHome = lazy(() => import('../components/admin/PlannerHome'));
 const ArticleCalendar = lazy(() => import('../components/admin/ArticleCalendar'));
 const AdminSearchConsole = lazy(() => import('../components/admin/AdminSearchConsole'));
 const AdminIndexing = lazy(() => import('../components/admin/AdminIndexing'));
@@ -140,7 +140,7 @@ type AdminNavKey = AdminView | 'cases';
 function preloadAdminSection(destination: AdminNavKey): Promise<unknown> {
   switch (destination) {
     case 'dashboard': return import('../components/admin/AdminToday');
-    case 'planner': return import('../components/admin/AdminPlanner');
+    case 'planner': return import('../components/admin/PlannerHome');
     case 'goals': return import('../components/admin/AdminGoals');
     case 'report': return import('../components/admin/AdminReport');
     case 'attribution': return import('../components/admin/AdminAttribution');
@@ -2882,6 +2882,7 @@ export default function Admin() {
                       {item.key === 'articles' && articleStats.drafts > 0 && <small title="Черновики">{articleStats.drafts}</small>}
                     </button>
                   ))}
+                  {adminView === 'planner' && <div id="planner-switch-slot" />}
                 </nav>
               )}
             <WorkspaceGuardContext.Provider value={registerLeaveGuard}>
@@ -2912,7 +2913,7 @@ export default function Admin() {
                   }}
                 />
               )}
-              {adminView === 'planner' && <AdminPlanner password={password} onWorkspaceNavigate={navigateWorkspace} />}
+              {adminView === 'planner' && <PlannerHome password={password} target={workspaceTarget} onWorkspaceNavigate={navigateWorkspace} />}
               {adminView === 'projects' && <AdminWorkspace password={password} target={workspaceTarget} onNavigate={navigateWorkspace} onRegisterLeaveGuard={registerLeaveGuard} />}
               {adminView === 'launchpad' && <AdminLaunchpad />}
               {adminView === 'unit_econ' && <AdminUnitEconomics />}

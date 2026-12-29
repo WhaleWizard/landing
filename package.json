@@ -76,7 +76,7 @@
     "ping:indexnow": "node scripts/ping-indexnow.mjs",
     "test:seo-indexing": "node --test scripts/seo-indexing.test.js",
     "test:editorial-autopilot": "node --test scripts/editorial-autopilot.test.js",
-    "test:admin-workspace": "node --test scripts/admin-workspace.test.js scripts/crm-removal.test.js",
+    "test:admin-workspace": "node --test scripts/admin-workspace.test.js scripts/crm-removal.test.js scripts/client-week.test.js",
     "verify:release-content": "node scripts/verify-build-article-links.js --require-complete",
     "test:remediation": "node --test scripts/ww-*.test.js scripts/test-helpers/local-static-server.test.cjs",
     "check:offline": "node scripts/check-offline.mjs",

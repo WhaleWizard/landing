@@ -1,0 +1,319 @@
+/* Week view only. Use the same Twilight/Light tokens as the rest of the desk. */
+.admin-root .planner-personal-slot[hidden] { display: none; }
+.admin-root #planner-switch-slot {
+  margin-inline-start: auto;
+  align-self: center;
+}
+.admin-root .client-planner-switch {
+  width: fit-content;
+  padding: 2px;
+}
+.admin-root :is(.client-planner-switch, .cw-editor .planner-mode) button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+.admin-root :is(.client-planner-switch, .cw-editor .planner-mode) button[aria-pressed="true"] {
+  color: var(--adm-primary-strong);
+  background: var(--adm-primary-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adm-primary) 35%, transparent);
+}
+.admin-root :is(.client-planner-switch, .client-week, .cw-editor) svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.admin-root .client-week {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  color: var(--adm-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.admin-root :is(.cw-tools, .cw-filter, .cw-summary, .cw-editor-heading, .cw-editor-actions, .cw-add) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-root .cw-tools .admin-title { margin: 0 12px 0 0; }
+.admin-root .cw-add { margin-inline-start: auto; gap: 8px; }
+.admin-root .cw-dates {
+  display: flex;
+  align-items: center;
+  background: var(--adm-surface-raised);
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: var(--adm-radius-control);
+}
+.admin-root .cw-dates button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--adm-text-secondary);
+  border-radius: inherit;
+}
+.admin-root .cw-dates strong { min-width: 176px; text-align: center; padding: 0 6px; font-size: 14px; }
+.admin-root .cw-filter { gap: 6px; }
+.admin-root .cw-filter .admin-select-trigger { width: min(255px,100%); margin-right: 6px; }
+.admin-root .cw-filter-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 11px;
+  font-size: 13px;
+  font-weight: 560;
+  border: 1px solid transparent;
+  border-radius: var(--adm-radius-control);
+  color: var(--adm-text-secondary);
+}
+.admin-root .cw-filter-btn b { font-size: 14px; }
+.admin-root .cw-filter-btn.cw-alert, .admin-root .cw-error { color: var(--adm-danger); }
+.admin-root .cw-filter-btn:is([aria-pressed=true],[aria-expanded=true]) {
+  background: var(--adm-primary-tint);
+  border-color: var(--adm-border-strong);
+}
+.admin-root .cw-scroll {
+  overflow: auto;
+  max-height: max(440px, calc(100dvh - var(--adm-topbar-height, 72px) - 100px));
+  border: 1px solid var(--adm-border-subtle);
+  border-radius: var(--adm-radius-card);
+  background: var(--g-panel, var(--adm-surface-elevated));
+  box-shadow: var(--g-rim, var(--adm-shadow-sm));
+}
+.admin-root .cw-grid {
+  width: 100%;
+  min-width: 940px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--adm-text-primary);
+}
+.admin-root .cw-grid :is(td,th) {
+  border: none;
+  text-align: left;
+  white-space: normal;
+  background: transparent;
+}
+.admin-root .cw-grid tr > :not(:first-child) { border-inline-start: 1px solid var(--adm-border-subtle); }
+.admin-root .cw-grid th {
+  position: sticky;
+  z-index: 1;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--adm-surface-elevated);
+}
+.admin-root .cw-grid th:first-child {
+  width: clamp(120px, 10.35cqw, 168px);
+  inset-inline-start: 0;
+}
+.admin-root .cw-grid thead th {
+  top: 0;
+  z-index: 2;
+  text-align: center;
+  padding: 15px 4px;
+}
+.admin-root .cw-grid thead th:first-child { z-index: 3; color: var(--adm-text-tertiary); font-size: 13px; }
+.admin-root .cw-grid thead svg { display: inline; vertical-align: middle; margin-right: 3px; }
+.admin-root .cw-grid thead th span { color: var(--adm-text-tertiary); margin-inline-end: 4px; }
+.admin-root .cw-grid thead th[aria-current] {
+  background: color-mix(in srgb, var(--adm-primary) 18%, var(--adm-surface-elevated));
+  box-shadow: inset 0 3px 0 var(--adm-primary);
+}
+.admin-root .cw-grid thead th[aria-current] span { color: var(--adm-primary-strong); }
+.admin-root .cw-grid tbody :is(th,td) {
+  border-top: 1px solid var(--adm-border-subtle);
+  vertical-align: top;
+  height: 110px;
+  padding: clamp(6px, .58cqw, 11px);
+}
+.admin-root .cw-grid td[data-today=true] { background: color-mix(in srgb, var(--adm-primary) 7%, transparent); }
+.admin-root .cw-grid tbody th { padding: 17px 12px; }
+.admin-root .client-week [data-lane=task] { --lane: var(--adm-primary); }
+.admin-root .client-week [data-lane=call] { --lane: var(--adm-info); }
+.admin-root .client-week [data-lane=due] { --lane: var(--adm-success); }
+.admin-root .cw-row-heading { display: flex; align-items: center; gap: 7px; }
+.admin-root .cw-row-heading svg { color: var(--lane); }
+.admin-root .cw-grid tbody th b { display: block; font-size: 24px; color: var(--lane); margin-top: 9px; }
+.admin-root .cw-slot {
+  width: 100%;
+  min-height: 86px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--adm-text-tertiary);
+  border: 1px dashed transparent;
+  border-radius: 10px;
+}
+.admin-root .cw-slot svg { opacity: .58; }
+.admin-root .cw-item {
+  position: relative;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--lane) 25%, transparent);
+  border-radius: 10px;
+  color: var(--adm-text-primary);
+  background: color-mix(in srgb, var(--lane) 9%, var(--adm-surface-elevated));
+}
+.admin-root .cw-grid .cw-item + .cw-item { margin-top: 7px; }
+.admin-root .cw-more summary {
+  padding: 8px 4px;
+  margin-block: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lane);
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: center;
+  background: color-mix(in srgb, var(--lane) 9%, transparent);
+}
+.admin-root .cw-more:not([open]) summary span:last-child,
+.admin-root .cw-more[open] summary span:first-child { display: none; }
+.admin-root .cw-detail {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: 6px;
+  border-radius: inherit;
+  padding: 11px;
+  min-height: 86px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.admin-root .cw-client {
+  color: var(--lane);
+  font-size: 13px;
+  font-weight: 650;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.admin-root .cw-item:not([data-lane=due]) .cw-client { margin-right: 23px; }
+.admin-root .cw-detail strong { font-weight: 590; }
+.admin-root .cw-detail :is(strong,.cw-meta) { text-wrap: pretty; }
+.admin-root .cw-item:not([data-lane=due]) .cw-detail strong,
+.admin-root .cw-detail .cw-meta {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.admin-root .cw-detail .cw-meta { -webkit-line-clamp: 2; }
+.admin-root .cw-item[data-lane=due] strong { font-size: clamp(14px, 1.07cqw, 18px); line-height: 1.25; }
+.admin-root :is(.cw-meta,.cw-time,.cw-late) {
+  color: var(--adm-text-tertiary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.admin-root .cw-time { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; color: var(--adm-text-secondary); }
+.admin-root :is(.cw-meta,.cw-time) svg { display: inline; width: 13px; height: 13px; vertical-align: middle; }
+.admin-root .cw-late { color: var(--adm-danger); }
+.admin-root .cw-item[data-done=true] strong { text-decoration: line-through; color: var(--adm-text-tertiary); }
+.admin-root .cw-check {
+  display: grid;
+  position: absolute;
+  place-items: center;
+  top: 3px;
+  right: 3px;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  border-radius: 6px;
+}
+.admin-root .cw-check span {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid var(--lane);
+  border-radius: 5px;
+}
+.admin-root .cw-check[aria-checked=true] span {
+  color: var(--adm-surface-deep);
+  background: var(--adm-success);
+  border-color: var(--adm-success);
+}
+.admin-root .cw-check svg { width: 14px; height: 14px; stroke-width: 3px; }
+.admin-root .cw-summary { color: var(--adm-text-secondary); font-size: 14px; }
+.admin-root .cw-summary strong { color: var(--adm-success); font-size: 16px; }
+.admin-root .cw-summary .admin-button { margin-inline-start: auto; }
+.admin-root .cw-extras {
+  padding: 16px;
+  border: 1px solid var(--adm-border-subtle);
+  background: var(--adm-surface-raised);
+  border-radius: var(--adm-radius-card);
+}
+.admin-root .cw-extras h3 { margin: 0 0 12px; font-size: 16px; }
+.admin-root .cw-extras > div {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(214px,100%),1fr));
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 3px;
+}
+.admin-root .cw-editor {
+  position: fixed;
+  z-index: 501;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  width: min(490px,calc(100vw - 28px));
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--g-card, var(--adm-surface-elevated));
+  border: 1px solid var(--adm-border-strong);
+  border-radius: var(--adm-radius-card);
+  box-shadow: var(--adm-shadow-lg);
+  padding: 22px;
+  color: var(--adm-text-primary);
+}
+.admin-root .cw-editor-heading { justify-content: space-between; margin-bottom: 18px; }
+.admin-root .cw-editor-heading h2 { margin: 0; font-size: 22px; font-weight: 680; }
+.admin-root .cw-editor form,
+.admin-root .cw-editor form > label,
+.admin-root .cw-editor .cw-date-fields label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--adm-text-secondary);
+}
+.admin-root .cw-editor form { gap: 15px; }
+.admin-root .cw-editor .planner-mode button { flex: 1; }
+.admin-root .cw-editor :is(textarea,input) { width: 100%; min-width: 0; }
+.admin-root .cw-editor textarea.admin-input { min-height: 68px; padding: 10px 12px; resize: vertical; }
+.admin-root .cw-date-fields { display: flex; gap: 14px; }
+.admin-root .cw-date-fields label { flex: 1; }
+.admin-root .cw-help { font-size: 13px; color: var(--adm-text-tertiary); }
+.admin-root .cw-editor-actions { gap: 8px; justify-content: flex-end; padding-top: 3px; }
+.admin-root .cw-editor-actions .admin-button--quiet { margin-inline-end: auto; }
+@media (hover:hover) {
+  .admin-root .cw-slot:hover { background: var(--adm-surface-subtle); border-color: var(--lane); color: var(--lane); }
+  .admin-root .cw-slot:hover svg { opacity: 1; }
+  .admin-root .cw-item:hover { border-color: var(--lane); }
+  .admin-root .cw-check:hover span { background: var(--lane); }
+  .admin-root :is(.cw-dates button,.cw-filter-btn):hover { background: var(--adm-surface-hover); }
+}
+@container (max-width: 1370px) {
+  .admin-root .cw-grid tbody th { padding: 13px 9px; }
+  .admin-root .cw-row-heading { flex-direction: column; align-items: start; gap: 5px; }
+  .admin-root .cw-detail { padding: 10px 8px; font-size: 13px; gap: 5px; }
+  .admin-root .cw-client { font-size: 12px; }
+  .admin-root .cw-item:not([data-lane=due]) .cw-client { margin-right: 23px; }
+}
+@container (max-width: 800px) {
+  .admin-root .cw-add { margin-inline-start: 0; }
+  .admin-root .cw-scroll { max-height: 65dvh; }
+  .admin-root .cw-summary .admin-button { margin-inline-start: 0; }
+}
