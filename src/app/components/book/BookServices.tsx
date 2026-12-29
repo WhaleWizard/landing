@@ -38,19 +38,69 @@ function Illustration({ service }: { service: typeof services[number] }) {
   );
 }
 
+// The passive React touch handlers cannot cancel browser navigation or
+// synthetic clicks. Only claim a one-finger horizontal gesture on this deck.
+function useServiceSwipe(step: (direction: number) => void, enabled: boolean) {
+  const cabinet = useRef<HTMLDivElement>(null);
+  const latestStep = useRef(step);
+  useEffect(() => { latestStep.current = step; });
+  useEffect(() => {
+    const deck = cabinet.current;
+    if (!deck || !enabled) return;
+    let start: Touch | undefined;
+    let horizontal = false;
+    const cancel = () => { start = undefined; };
+    const begin = (event: TouchEvent) => {
+      start = event.touches.length === 1 ? event.touches[0] : undefined;
+      horizontal = false;
+    };
+    const track = (event: TouchEvent) => {
+      if (!start || event.touches.length > 1) return cancel();
+      const point = event.changedTouches[0];
+      if (!point || point.identifier !== start.identifier) return;
+      const dx = point.clientX - start.clientX;
+      const dy = point.clientY - start.clientY;
+      if (!horizontal) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return;
+        if (Math.abs(dx) < Math.abs(dy) * 1.25) return cancel();
+        horizontal = true;
+      }
+      if (event.cancelable) event.preventDefault();
+      if (event.type === 'touchend' && Math.abs(dx) >= 38) latestStep.current(dx < 0 ? 1 : -1);
+    };
+    const end = (event: TouchEvent) => {
+      if (!event.touches.length) track(event);
+      cancel();
+    };
+    deck.addEventListener('touchstart', begin, { passive: true });
+    deck.addEventListener('touchmove', track, { passive: false });
+    deck.addEventListener('touchend', end, { passive: false });
+    deck.addEventListener('touchcancel', cancel, { passive: true });
+    return () => {
+      deck.removeEventListener('touchstart', begin);
+      deck.removeEventListener('touchmove', track);
+      deck.removeEventListener('touchend', end);
+      deck.removeEventListener('touchcancel', cancel);
+    };
+  }, [enabled]);
+  return cabinet;
+}
+
 export function BookServices({ chapters }: { chapters: boolean }) {
   const hidden = useIsPathHiddenInNav();
   const mounted = useMountedOnClient();
   const available = services.map((_, i) => i).filter(i => routes[i] ? !hidden(routes[i]) : chapters);
   const [selection, setSelection] = useState(2);
   const [capacity, setCapacity] = useState(7);
-  const [offset, setOffset] = useState(1);
-  const cabinet = useRef<HTMLDivElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const start = useRef<{x:number; y:number} | null>(null);
   const active = Math.max(0, available.indexOf(selection));
   const count = Math.min(available.length, capacity);
-  const first = Math.max(0, Math.min(available.length - count, active, Math.max(active - count + 1, offset)));
+  const wrap = (index: number) => (index + available.length) % available.length;
+
+  function step(direction: number) {
+    setSelection(current => available[wrap(Math.max(0, available.indexOf(current)) + direction)]);
+  }
+  const cabinet = useServiceSwipe(step, count > 1);
   useEffect(() => {
     if (!cabinet.current || typeof ResizeObserver === 'undefined') return;
     const resize = new ResizeObserver(([entry]) => {
@@ -59,35 +109,35 @@ export function BookServices({ chapters }: { chapters: boolean }) {
     });
     resize.observe(cabinet.current);
     return () => resize.disconnect();
-  }, [available.length]);
+  }, [available.length, cabinet]);
   if (!count) return null;
 
-  // The widest possible window determines the scale. Changing tabs never resizes a leaf.
-  const weight = (from: number, to: number) =>
-    available.slice(from, to).reduce((sum, i) => sum + services[i][4], 0);
-  const widest = Math.max(...available.slice(count - 1).map((_, i) => weight(i, i + count)));
+  // The visible window wraps through the enabled services. Keep all seven
+  // original nodes, with no cloned links, duplicate IDs or growing track.
+  const windowAt = (start: number) => Array.from({ length: count }, (_, j) => wrap(start + j));
+  const weight = (slots: number[]) =>
+    slots.reduce((sum, slot) => sum + services[available[slot]][4], 0);
+  const visible = windowAt(count === available.length ? 0 : active - Math.floor(count / 2));
+  const widest = Math.max(...available.map((_, i) => weight(windowAt(i))));
   const unit = Math.min(90.5 / widest, 31 / 184);
-  const origin = (100 - unit * weight(first, first + count)) / 2;
+  const origin = (100 - unit * weight(visible)) / 2;
   function select(index: number, focus = false) {
-    const dest = (index + available.length) % available.length;
-    if (dest === active) return;
-    // Keep the chosen tab under the finger until navigation goes beyond the current window.
-    const next = dest < first || dest >= first + count ? dest - Math.floor(count / 2) : first;
-    setOffset(Math.max(0, Math.min(next, available.length - count)));
-    setSelection(available[dest]);
-    if (focus) requestAnimationFrame(() => tabs.current[available[dest]]?.focus({ preventScroll: true }));
+    const dest = available[wrap(index)];
+    setSelection(dest);
+    if (focus) requestAnimationFrame(() => tabs.current[dest]?.focus({ preventScroll: true }));
   }
   const geometry = available.map((i, index) => {
+    const slot = visible.indexOf(index);
     const width = unit * services[i][4];
-    const x = origin + unit * weight(first, index);
-    const distance = Math.abs(active - index);
+    const x = origin + unit * weight(visible.slice(0, Math.max(0, slot)));
+    const distance = Math.abs(visible.indexOf(active) - slot);
     return {
       '--x': x + 'cqw', '--slot': width + '%', '--ratio': proportions[i],
       '--tab-width': (1 + 108 / services[i][4]) * 104 + '%',
       '--size': unit * 26 * (i === 4 ? 1.12 : i === 5 ? .96 : 1) + 'cqw',
       '--depth': Math.min(3, distance),
       '--trim-l': Math.min(0, 2 - x) + 'cqw', '--trim-r': Math.min(0, x + width - 98) + 'cqw',
-      visibility: index >= first && index < first + count ? 'visible' : 'hidden',
+      visibility: slot >= 0 ? 'visible' : 'hidden',
       zIndex: distance ? 8 - distance : 12,
     } as CSSProperties;
   });
@@ -99,21 +149,11 @@ export function BookServices({ chapters }: { chapters: boolean }) {
           <h2 id="services-title">Услуги</h2><span className="rule" />
           <span className="count" aria-hidden="true">{number(active)} / {number(available.length - 1)}</span>
           <div className="flip">
-            <button type="button" aria-label="Предыдущая услуга" onClick={() => select(active - 1)}><span className="arrow" /></button>
-            <button type="button" aria-label="Следующая услуга" onClick={() => select(active + 1)}><span className="arrow" /></button>
+            <button type="button" aria-label="Предыдущая услуга" onClick={() => step(-1)}><span className="arrow" /></button>
+            <button type="button" aria-label="Следующая услуга" onClick={() => step(1)}><span className="arrow" /></button>
           </div>
         </div>
-        <div className="cabinet" ref={cabinet}
-          onTouchStart={e => { const t = e.touches[0]; start.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }}
-          onTouchCancel={() => { start.current = null; }}
-          onTouchEnd={e => {
-            const from = start.current;
-            start.current = null;
-            if (!from || e.touches.length) return;
-            const t = e.changedTouches[0];
-            const dx = t.clientX - from.x;
-            if (Math.abs(dx) > Math.max(44, Math.abs(t.clientY - from.y) * 1.35)) select(active + (dx < 0 ? 1 : -1));
-          }}>
+        <div className="cabinet" ref={cabinet}>
           <div className="stock" aria-hidden="true" />
           <div className="shelf" role="tablist" aria-label="Выберите услугу">
             {available.map((i, index) => {

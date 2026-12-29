@@ -4,10 +4,13 @@
 .ww-book .edition .index-line h2{font-size:clamp(36px,3.45cqw,54px)}
 .ww-book .edition .count{font-size:13px;letter-spacing:.08em;font-variant-numeric:tabular-nums;color:#cdc0d5}
 .ww-book .edition .flip{display:flex;gap:9px}
-.ww-book .edition .flip button{display:grid;place-items:center;border:1px solid #d4c1e263;width:clamp(40px,3.2cqw,52px);aspect-ratio:1;border-radius:50%;font-size:15px;transition:background .3s,color .3s}
+.ww-book .edition .flip button{display:grid;place-items:center;border:1px solid #d4c1e263;width:clamp(44px,3.2cqw,52px);aspect-ratio:1;border-radius:50%;font-size:15px;transition:background .3s,color .3s}
 .ww-book .edition .flip button:first-child{transform:rotate(180deg)}
 .ww-book .edition .flip button:hover{background:var(--paper);color:var(--ink)}
-.ww-book .edition .cabinet{position:relative;--top:11.48cqw;--height:max(26cqw,312px);height:calc(var(--top) + var(--height));isolation:isolate;color:var(--ink);--muted:#574d57;--accent:var(--violet);touch-action:pan-y pinch-zoom}
+.ww-book .edition .cabinet{position:relative;--top:11.48cqw;--height:max(26cqw,312px);height:calc(var(--top) + var(--height));isolation:isolate;color:var(--ink);--muted:#574d57;--accent:var(--violet);touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none}
+/* Let swipes start in either gutter without widening the paper or moving the controls. */
+.ww-book .edition .cabinet::before{content:"";position:absolute;inset:0 min(0px,calc(50% - 50vw));z-index:-1}
+html:has(.ww-book .cabinet){overscroll-behavior-x:none}
 .ww-book .edition .stock,.ww-book .edition .shelf,.ww-book .edition .file,.ww-book .edition .skin,.ww-book .edition .pick,.ww-book .edition .paper-content,.ww-book .edition .folio-page{position:absolute}
 .ww-book .edition .shelf{inset:0;pointer-events:none}
 .ww-book .edition .pick{pointer-events:auto;white-space:nowrap;display:flex;align-items:center;justify-content:center;line-height:1;padding-bottom:.02em;font-family:var(--serif);letter-spacing:-.035em;min-height:32px}
@@ -201,7 +204,7 @@
   inset:0 auto auto 0;
   --drop:var(--rest);
   width:var(--slot);
-  height:max(39px,calc(var(--cut) * .52));
+  height:max(44px,calc(var(--cut) * .52));
   transform:translate3d(var(--x),calc(var(--start) + var(--drop) + var(--cut) * .04),0);
   transition:none;
 }

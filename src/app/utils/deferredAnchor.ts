@@ -58,7 +58,8 @@ export function alignDeferredAnchor(anchorId: string, section: HTMLElement): () 
       }
       return;
     }
-    const navHeight = document.querySelector('nav')?.getBoundingClientRect().height || 80;
+    // A book menu may be expanded or hidden. Reserve only its compact header row.
+    const navHeight = root.matches('.ww-book') ? 68 : document.querySelector('nav')?.getBoundingClientRect().height || 80;
     // The wrapper owns layout; a child's reveal transform (e.g. SocialBar's
     // y:20) must not become a permanent 20px error after the reveal finishes.
     const destination = section.dataset.homeAnchor === anchorId ? section : target;
