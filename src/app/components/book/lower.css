@@ -1,19 +1,69 @@
 /* Final chapters */
-.ww-book .edition .lw-blog,.ww-book .edition .lw-calc { --lw-rule:1px solid #46304c40 }
-.ww-book .edition .lw-heading,.ww-book .edition .lw-articles a,.ww-book .edition .lw-heading>span,.ww-book .edition .lw-directory a { display:flex;align-items:center }
-.ww-book .edition .lw-heading { gap:clamp(20px,4vw,68px);margin-bottom:clamp(20px,2.6vw,44px) }
-.ww-book .edition .lw-heading>span { gap:2vw;font:clamp(22px,2vw,32px)/1.1 var(--serif) }
-.ww-book .edition .lw-heading>span::before { content:"";width:5vw;border-top:var(--lw-rule) }
-.ww-book .edition .lw-heading .link { margin-left:auto }
-.ww-book .edition .lw-blog-grid,.ww-book .edition .lw-calc-grid,.ww-book .edition .lw-directory,.ww-book .edition .lw-tools button,.ww-book .edition .lw-articles { display:grid }
-.ww-book .edition .lw-blog-grid { grid-template-columns:1.2fr 1fr;gap:4.3vw }
-.ww-book .edition .lw-cover { overflow:hidden;position:relative;min-height:clamp(200px,23vw,380px);border-radius:3px }
-.ww-book .edition .lw-cover img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .65s }
-.ww-book .edition .lw-articles { grid-template-rows:repeat(3,1fr) }
-.ww-book .edition .lw-articles a { gap:18px;justify-content:space-between;padding:clamp(14px,1.4vw,25px) 0;border-block-start:var(--lw-rule);font:clamp(24px,2.45vw,40px)/1.01 var(--serif);letter-spacing:-.018em;text-wrap:pretty }
-.ww-book .edition .lw-articles a:last-child { border-bottom:var(--lw-rule) }
-.ww-book .edition .lw-articles a span:first-child { max-width:22ch }
-.ww-book .edition .lw-articles .arrow,.ww-book .edition .lw-tools .arrow { flex:none;transition:translate .25s }
+.ww-book .edition .lw-calc { --lw-rule:1px solid #46304c40 }
+.ww-book .edition .lw-directory a { display:flex;align-items:center }
+.ww-book .edition .lw-calc-grid,.ww-book .edition .lw-directory,.ww-book .edition .lw-tools button { display:grid }
+.ww-book .edition .lw-tools .arrow { flex:none;transition:translate .25s }
+
+/* Blog — the published covers contain type. Keep the full image visible,
+   with the controls on the same baseline as the reading link. */
+.ww-book .edition .section.lw-blog { padding-block:clamp(28px,3.1vw,52px) }
+.ww-book .edition .lw-heading { display:flex;align-items:center;gap:clamp(16px,2.4vw,40px);margin-bottom:clamp(16px,1.6vw,26px) }
+.ww-book .edition .lw-heading h2 { font-size:clamp(41px,4.15vw,68px) }
+.ww-book .edition .button.lw-all { min-height:46px;padding:.7em 1.4em;white-space:nowrap;gap:.9em }
+.ww-book .edition .lw-deck { position:relative;touch-action:pan-y pinch-zoom;overscroll-behavior-x:none }
+.ww-book .edition .lw-story { display:grid;grid-template-columns:40% minmax(0,1fr);gap:5%;align-items:center }
+.ww-book .edition .lw-frame { position:relative;aspect-ratio:16/9;background:#221d2c;border-radius:5px;overflow:hidden }
+.ww-book .edition .lw-frame img { position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .32s }
+.ww-book .edition .lw-frame img[aria-hidden=true] { opacity:0;pointer-events:none }
+.ww-book .edition .lw-copy { display:flex;flex-direction:column;align-self:stretch;min-width:0;animation:lw-read-in .28s ease-out }
+@keyframes lw-read-in { from { opacity:.55;transform:translateY(3px) } }
+.ww-book .edition .lw-copy h3,.ww-book .edition .lw-copy p {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
+  overflow:hidden;overflow-wrap:anywhere;text-wrap:wrap;text-overflow:ellipsis;
+}
+.ww-book .edition .lw-copy h3 {
+  margin-top:auto;font-size:clamp(29px,2.73vw,44px);line-height:1.09;letter-spacing:-.033em;height:2.18em;
+}
+.ww-book .edition .lw-copy p {
+  font-size:clamp(15px,1.13vw,18px);line-height:1.46;height:2.92em;
+  margin-block:clamp(12px,1.15vw,20px) clamp(14px,1.5vw,24px);color:var(--muted)
+}
+.ww-book .edition .lw-read { display:inline-flex;align-items:center;align-self:flex-start;margin-top:auto;gap:12px;min-height:46px;color:var(--violet);font-size:clamp(14px,1.12vw,17px) }
+.ww-book .edition .lw-pager { position:absolute;right:0;bottom:0;display:flex;align-items:center;gap:6px }
+.ww-book .edition .lw-pager button {
+  display:grid;place-items:center;width:46px;height:46px;border:1px solid #68437770;border-radius:50%;
+  color:var(--violet);transition:background .2s,color .2s
+}
+.ww-book .edition .lw-pager .arrow { font-size:14px;transform:none }
+.ww-book .edition .lw-pager .lw-prev .arrow { rotate:180deg }
+.ww-book .edition .lw-pager .lw-play { background:#62417810;border-color:transparent }
+.ww-book .edition .lw-play svg { width:16px;height:16px;fill:currentColor;stroke-width:1.4 }
+.ww-book .edition .lw-count { font-size:13px;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap;padding-inline:4px }
+@media(hover:hover) {
+  .ww-book .edition .lw-story:hover h3 { color:var(--violet) }
+  .ww-book .edition .lw-story:hover .lw-read { text-decoration:underline;text-underline-offset:4px }
+  .ww-book .edition .lw-pager button:hover { background:var(--ink);color:var(--paper) }
+}
+@media(max-width:960px) {
+  .ww-book .edition .lw-story { grid-template-columns:42% minmax(0,1fr);gap:4% }
+  .ww-book .edition .lw-pager { gap:3px }
+  .ww-book .edition .lw-pager button { width:44px;height:44px }
+}
+@media(max-width:740px) {
+  .ww-book .edition .section.lw-blog { padding-block:24px 29px }
+  .ww-book .edition .lw-heading { margin-bottom:14px }
+  .ww-book .edition .button.lw-all { font-size:14px;padding:.7em 1.15em;min-height:44px }
+  .ww-book .edition .lw-story { grid-template-columns:minmax(0,1fr);gap:17px }
+  .ww-book .edition .lw-copy h3 { font-size:clamp(24px,6.35vw,31px);line-height:1.1;height:2.2em }
+  .ww-book .edition .lw-copy p { font-size:clamp(14px,3.57vw,16px);margin-block:9px 13px }
+  .ww-book .edition .lw-read { min-height:44px;gap:9px }
+}
+@media(max-width:359px) {
+  .ww-book .edition .lw-pager { gap:2px }
+  .ww-book .edition .lw-count { font-size:12px;padding-inline:1px }
+  .ww-book .edition .lw-read { gap:6px }
+}
+
 .ww-book .edition .lw-calc { padding-bottom:clamp(50px,6vw,108px) }
 .ww-book .edition .lw-calc-grid { grid-template-columns:38fr 57fr;gap:5%;align-items:center }
 .ww-book .edition .lw-calc-grid { border-top:var(--lw-rule);padding-top:clamp(44px,5vw,88px) }
@@ -36,24 +86,18 @@
 .ww-book .edition .lw-directory img { width:18px;height:18px;flex:none }
 
 @media (hover:hover) {
-.ww-book .edition .lw-cover:hover img { transform:scale(1.04) }
-.ww-book .edition .lw-articles a:hover { color:var(--violet) }
-.ww-book .edition .lw-articles a:hover .arrow,.ww-book .edition .lw-tools button:hover .arrow { translate:5px }
+.ww-book .edition .lw-tools button:hover .arrow { translate:5px }
 .ww-book .edition .lw-tools button:hover .lw-tool-name,.ww-book .edition .lw-directory a:hover { color:#dec1ff }
 }
 @media(max-width:1100px) {
 .ww-book .edition .lw-directory { max-width:80% }
 }
 @media(max-width:880px) {
-.ww-book .edition .lw-blog-grid { grid-template-columns:1fr 1fr }
 .ww-book .edition .lw-directory { max-width:100% }
 .ww-book .edition .night.lw-social { background-image:linear-gradient(#12101d44,#12101dba),url(/images/ww-book-1/images/home-paper/social-ocean.webp) }
 }
 @media(max-width:700px) {
-.ww-book .edition .lw-blog-grid,.ww-book .edition .lw-calc-grid { grid-template-columns:1fr;gap:24px }
-.ww-book .edition .lw-heading>span { display:none }
-.ww-book .edition .lw-cover { min-height:0;aspect-ratio:2 }
-.ww-book .edition .lw-articles a { padding:16px 0 }
+.ww-book .edition .lw-calc-grid { grid-template-columns:1fr;gap:24px }
 .ww-book .edition .lw-calc-grid h2 br { display:none }
 .ww-book .edition .lw-tools button { padding:24px 0 }
 .ww-book .edition .lw-directory { gap:20px;grid-template-columns:1fr 1fr }
@@ -70,7 +114,5 @@
 .ww-book .edition .lw-tools button { grid-template-columns:1fr auto }
 }
 @media(prefers-reduced-motion:reduce) {
-.ww-book .edition .lw-cover img,.ww-book .edition .lw-articles .arrow,.ww-book .edition .lw-tools .arrow { transition:none }
+.ww-book .edition .lw-tools .arrow { transition:none }
 }
-.ww-book .edition .lw-articles a{padding-right:14px}
-.ww-book .edition .lw-articles a .arrow{font-size:.75em}

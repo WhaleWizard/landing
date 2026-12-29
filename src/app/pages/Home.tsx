@@ -234,7 +234,7 @@ export default function Home() {
         ['testimonials', <DeferredSection key="about" anchorId="about" heights={{ mobile: 655, tablet: 505, desktop: 555 }}>
           <div className="edition"><Testimonials /></div>
         </DeferredSection>],
-        [null, !isHiddenInNav('/blog') && <DeferredSection key="blog" anchorId="blog" heights={{ mobile: 740, tablet: 560, desktop: 650 }}>
+        [null, !isHiddenInNav('/blog') && <DeferredSection key="blog" anchorId="blog" heights={{ mobile: 470, tablet: 330, desktop: 410 }}>
           <div className="edition"><Blog /></div>
         </DeferredSection>],
         [null, <DeferredSection key="calculator" anchorId="calculator-section" heights={{ mobile: 490, tablet: 390, desktop: 450 }}>

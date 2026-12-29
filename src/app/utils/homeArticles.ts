@@ -1,6 +1,9 @@
 import { isCaseArticle } from './articleCategory';
 
 export const HOME_ARTICLES_LIMIT = 10;
+// The CMS can pin ten posts. Fill the remaining places with recent posts,
+// using the same selection for the static seed and the live carousel.
+const HOME_CAROUSEL_LIMIT = 12;
 
 type HomeArticleLike = {
   category?: string | null;
@@ -45,7 +48,7 @@ function compareSlug(a: HomeArticleLike, b: HomeArticleLike): number {
  * главную список и живой список из API обязаны совпадать, иначе карусель
  * дёргается после загрузки.
  */
-export function selectHomeArticles<T extends HomeArticleLike>(articles: T[], limit = HOME_ARTICLES_LIMIT): T[] {
+export function selectHomeArticles<T extends HomeArticleLike>(articles: T[], limit = HOME_CAROUSEL_LIMIT): T[] {
   const blog = articles.filter((article) => !isCaseArticle(article));
   const featured = blog
     .filter(isFeaturedArticle)

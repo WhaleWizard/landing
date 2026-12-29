@@ -1988,7 +1988,6 @@ function renderHomeSections(content, latestArticles, layout, applyLandingLayout)
       heading: 'Последние статьи блога',
       id: 'blog',
       bodyHtml: `<div style="display:grid;gap:10px">${latestArticles
-        .slice(0, 6)
         .map((a) => `<a href="${getArticlePath(a)}" style="display:block;${contentStyles.cardBox};color:#f8fafc;text-decoration:none">${escapeHtml(a.title)}</a>`)
         .join('')}</div>`,
     });

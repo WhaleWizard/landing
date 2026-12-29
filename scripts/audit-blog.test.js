@@ -22,6 +22,11 @@ test('главная сохраняет порядок при одинаковы
   const expected = ['pinned', 'edited', 'a', 'b', 'earlier'];
   assert.deepEqual(selectHomeArticles(articles).map((item) => item.slug), expected);
   assert.deepEqual(selectHomeArticles([...articles].reverse()).map((item) => item.slug), expected);
+  const more = Array.from({ length: 15 }, (_, i) => ({ slug: 'extra-' + i }));
+  const carousel = selectHomeArticles([...articles, ...more]);
+  assert.equal(carousel.length, 12);
+  assert.deepEqual(carousel.slice(0, expected.length).map(a => a.slug), expected);
+  assert.ok(!carousel.some(a => a.slug === 'case'));
 });
 
 test('F-010: seed consumed after initial read in ArticlesContext', () => {
