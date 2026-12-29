@@ -105,3 +105,9 @@ body:has(.pp-player[open]) { overflow:hidden; }
   .pp-player .pp-cta { margin-block:10px 0; font-size:14px; padding-inline:.75em; }
   .pp-player h3 { margin:.15em 0; }
 }
+
+/* A 44px cookie shortcut sits at the lower left on short phones. */
+@media (max-width: 480px) and (min-aspect-ratio: 1/2) {
+  .pp-reels .pp-show > .pp-show-head { padding-left: max(0px, calc(60px - 3.95cqw)); }
+  .pp-reels .pp-show > .pp-show-head h2 { font-size: clamp(18px, 5.8cqw, 26px); }
+}

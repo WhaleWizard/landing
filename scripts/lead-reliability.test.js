@@ -133,7 +133,7 @@ function confirmedLeadResponse() {
 }
 
 async function makeBrowserFormSubmit(file, overrides = {}) {
-  const { isLeadSaveConfirmed: realIsLeadSaveConfirmed } = await bundleTypeScript('src/app/utils/leadRetryQueue.ts');
+  const { readLeadConfirmation } = await bundleTypeScript('src/app/utils/leadRetryQueue.ts');
   const source = readFileSync(file, 'utf8');
   const start = source.indexOf('  const handleSubmit = useCallback(');
   const end = source.indexOf('\n  const ', start + 1);
@@ -195,7 +195,7 @@ async function makeBrowserFormSubmit(file, overrides = {}) {
     redirectTimerRef: {},
     navigate: () => {},
     isRetryableLeadStatus: (status) => status === 408 || status === 429 || status >= 500,
-    isLeadSaveConfirmed: realIsLeadSaveConfirmed,
+    readLeadConfirmation,
     queueLeadForRetry: (...args) => { calls.queued.push(args); return true; },
     ...overrides,
   };
@@ -250,6 +250,20 @@ for (const form of ['ContactForm', 'LandingForm']) {
     assert.equal(checks, 1);
     assert.equal(posts, 1);
     assert.deepEqual(calls.submitting, [true, false]);
+  });
+
+  test(`${form}: ignored honeypot answers never identify a visitor or record a Lead`, async () => {
+    let identifiers = 0;
+    const { submit, calls } = await makeBrowserFormSubmit(file, {
+      fetch: async () => Response.json({ success: true, durable: false, ignored: true }),
+      rememberMetaLeadIdentifiers: async () => { identifiers++; },
+    });
+    await submit({ preventDefault() {} });
+    assert.equal(calls.tracked.length, 0);
+    assert.equal(identifiers, 0);
+    assert.equal(calls.queued.length, 0);
+    assert.equal(calls.formResets.length, 1);
+    assert.equal(calls.timers.length, 2);
   });
 
   test(`${form}: preparation failure unlocks submission and preserves entered fields`, async () => {
@@ -1048,6 +1062,66 @@ test('G-24: external_id anon seed is saved in leads only when marketing_consent 
     globalThis.fetch = originalFetch;
     sqlite.close();
   }
+});
+
+test('visible forms require a fresh intersection after consent and revoked lead URLs lose click IDs', async (t) => {
+  const { JSDOM } = await import('jsdom');
+  const dom = new JSDOM('<section><form></form></section>', {
+    url: 'https://www.whalewzrd.com/consult/?utm_source=fixture&fbclid=mockClick',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+  });
+  const win = dom.window;
+  t.after(() => win.close());
+  const bundle = await build({
+    entryPoints: ['src/app/consent/consent.ts'], bundle: true, platform: 'browser',
+    format: 'iife', globalName: 'tracking', write: false, define: { 'import.meta.env': '{}' },
+  });
+  const api = win.eval(bundle.outputFiles[0].text + '\ntracking');
+  const form = win.document.querySelector('form');
+  let intersection;
+  let observed;
+  let views = 0;
+  let top = 20;
+  form.getBoundingClientRect = () => ({ top, bottom: top + 100, left: 0, right: 200, height: 100, width: 200 });
+  win.IntersectionObserver = class {
+    constructor(callback) { intersection = () => callback([{ isIntersecting: true }]); }
+    observe(node) { observed = node; }
+    takeRecords() { return []; }
+    disconnect() { observed = null; }
+  };
+  const grant = () => win.dispatchEvent(new win.Event(api.TRACKING_CONSENT_GRANTED));
+  const cleanup = api.observeLeadForm(form.parentElement, () => { views++; }, '0px');
+  assert.equal(observed, null);
+  grant();
+  intersection();
+  assert.equal(views, 0);
+  api.saveConsent({ analytics: true, marketing: false }, 'DE', 'user');
+  grant();
+  assert.equal(observed, form);
+  assert.equal(views, 0, 'do not replay earlier visibility');
+  top = -500;
+  intersection();
+  assert.equal(views, 0, 'no stale intersection after scrolling away');
+  top = 20;
+  intersection();
+  assert.equal(views, 1);
+  api.saveConsent({ analytics: false, marketing: false }, 'DE', 'user');
+  intersection();
+  assert.equal(views, 1);
+  const captured = { page_location: win.location.href, marketing_consent: true, fbclid: 'mockClick' };
+  const payload = { ...captured, page_url: captured.page_location, ga_client_id: 'old', yandex_client_id: 'old' };
+  api.refreshLeadConsentContext(payload, captured);
+  assert.equal(payload.marketing_consent, false);
+  assert.equal(payload.page_url, 'https://www.whalewzrd.com/consult/');
+  assert.doesNotMatch(JSON.stringify(payload), /mockClick|utm_source|ga_client_id|yandex_client_id/);
+  api.saveConsent({ analytics: false, marketing: true }, 'DE', 'user');
+  win.history.pushState({}, '', '/reels/');
+  grant();
+  intersection();
+  assert.equal(views, 1, 'never count the previous route');
+  cleanup();
+  assert.equal(observed, null);
 });
 
 test('G-70: queued lead fires browser trackLead on confirmed retry and skips pixel when server ignores honeypot', async () => {

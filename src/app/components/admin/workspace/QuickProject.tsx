@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Check, Wallet } from 'lucide-react';
 import { invoiceReceived, type WorkClient, type ClientWork } from '../../../../../shared/admin-workspace';
 import { useWorkspace, type WorkspaceStore } from './useWorkspace';
-import { money, SERVICES, WORK_STATUS } from './WorkspaceUI';
+import { money, workspaceServiceForTitle, WORK_STATUS } from './WorkspaceUI';
 import '../../../../styles/admin-client-details.css';
 
 function price(raw: string) {
@@ -90,7 +90,7 @@ function ProjectPayment({ store, client, project, onDirty, onSaved }: Props) {
     if (store.busy || invalid || (blocked && intent !== 'start')) return;
     const result = await store.mutate({
       action: 'quick_project', intent, client_id: client.id, work_id: project?.id, revision: project?.revision,
-      title: project?.title || title.trim(), service: project?.service || SERVICES.find(s => s.label.toLowerCase() === title.trim().toLowerCase())?.value || 'other',
+      title: project?.title || title.trim(), service: project?.service || workspaceServiceForTitle(title),
       amount: intent === 'start' && project ? project.amount || (!invoice ? total : 0) : total, currency, billing: project?.billing || billing,
       period: monthly ? period : (invoice?.period || ''), invoice_id: intent === 'pay' ? invoice?.id : undefined,
       received: amount, paid_on: day, received_cents: Math.round(recorded * 100),

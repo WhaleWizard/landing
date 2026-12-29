@@ -43,6 +43,32 @@ async function openBook(t, engine, width) {
 }
 
 for (const engine of [chromium, webkit]) {
+  test(engine.name() + ' — cover alignment, five paper textures and stable review height', async t => {
+    const page = await openBook(t, engine, 390);
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await page.locator('.reviews .quotations').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 740, 741, 1024, 1920, 2032]) {
+      await page.setViewportSize({ width, height: width < 1000 ? 800 : 1080 });
+      const state = await page.evaluate(() => {
+        const align = selector => getComputedStyle(document.querySelector(selector)).textAlign;
+        const figures = [...document.querySelectorAll('.quotations figure')];
+        return {
+          title: align('.imprint h1'), description: align('.imprint p'),
+          papers: new Set(figures.map(f => getComputedStyle(f, '::before').borderImageSource)).size,
+          fits: figures.every(f => f.scrollWidth === f.clientWidth && f.clientHeight === figures[0].clientHeight),
+          stats: document.querySelector('.reviews dl').innerText,
+        };
+      });
+      assert.equal(state.title, width <= 740 ? 'center' : 'left');
+      assert.equal(state.description, state.title);
+      assert.equal(state.papers, 5);
+      assert.equal(state.fits, true);
+      assert.match(state.stats, /проектов\s+в\s+digital-рекламе\s+150\+/);
+      assert.match(state.stats, /в\s+digital-рекламе\s+с\s+2020/);
+    }
+  });
+
   test(engine.name() + ' — mobile header returns, no stripe, stable section target', async t => {
     const page = await openBook(t, engine, 390);
     const mast = page.locator('.mast');

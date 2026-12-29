@@ -44,7 +44,7 @@ export type TestimonialsContent = {
 };
 
 export const defaultTestimonialsStats: TestimonialStat[] = [
-  { value: '150+', label: 'кейсов с результатом' },
+  { value: '150+', label: 'проектов в digital-рекламе' },
   CAREER_STAT,
   { value: '79%', label: 'проектов окупаются и масштабируются' },
   { value: '$2М+', label: 'откручено в рекламе' },

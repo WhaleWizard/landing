@@ -13,6 +13,7 @@ import {
   resolveGeo,
   saveConsent,
   setDefaultConsentState,
+  TRACKING_CONSENT_GRANTED,
   trackPageView,
   trackServiceViewContent,
   updateConsentState,
@@ -243,6 +244,7 @@ function applyConsent(consent: ConsentRecord, immediateRuntimeLoad = false, prev
     });
     if (newAnalytics || newMarketing) {
       trackServiceViewContent(path, { marketing: newMarketing, analytics: newAnalytics });
+      window.dispatchEvent(new Event(TRACKING_CONSENT_GRANTED));
     }
   }
   scheduleTrackingRuntimeLoad(consent.categories, immediateRuntimeLoad);

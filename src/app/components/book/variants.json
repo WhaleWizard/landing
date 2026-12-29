@@ -1,0 +1,92 @@
+{
+  "/images/ww-book-1/edges/cotton-0.webp": {
+    "width": 540,
+    "originalWidth": 876,
+    "src": "/images/ww-book-1/small/cotton-0.webp"
+  },
+  "/images/ww-book-1/edges/cotton-1.webp": {
+    "width": 540,
+    "originalWidth": 945,
+    "src": "/images/ww-book-1/small/cotton-1.webp"
+  },
+  "/images/ww-book-1/edges/cotton-2.webp": {
+    "width": 540,
+    "originalWidth": 918,
+    "src": "/images/ww-book-1/small/cotton-2.webp"
+  },
+  "/images/ww-book-1/edges/cotton-3.webp": {
+    "width": 540,
+    "originalWidth": 1050,
+    "src": "/images/ww-book-1/small/cotton-3.webp"
+  },
+  "/images/ww-book-1/edges/cotton-4.webp": {
+    "width": 540,
+    "originalWidth": 765,
+    "src": "/images/ww-book-1/small/cotton-4.webp"
+  },
+  "/images/ww-book-1/edges/cotton-5.webp": {
+    "width": 540,
+    "originalWidth": 1110,
+    "src": "/images/ww-book-1/small/cotton-5.webp"
+  },
+  "/images/ww-book-1/edges/cotton-6.webp": {
+    "width": 540,
+    "originalWidth": 1053,
+    "src": "/images/ww-book-1/small/cotton-6.webp"
+  },
+  "/images/ww-book-1/images/home-paper/reels-a.webp": {
+    "width": 320,
+    "originalWidth": 540,
+    "src": "/images/ww-book-1/small/reels-a.webp"
+  },
+  "/images/ww-book-1/images/home-paper/reels-b.webp": {
+    "width": 320,
+    "originalWidth": 540,
+    "src": "/images/ww-book-1/small/reels-b.webp"
+  },
+  "/images/ww-book-1/images/home-paper/reels-c.webp": {
+    "width": 320,
+    "originalWidth": 540,
+    "src": "/images/ww-book-1/small/reels-c.webp"
+  },
+  "/images/ww-book-1/images/home-paper/apps-composition.webp": {
+    "width": 864,
+    "originalWidth": 1200,
+    "src": "/images/ww-book-1/small/apps-composition.webp"
+  },
+  "/images/ww-book-1/images/home-paper/complex-lamp.webp": {
+    "width": 864,
+    "originalWidth": 1440,
+    "src": "/images/ww-book-1/small/complex-lamp.webp"
+  },
+  "/images/ww-book-1/images/home-paper/meta-composition.webp": {
+    "width": 864,
+    "originalWidth": 1200,
+    "src": "/images/ww-book-1/small/meta-composition.webp"
+  },
+  "/images/ww-book-1/art/concierge.webp": {
+    "width": 864,
+    "originalWidth": 1536,
+    "src": "/images/ww-book-1/small/concierge.webp"
+  },
+  "/images/ww-book-1/art/advice.webp": {
+    "width": 864,
+    "originalWidth": 1942,
+    "src": "/images/ww-book-1/small/advice.webp"
+  },
+  "/images/ww-book-1/art/schools-preview.webp": {
+    "width": 864,
+    "originalWidth": 1280,
+    "src": "/images/ww-book-1/small/schools-preview.webp"
+  },
+  "/images/ww-book-1/art/meta-preview.webp": {
+    "width": 864,
+    "originalWidth": 1260,
+    "src": "/images/ww-book-1/small/meta-preview.webp"
+  },
+  "/images/ww-book-1/art/consult.webp": {
+    "width": 864,
+    "originalWidth": 1983,
+    "src": "/images/ww-book-1/small/consult.webp"
+  }
+}

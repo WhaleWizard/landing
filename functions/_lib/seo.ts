@@ -606,7 +606,7 @@ export function renderArticleCatalogHtml(siteUrl: string, options: BotCatalogRen
   const prevUrl = !isSearchNoIndex && page > 1 ? buildCatalogPageUrl(siteUrl, sectionPath, page - 1, topic) : '';
   const nextUrl = !isSearchNoIndex && page < totalPages ? buildCatalogPageUrl(siteUrl, sectionPath, page + 1, topic) : '';
   const h1 = isCases
-    ? 'Кейсы и разборы'
+    ? 'Найдите кейс, похожий на ваш проект'
     : topicLabel
       ? `Блог: ${topicLabel}`
       : 'Решения для реальных задач';

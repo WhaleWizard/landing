@@ -34,11 +34,22 @@ export const WORK_STATUS: Record<string, string> = {
 export const SERVICES = [
   { value: "google", label: "Google Ads" },
   { value: "meta", label: "Meta Ads" },
+  { value: "meta-apps", label: "Продвижение приложения в Meta" },
+  { value: "online-schools", label: "Продвижение онлайн-школ" },
+  { value: "reels", label: "Создание Reels с ИИ" },
   { value: "consultation", label: "Консультация" },
   { value: "audit", label: "Аудит" },
   { value: "setup", label: "Настройка" },
   { value: "other", label: "Другая услуга" },
 ];
+
+// Быстрый проект получает название из заявки. Произвольное название
+// клиента не должно приписывать проекту услугу по частичному совпадению.
+export function workspaceServiceForTitle(title: string): string {
+  const normalized = title.trim().replace(/\s+/g, " ").toLowerCase();
+  return SERVICES.find(s => s.label.toLowerCase() === normalized)?.value ?? "other";
+}
+
 export function InvoiceStatus({
   invoice,
   today,

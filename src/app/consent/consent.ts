@@ -726,7 +726,8 @@ export async function rememberMetaLeadIdentifiers(input: { email?: string; phone
     lastName ? sha256Hex(normalizeTextForMeta(lastName)) : Promise.resolve(existing.ln),
   ]);
 
-  if (!em && !ph && !fn && !ln) return;
+  // Consent may have been revoked in this tab or another tab while hashing.
+  if (!hasMarketingConsent() || (!em && !ph && !fn && !ln)) return;
 
   safeWriteLocalStorage(META_USER_DATA_KEY, JSON.stringify({
     em,
@@ -1533,6 +1534,48 @@ export function trackFormStart(serviceSlug: string, extraData: Record<string, un
 }
 
 
+export const TRACKING_CONSENT_GRANTED = 'ww:tracking-consent-granted';
+
+// A form can already be visible when the visitor makes their choice. Take
+// a fresh intersection sample on grant instead of replaying the entrance.
+export function observeLeadForm(
+  section: HTMLElement | null,
+  onView: () => void,
+  rootMargin: string,
+): (() => void) | undefined {
+  const form = section?.querySelector('form');
+  if (!form) return;
+  const path = window.location.pathname;
+  const eligible = () => !document.hidden && form.isConnected && path === window.location.pathname
+    && (hasAnalyticsConsent() || hasMarketingConsent());
+  const report = () => {
+    if (!eligible()) return;
+    const rect = form.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+      && rect.right > 0 && rect.left < window.innerWidth) onView();
+  };
+  const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+    if (entries.at(-1)?.isIntersecting) report();
+  }, { rootMargin });
+  const refresh = () => {
+    observer?.disconnect();
+    observer?.takeRecords?.();
+    if (!eligible()) return;
+    if (observer) observer.observe(form);
+    else report();
+  };
+  refresh();
+  window.addEventListener(TRACKING_CONSENT_GRANTED, refresh);
+  document.addEventListener('visibilitychange', refresh);
+  if (!observer) window.addEventListener('scroll', report, { passive: true });
+  return () => {
+    observer?.disconnect();
+    window.removeEventListener(TRACKING_CONSENT_GRANTED, refresh);
+    document.removeEventListener('visibilitychange', refresh);
+    if (!observer) window.removeEventListener('scroll', report);
+  };
+}
+
 const leadFormViewAnalyticsTracked = new Set<string>();
 const leadFormViewMarketingTracked = new Set<string>();
 const engagedViewAnalyticsTracked = new Set<string>();
@@ -1540,16 +1583,16 @@ const engagedViewMarketingTracked = new Set<string>();
 let lastAnalyticsReferrer = '';
 
 export function trackLeadFormView(serviceSlug: string): boolean {
-  const browserContext = getMetaBrowserContext(window.location.pathname);
   const key = `${window.location.pathname}:${serviceSlug}`;
   const analyticsAllowed = hasAnalyticsConsent() && !leadFormViewAnalyticsTracked.has(key);
-  const marketingAllowed = browserContext.marketing_consent && !leadFormViewMarketingTracked.has(key);
+  const marketingAllowed = hasMarketingConsent() && !leadFormViewMarketingTracked.has(key);
   if (!analyticsAllowed && !marketingAllowed) return false;
+  const browserContext = getMetaBrowserContext(window.location.pathname);
 
   const eventId = createEventId();
   const serviceContent = getMetaPageContent(window.location.pathname);
   const eventData = {
-    form_id: 'service_landing_form',
+    form_id: serviceSlug === 'home' ? 'home_contact_form' : 'service_landing_form',
     form_step: 'view',
     service_slug: serviceSlug,
     service: serviceContent?.service || serviceSlug,
@@ -1571,6 +1614,7 @@ export function trackLeadFormView(serviceSlug: string): boolean {
   }
 
   if (!marketingAllowed) return analyticsAllowed;
+  if (!browserContext.marketing_consent) return analyticsAllowed;
   leadFormViewMarketingTracked.add(key);
   win.fbq?.('trackCustom', 'LeadFormView', eventData, { eventID: eventId });
 
@@ -1907,7 +1951,8 @@ export function refreshLeadConsentContext(
 ): MetaBrowserContext {
   for (const key of Object.keys(captured)) delete payload[key];
   const current = getMetaBrowserContext(pagePath);
-  Object.assign(payload, current, { analytics_consent: hasAnalyticsConsent() });
+  // page_url is an alias outside captured. Do not retain its previous click IDs.
+  Object.assign(payload, current, { page_url: current.page_location, analytics_consent: hasAnalyticsConsent() });
   if (!hasAnalyticsConsent()) {
     delete payload.ga_client_id;
     delete payload.yandex_client_id;

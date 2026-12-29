@@ -1,3 +1,4 @@
+import { bookImage } from './bookImage';
 import { BookAnchor } from './BookAnchor';
 import { Suspense, useRef, useState, useEffect, type CSSProperties } from 'react';
 import { Link } from 'react-router';
@@ -28,8 +29,8 @@ function Illustration({ service }: { service: typeof services[number] }) {
   return (
     <figure className="exhibit">
       {id === 'reels' ? ['a', 'b', 'c'].map(part =>
-        <img key={part} alt="" loading="lazy" draggable={false} src={images + 'reels-' + part + '.webp'} />) :
-        <img alt="" draggable={false} loading="lazy" src={photo.startsWith('/') ? photo : images + photo} />}
+        <img key={part} alt="" loading="lazy" draggable={false} {...bookImage(images + 'reels-' + part + '.webp', '(max-width: 660px) 23vw, min(17vw, 300px)')} />) :
+        <img alt="" draggable={false} loading="lazy" {...bookImage(photo.startsWith('/') ? photo : images + photo, '(max-width: 660px) 81vw, min(50vw, 830px)')} />}
       {id === 'google' && <>
         <span className="sample-query">Google Ads</span>
         <span className="static-glass" aria-hidden="true"><i /></span>
@@ -91,6 +92,8 @@ export function BookServices({ chapters }: { chapters: boolean }) {
   const mounted = useMountedOnClient();
   const available = services.map((_, i) => i).filter(i => routes[i] ? !hidden(routes[i]) : chapters);
   const [selection, setSelection] = useState(2);
+  // Preload both neighbours for the first swipe. Fetch distant photos on intent.
+  const [exploring, setExploring] = useState(false);
   const [capacity, setCapacity] = useState(7);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const active = Math.max(0, available.indexOf(selection));
@@ -153,7 +156,7 @@ export function BookServices({ chapters }: { chapters: boolean }) {
             <button type="button" aria-label="Следующая услуга" onClick={() => step(1)}><span className="arrow" /></button>
           </div>
         </div>
-        <div className="cabinet" ref={cabinet}>
+        <div className="cabinet" ref={cabinet} onPointerEnter={() => setExploring(true)} onFocus={() => setExploring(true)}>
           <div className="stock" aria-hidden="true" />
           <div className="shelf" role="tablist" aria-label="Выберите услугу">
             {available.map((i, index) => {
@@ -177,7 +180,7 @@ export function BookServices({ chapters }: { chapters: boolean }) {
             return (
               <div key={id} className={on ? 'leaf selected' : 'leaf'} style={geometry[index]}>
                 <div className="file" aria-hidden="true">
-                  <div className="skin"><img className="die" src={'/images/ww-book-1/edges/cotton-' + i + '.webp'} draggable={false} alt="" loading="lazy" /></div>
+                  <div className="skin"><img className="die" {...bookImage('/images/ww-book-1/edges/cotton-' + i + '.webp', '(max-width: 530px) 45vw, (max-width: 980px) 32vw, min(24vw, 398px)')} draggable={false} alt="" loading="lazy" /></div>
                   <span className="tab-ink">{name}</span>
                 </div>
                 <div className="paper-content" id={'sheet-' + id} role="tabpanel" aria-labelledby={'tab-' + id}
@@ -192,7 +195,8 @@ export function BookServices({ chapters }: { chapters: boolean }) {
                         <BookAnchor className="button" aria-label={'Подробнее — ' + name} href={to} tabIndex={on ? 0 : -1}>{action}</BookAnchor> :
                         <Link className="button" aria-label={'Подробнее — ' + name} to={to} tabIndex={on ? 0 : -1}>{action}</Link>}
                     </div>
-                    <Illustration service={services[i]} />
+                    {(exploring || on || index === wrap(active - 1) || index === wrap(active + 1)) &&
+                      <Illustration service={services[i]} />}
                   </div>
                 </div>
               </div>

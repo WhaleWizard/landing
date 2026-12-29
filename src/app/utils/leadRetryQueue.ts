@@ -94,7 +94,7 @@ type LeadConfirmation = {
   ignored: boolean;
 };
 
-async function readLeadConfirmation(res: Response): Promise<LeadConfirmation> {
+export async function readLeadConfirmation(res: Response): Promise<LeadConfirmation> {
   if (!res.ok) return { confirmed: false, ignored: false };
   if (!(res.headers.get('content-type') || '').includes('application/json')) {
     return { confirmed: false, ignored: false };
@@ -103,10 +103,6 @@ async function readLeadConfirmation(res: Response): Promise<LeadConfirmation> {
   if (payload?.success !== true) return { confirmed: false, ignored: false };
   const ignored = payload.ignored === true;
   return { confirmed: payload.durable === true || ignored, ignored };
-}
-
-export async function isLeadSaveConfirmed(res: Response): Promise<boolean> {
-  return (await readLeadConfirmation(res)).confirmed;
 }
 
 const NON_PII_EVENT_DATA_FIELDS = [

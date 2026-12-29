@@ -1,6 +1,6 @@
 import { restoreCareerStat } from '../../../shared/career.mjs';
 import { typographContent } from '../utils/typography';
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { readInlineSiteContentSeed } from '../utils/siteContentSeed';
 
 export const SITE_CONTENT_CACHE_TTL_MS = 15_000;
@@ -255,9 +255,15 @@ export function useSiteContent<T>(cacheKey: string | null, fallback: T): T {
   return typographContent(content);
 }
 
+// Drafts stay inside the editor iframe. They must not prime or revalidate the public cache.
+export const BookPreviewContent = createContext<Record<string, unknown> | null>(null);
+
 export function useSiteSection<T>(cacheKey: string | null, section: string, fallback: T): T {
   const wrappedFallback = useMemo(() => ({ [section]: fallback }), [fallback, section]);
-  const content = useSiteContent<Record<string, T>>(cacheKey, wrappedFallback);
+  const preview = useContext(BookPreviewContent);
+  const draft = cacheKey === 'site:home' ? preview : null;
+  const content = useSiteContent<Record<string, T>>(draft ? null : cacheKey, wrappedFallback);
+  if (draft) return typographContent(mergeContent(fallback, draft[section]), section);
   return content[section] ?? fallback;
 }
 

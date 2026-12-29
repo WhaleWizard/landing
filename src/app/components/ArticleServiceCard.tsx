@@ -13,11 +13,7 @@ interface ArticleServiceCardProps {
 export default function ArticleServiceCard({ serviceLink }: ArticleServiceCardProps) {
   return (
     <nav className="ww-svc-cta" aria-label="Услуга по теме">
-      <Link
-        to={serviceLink.href}
-        className="ww-svc-cta__link"
-        aria-label={serviceLink.label}
-      >
+      <Link to={serviceLink.href} className="ww-svc-cta__link">
         <span className="ww-svc-cta__body">
           <span className="ww-svc-cta__eyebrow">
             <Sparkles aria-hidden="true" />
@@ -25,9 +21,9 @@ export default function ArticleServiceCard({ serviceLink }: ArticleServiceCardPr
           </span>
           <span className="ww-svc-cta__title">{serviceLink.shortLabel}</span>
         </span>
-        <span className="ww-svc-cta__action" aria-hidden="true">
+        <span className="ww-svc-cta__action">
           <span className="ww-svc-cta__action-label">Перейти</span>
-          <ArrowRight />
+          <ArrowRight aria-hidden="true" />
         </span>
       </Link>
     </nav>

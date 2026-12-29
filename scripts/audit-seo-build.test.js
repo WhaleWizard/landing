@@ -300,6 +300,7 @@ test('SEO Phase 2A: article service link falls back by category and /cases/ bot 
     page: 1,
     totalPages: 1,
   });
+  assert.match(casesHtml, /<h1>Найдите кейс, похожий на ваш проект<\/h1>/);
   const plainWords = casesHtml
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')

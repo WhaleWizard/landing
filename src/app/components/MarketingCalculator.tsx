@@ -203,7 +203,7 @@ function CalculatorSelect({
             <SelectItem
               key={option.value}
               value={option.value}
-              className="min-h-11 rounded-lg px-3 py-2 pr-9 text-sm font-medium text-foreground focus:bg-primary/15 focus:text-foreground data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary"
+              className="min-h-11 rounded-lg px-3 py-2 pr-9 text-sm font-medium text-foreground focus:bg-primary/15 focus:text-foreground data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary-text"
             >
               {option.label}
             </SelectItem>

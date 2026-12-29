@@ -190,7 +190,7 @@
 .ww-book .edition .mast-stage:not([data-dock]) .hand .arrow{display:none}}
 .ww-book .edition .mast-stage:not([data-dock]) nav a{position:relative}
 .ww-book .edition .mast-stage:not([data-dock]) nav a:after{content:"";position:absolute;inset:calc(50% - 22px) 0}
-.ww-book .edition .imprint.centered{left:5.8%;width:42%;text-align:center;top:19.7%}
+.ww-book .edition .imprint.centered{width:42%;text-align:left;top:19.7%}
 .ww-book .edition .imprint.centered p{border-left:none;padding:0;margin-top:1.04cqw}
 }
 @media(max-width:740px){
@@ -202,11 +202,33 @@
 .ww-book .edition .review-layout {display:grid;grid-template-columns:38% 1fr;gap:9%;align-items:center}
 .ww-book .edition .reviews h2 {font-size:clamp(36px,4vw,62px);margin:18px 0 26px}
 .ww-book .edition .reviews em {color:#dcc6ed}
-.ww-book .edition .quotations {display:grid;touch-action:pan-y pinch-zoom}
-.ww-book .edition .quotations figure {grid-area:1/1;align-self:center}
-.ww-book .edition .quotations [aria-hidden=true] {visibility:hidden}
-.ww-book .edition .quotations blockquote {font:400 clamp(24px,2.25vw,40px)/1.22 var(--serif);letter-spacing:-.016em;text-wrap:pretty}
-.ww-book .edition .quotations figcaption {color:var(--accent);margin-top:1.2em;font-size:clamp(13px,1.1vw,18px)}
+/* One grid cell sized by the longest quote. Keep cotton corners intact
+   as the text wraps on narrow screens. */
+.ww-book .edition .quotations {display:grid;min-width:0;touch-action:pan-y pinch-zoom;isolation:isolate}
+.ww-book .edition .quotations figure {
+  grid-area:1/1;display:flex;flex-direction:column;justify-content:center;position:relative;min-width:0;
+  color:var(--ink);padding:clamp(30px,3.45vw,56px) clamp(25px,3.6vw,58px);overflow-wrap:anywhere;
+  transition:opacity .22s ease,transform .25s ease,visibility 0s;
+}
+.ww-book .edition .quotations figure[aria-hidden=true] {
+  visibility:hidden;pointer-events:none;opacity:0;transform:translateY(5px);transition-delay:0s,0s,.25s;
+}
+.ww-book .edition .quotations figure[aria-hidden=false] {z-index:1}
+.ww-book .edition .quotations figure::before {
+  position:absolute;inset:0;content:'';z-index:-1;pointer-events:none;
+  border:clamp(16px,2.2vw,32px) solid transparent;background:var(--paper) padding-box;
+  border-image:var(--slip) 10% 6% fill;filter:drop-shadow(0 6px 7px #0804104d);
+}
+.ww-book .edition .quotations [data-sheet="1"] {--slip:url("/images/ww-book-1/reviews/paper-1.webp")}
+.ww-book .edition .quotations [data-sheet="2"] {--slip:url("/images/ww-book-1/reviews/paper-2.webp")}
+.ww-book .edition .quotations [data-sheet="3"] {--slip:url("/images/ww-book-1/reviews/paper-3.webp")}
+.ww-book .edition .quotations [data-sheet="4"] {--slip:url("/images/ww-book-1/reviews/paper-4.webp")}
+.ww-book .edition .quotations [data-sheet="5"] {--slip:url("/images/ww-book-1/reviews/paper-5.webp")}
+.ww-book .edition .quotations blockquote {margin:0;font:400 clamp(21px,2vw,34px)/1.22 var(--serif);letter-spacing:-.016em;text-wrap:pretty}
+.ww-book .edition .quotations figcaption {color:#583967;margin-top:1.15em;font-size:clamp(13px,1.05vw,17px);line-height:1.45}
+@media(prefers-reduced-motion:reduce){
+  .ww-book .edition .quotations figure,.ww-book .edition .quotations figure[aria-hidden=true]{transition:none;transform:none}
+}
 .ww-book .edition .reviews dl {display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:clamp(24px,4vw,60px);padding-top:24px;border-top:1px solid var(--rule)}
 .ww-book .edition .reviews dl div {display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:8px}
 .ww-book .edition .reviews dd {font:400 clamp(32px,3.4vw,56px)/1 var(--serif);letter-spacing:-.04em;font-variant-numeric:lining-nums}

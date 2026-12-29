@@ -1,3 +1,4 @@
+import { bookImage } from './bookImage';
 import { BookAnchor } from './BookAnchor';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -6,9 +7,9 @@ import { useIsPathHiddenInNav } from '../../utils/pageLocks';
 import { useMagnifier } from './useMagnifier';
 import { offerCalculatorBrief } from '../../calculator/contactBrief';
 import { useSiteSection } from '../../hooks/useServiceContent';
+import { defaultCTA } from './editionCopy';
 import './chapters.css';
 
-const defaultCTA = { title: 'Как распределить бюджет между поиском и соцсетями?', button: 'Обсудить проект', description: '' };
 
 const conciergePath = '/cases/prodvizhenie-premialnogo-konserzh-servisa-klienty-i-trafik-dlya-konserzh-servisa-cherez-targetirovannuyu-reklamu';
 
@@ -165,9 +166,34 @@ function Reels({ contact }: { contact: boolean }) {
   );
 }
 
+export function CombinedChapter({ contact }: { contact: boolean }) {
+  const cta = useSiteSection('site:home', 'callToAction', defaultCTA);
+  return (
+    <section id="complex" className="section night md-complex" aria-labelledby="md-complex-title">
+      <div className="wrap">
+        <p className="eyebrow">Google + Meta</p>
+        <h2 id="md-complex-title">Как два канала приводят<br /> к&nbsp;<em>одной покупке</em></h2>
+        <div className="md-plan">
+          <img src="/images/ww-book-1/images/home-paper/complex-lamp-reference.webp" loading="lazy" width="482" height="336" alt="Настольная лампа из примера интернет-магазина" />
+          <ol>
+            <li><h3>Увидел в ленте</h3><p>В Instagram покупатель увидел настольную лампу и&nbsp;запомнил модель.</p></li>
+            <li><h3>Нашёл в поиске</h3><p>Ввёл название в&nbsp;Google и&nbsp;заказал лампу в&nbsp;магазине.</p></li>
+            <li><h3>Оплатил один раз</h3><p>Сверяю номера заказов в&nbsp;отчётах Google и&nbsp;Meta, чтобы учесть выручку один раз.</p></li>
+          </ol>
+        </div>
+        {contact && (
+          <div className="md-end">
+            <div><p>{cta.title}</p>{cta.description && <p>{cta.description}</p>}</div>
+            <Brief subject="Хочу обсудить Google Ads и Meta Ads. ">{cta.button}</Brief>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Chapters({ contact }: { contact: boolean }) {
   const hidden = useIsPathHiddenInNav();
-  const cta = useSiteSection('site:home', 'callToAction', defaultCTA);
   return (
     <>
       {!hidden('/meta-apps/') && (
@@ -177,7 +203,7 @@ export function Chapters({ contact }: { contact: boolean }) {
             <h2 id="md-app-title">Продвижение <em>приложений</em></h2>
             <div className="md-plan">
               <figure>
-                <img loading="lazy" width="1200" height="900" alt="Приложение с иллюстрацией кита на экране телефона" src="/images/ww-book-1/images/home-paper/apps-composition.webp" />
+                <img loading="lazy" width="1200" height="900" alt="Приложение с иллюстрацией кита на экране телефона" {...bookImage('/images/ww-book-1/images/home-paper/apps-composition.webp', '(max-width: 800px) 95vw, min(58vw, 918px)')} />
               </figure>
               <div className="md-steps">
                 <p className="md-lede">Кто вернулся после установки и&nbsp;кто оформил подписку?</p>
@@ -211,7 +237,7 @@ export function Chapters({ contact }: { contact: boolean }) {
                 <p className="md-copy">Тестирую разные сюжеты и&nbsp;предложения. По&nbsp;данным о&nbsp;продажах смотрю, какие объявления приводят покупателей.</p>
                 <Link className="link" to="/meta-ads/">Подробнее о Meta Ads <Arrow /></Link>
               </div>
-              <img loading="lazy" src="/images/ww-book-1/images/home-paper/meta-composition.webp" alt="Три снимка из серии с китом" width="1200" height="900" />
+              <img loading="lazy" {...bookImage('/images/ww-book-1/images/home-paper/meta-composition.webp', '(max-width: 800px) 95vw, min(58vw, 918px)')} alt="Три снимка из серии с китом" width="1200" height="900" />
             </div>
             <nav className="md-sectors" aria-label="Реклама по направлениям бизнеса">
               <Link to="/meta-ads/">
@@ -238,31 +264,12 @@ export function Chapters({ contact }: { contact: boolean }) {
         </section>
       )}
       {!hidden('/google-ads/') && <GoogleChapter />}
-      <section id="complex" className="section night md-complex" aria-labelledby="md-complex-title">
-        <div className="wrap">
-          <p className="eyebrow">Google + Meta</p>
-          <h2 id="md-complex-title">Как два канала приводят<br /> к&nbsp;<em>одной покупке</em></h2>
-          <div className="md-plan">
-            <img src="/images/ww-book-1/images/home-paper/complex-lamp-reference.webp" loading="lazy" width="482" height="336" alt="Настольная лампа из примера интернет-магазина" />
-            <ol>
-              <li><h3>Увидел в ленте</h3><p>В Instagram покупатель увидел настольную лампу и&nbsp;запомнил модель.</p></li>
-              <li><h3>Нашёл в поиске</h3><p>Ввёл название в&nbsp;Google и&nbsp;заказал лампу в&nbsp;магазине.</p></li>
-              <li><h3>Оплатил один раз</h3><p>Сверяю номера заказов в&nbsp;отчётах Google и&nbsp;Meta, чтобы учесть выручку один раз.</p></li>
-            </ol>
-          </div>
-          {contact && (
-            <div className="md-end">
-              <div><p>{cta.title}</p>{cta.description && <p>{cta.description}</p>}</div>
-              <Brief subject="Хочу обсудить Google Ads и Meta Ads. ">{cta.button}</Brief>
-            </div>
-          )}
-        </div>
-      </section>
+      <CombinedChapter contact={contact} />
       {!hidden('/reels/') && <Reels contact={contact} />}
       {!hidden('/consult/') && (
         <section className="night section consult" id="consult">
           <div className="wrap">
-            <img src="/images/ww-book-1/art/consult.webp" loading="lazy" alt="Раскрытый блокнот со схемой воронки продаж и карандашным наброском кита" />
+            <img {...bookImage('/images/ww-book-1/art/consult.webp', '(max-width: 800px) 95vw, min(58vw, 918px)')} loading="lazy" alt="Раскрытый блокнот со схемой воронки продаж и карандашным наброском кита" />
             <div className="consult-note">
               <p className="eyebrow">Meta Ads &nbsp; / &nbsp; Google Ads</p>
               <h2>Консультация <br /><em>по рекламе</em></h2>

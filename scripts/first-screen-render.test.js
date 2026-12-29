@@ -67,8 +67,10 @@ test('server-rendered home shows the real hero, published text and visible, link
   assert.equal(cover.getAttribute('sizes'), '100vw');
   assert.equal(document.querySelectorAll('.cabinet .pick[role=tab]').length, 7);
   assert.equal(document.querySelectorAll('.leaf.selected .file + [role=tabpanel]').length, 1);
+  assert.equal(document.querySelectorAll('.leaf .exhibit').length, 3);
   for (const [i, img] of [...document.querySelectorAll('.leaf .die')].entries()) {
     assert.equal(img.getAttribute('src'), '/images/ww-book-1/edges/cotton-' + i + '.webp');
+    assert.ok((img.getAttribute('srcSet') || img.getAttribute('srcset'))?.startsWith('/images/ww-book-1/small/cotton-' + i + '.webp 540w,'));
   }
   // Live hero does not force settled so title effects can play
   assert.equal(document.querySelector('#hero')?.hasAttribute('data-hero-effects'), false);

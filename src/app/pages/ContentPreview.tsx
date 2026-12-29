@@ -27,7 +27,16 @@ import {
   pageConfigs,
   type ServiceType,
 } from './ServiceLandingPage';
-import { mergeContent } from '../hooks/useServiceContent';
+import { BookPreviewContent, mergeContent } from '../hooks/useServiceContent';
+import { typographContent } from '../utils/typography';
+import { BookHero } from '../components/book/BookHero';
+import { BookServices } from '../components/book/BookServices';
+import BookCases from '../components/book/BookCases';
+import BookReviews from '../components/book/BookReviews';
+import { CombinedChapter } from '../components/book/Chapters';
+import '../components/book/fonts.css';
+import '../components/book/style.css';
+import '../components/book/binding.css';
 import {
   ensureFontLibraryLoaded,
   getContentFontDefinition,
@@ -47,8 +56,6 @@ import {
   type ContentPreviewReport,
 } from '../content/contentPreviewProtocol';
 import AccentTitle from '../components/AccentTitle';
-// Home content preview renders the cosmic Hero directly, outside Home.tsx.
-// import '../../styles/cosmic-hero.css' -> consolidated into src/styles/index.css for single-stylesheet SSR CRP
 
 const SERVICE_THEMES: Record<ServiceType, {
   primary: string;
@@ -272,40 +279,76 @@ function ServiceContactCopy({ page, content }: { page: ServiceType; content: Edi
 }
 
 function HomeContactCopy({ content }: { content: EditableContent['contact'] }) {
-  const titleRef = useManagedTitleFit<HTMLHeadingElement>(content.typography, { minFontSize: 16 });
+  // Match the letter, but never mount form tracking, geolocation or Turnstile.
   return (
-    <section id="contact" className="relative overflow-hidden py-16 md:py-24">
-      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-start gap-8 md:gap-12 lg:grid-cols-2">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-gradient-to-r from-primary/10 to-accent/10 px-4 py-2 backdrop-blur-sm">
-              <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span className="text-sm font-semibold text-primary">{content.badge}</span>
-            </div>
-            <h2 ref={titleRef} style={managedTitleStyle(content.typography)} className={`max-w-[20ch] text-balance text-2xl font-bold leading-[1.12] sm:text-3xl md:text-4xl lg:text-5xl ${managedTitleClasses(content.typography, 'contact')}`}>
-              <AccentTitle prefix={content.titlePrefix} accent={content.titleAccent} />
+    <section id="contact" className="book-contact">
+      <div className="book-contact-wrap">
+        <div className="grid lg:grid-cols-2 gap-8 md:gap-12 items-start">
+          <div className="book-letter">
+            <div className="book-letter-badge"><Sparkles size={18} /><span>{content.badge}</span></div>
+            <h2 id="brief-title" style={managedTitleStyle(content.typography)}>
+              {content.titlePrefix}
+              {content.titlePrefix && content.titleAccent && <br />}
+              <em>{content.titleAccent}</em>
             </h2>
-            <p style={managedBodyStyle(content.typography)} className={`max-w-xl text-pretty text-base leading-relaxed text-muted-foreground md:text-lg ${managedBodyClasses(content.typography)}`}>
-              {content.description}
-            </p>
-            <div className="space-y-4 pt-4">
-              {content.benefits.map((item) => (
-                <div key={item.title} className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-gradient-to-br from-primary/20 to-accent/20" aria-hidden="true">
-                    <CheckCircle2 className="h-6 w-6 text-primary" />
-                  </div>
-                  <div className="min-w-0">
-                    <strong className="mb-1 block font-semibold text-foreground">{item.title}</strong>
-                    <span className="block text-pretty text-sm leading-relaxed text-muted-foreground">{item.description}</span>
-                  </div>
+            <p style={managedBodyStyle(content.typography)}>{content.description}</p>
+            <div className="book-benefits">
+              {content.benefits.map((item, index) => (
+                <div key={index} className="flex items-start gap-4 group">
+                  <div className="flex shrink-0 items-center justify-center"><CheckCircle2 size={24} /></div>
+                  <div><h3>{item.title}</h3><p>{item.description}</p></div>
                 </div>
               ))}
+            </div>
+            <div className="book-signature">
+              <span>Руслан</span>
+              <small><b>Руслан · </b>В digital-рекламе с 2020 года<br />Под брендом Whale Wizard с 2022 года</small>
             </div>
           </div>
           <FormPlaceholder minHeightClassName="min-h-[440px]" />
         </div>
       </div>
     </section>
+  );
+}
+
+function HomePreview({ payload, fontsReady }: { payload: ContentPreviewPayload; fontsReady: boolean }) {
+  const { section, content } = payload;
+  const hidden = content.hiddenSections ?? [];
+  const contact = !hidden.includes('contact');
+  const draft = { ...content, callToAction: content.cta };
+  const services = typographContent(content.services);
+  return (
+    <main className="ww-content-preview-page ww-book overflow-x-clip" data-preview-section={section}
+      aria-busy={!fontsReady} style={{ pointerEvents: 'none', visibility: fontsReady ? 'visible' : 'hidden' }}>
+      <BookPreviewContent.Provider value={draft}>
+        <div className="edition">
+          {section === 'hero' && <BookHero contact={contact} cases={!hidden.includes('cases')} services={!hidden.includes('services')} />}
+          {section === 'services' && <BookServices chapters={!hidden.includes('cta')} />}
+          {section === 'cases' && <BookCases />}
+          {section === 'cta' && <CombinedChapter contact={contact} />}
+          {section === 'testimonials' && <BookReviews />}
+        </div>
+        {section === 'contact' && <HomeContactCopy content={typographContent(content.contact)} />}
+        {section === 'services' && (
+          <section className="space-y-4 bg-background p-6 text-foreground">
+            <h2 className="text-2xl font-semibold">{services.detailed.title}</h2>
+            <p>{services.badge}</p>
+            <h3>{services.titlePrefix} {services.titleAccent}</h3>
+            <p>{services.description}</p>
+            {services.cards.map((item, i) => (
+              <div key={i}><strong>{item.title}</strong><p>{item.description}</p>
+                <ul className="list-disc pl-5">{item.features.map((text, j) => <li key={j}>{text}</li>)}</ul>
+              </div>
+            ))}
+            {services.detailed.sections.map((item, i) => (
+              <div key={i}><strong>{item.title}</strong><p className="whitespace-pre-line">{item.text}</p></div>
+            ))}
+            {contact && <p>{services.detailed.button}</p>}
+          </section>
+        )}
+      </BookPreviewContent.Provider>
+    </main>
   );
 }
 
@@ -480,11 +523,6 @@ function ContentPreviewSurface({
       data-hero-effects={heroPhase}
     >
       {section === 'seo' ? <SeoPreview content={content.seo} /> : null}
-      {/*
-        Вариант картинки обязан повторять живую страницу. Главная перешла на
-        космическую сцену, а кадр продолжал рисовать прежнюю правую панель —
-        владелец правил текст поверх макета, которого на сайте уже нет.
-      */}
       {section === 'hero' ? (
         hero && (page === 'meta-ads' ? <MetaAdsEditorialHero content={hero} />
           : page === 'reels' ? <ReelsHero content={hero} />
@@ -676,7 +714,9 @@ export default function ContentPreview() {
         </div>
       ) : payload ? (
         <LandingVisibility.Provider value={normalizeLandingSections(payload.content.hiddenSections)}>
-          <ContentPreviewSurface payload={payload} fontsReady={fontsReady} />
+          {payload.page === 'home' && payload.section !== 'seo'
+            ? <HomePreview payload={payload} fontsReady={fontsReady} />
+            : <ContentPreviewSurface payload={payload} fontsReady={fontsReady} />}
         </LandingVisibility.Provider>
       ) : waiting}
     </>

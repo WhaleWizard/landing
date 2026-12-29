@@ -839,6 +839,33 @@ const quick = (client_id, attrs = {}) => ({
   currency: "USD", period: "2026-11", paid_on: today, received: 1000, received_cents: 0, ...attrs,
 });
 
+test("услуги из заявок доступны в списке и сохраняются в быстрых проектах", async () => {
+  const { SERVICES, workspaceServiceForTitle } = await load("src/app/components/admin/workspace/WorkspaceUI.tsx");
+  const { sqlite, db } = create();
+  try {
+    const labels = [
+      ["Продвижение онлайн-школ", "online-schools"],
+      ["Создание Reels с ИИ", "reels"],
+      ["Продвижение приложения в Meta", "meta-apps"],
+      ["Консультация", "consultation"],
+      ["Google Ads", "google"],
+      ["Meta Ads", "meta"],
+    ];
+    for (const [title, expected] of labels) {
+      const cid = client(sqlite, title);
+      assert.deepEqual(SERVICES.filter(s => s.label === title).map(s => s.value), [expected]);
+      const service = workspaceServiceForTitle(title);
+      assert.equal(service, expected);
+      const { workId } = await logic.workspaceMutation(db, quick(cid, { intent: "start", title, service }), today);
+      assert.equal(sqlite.prepare("SELECT service FROM client_work WHERE id=?").get(workId).service, expected);
+    }
+    assert.equal(workspaceServiceForTitle("  Создание\u00a0Reels с ИИ "), "reels");
+    assert.equal(workspaceServiceForTitle("Отдельный проект Reels для клиента"), "other");
+  } finally {
+    sqlite.close();
+  }
+});
+
 test("предоплата за следующий месяц, повтор запроса и доплата по одному счёту", async () => {
   const { sqlite, db } = create();
   const cid = client(sqlite);

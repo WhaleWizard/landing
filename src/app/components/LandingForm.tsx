@@ -20,7 +20,7 @@ import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import CountryFlag from './CountryFlag';
-import { createEventId, getAnalyticsClientIds, getMetaBrowserContext, refreshLeadConsentContext, rememberMetaLeadIdentifiers, trackEngagedView, trackFormStart, trackLead, trackLeadFormView } from '../consent/consent';
+import { createEventId, getAnalyticsClientIds, getMetaBrowserContext, observeLeadForm, refreshLeadConsentContext, rememberMetaLeadIdentifiers, trackEngagedView, trackFormStart, trackLead, trackLeadFormView } from '../consent/consent';
 import LegalDialog, { type LegalDocument } from './legal/LegalDialog';
 import FormNotice, { type FormNoticeData } from './FormNotice';
 import ContactMethodPicker, { type ContactMethod } from './ContactMethodPicker';
@@ -35,7 +35,7 @@ import {
   getCountryPhoneName,
   getCountryPhoneOption,
 } from '../utils/phoneCountry';
-import { isLeadSaveConfirmed, isRetryableLeadStatus, queueLeadForRetry, readLeadRetryAfter, scheduleLeadRetry } from '../utils/leadRetryQueue';
+import { readLeadConfirmation, isRetryableLeadStatus, queueLeadForRetry, readLeadRetryAfter, scheduleLeadRetry } from '../utils/leadRetryQueue';
 import { fetchGeoPayload } from '../utils/geoLookup';
 import { getLeadEntryPath, saveLeadContext } from '../utils/leadContext';
 import { CALCULATOR_BRIEF_READY, takeCalculatorBrief } from '../calculator/contactBrief';
@@ -171,7 +171,6 @@ function LandingForm({
     window.addEventListener(CALCULATOR_BRIEF_READY, applyBrief);
     return () => window.removeEventListener(CALCULATOR_BRIEF_READY, applyBrief);
   }, [service]);
-  const formViewTrackedRef = useRef(false);
   /** Человек выбрал страну сам — геолокация больше не вмешивается. */
   const phoneCountryTouchedRef = useRef(false);
   const selectedPhoneOption = getCountryPhoneOption(phoneCountryCode)
@@ -217,13 +216,9 @@ function LandingForm({
     setPhoneCountryCode(normalized);
   }, []);
 
-  useEffect(() => {
-    if (!inView || formViewTrackedRef.current) return;
-    formViewTrackedRef.current = trackLeadFormView(service);
-    if (formViewTrackedRef.current) {
-      trackEngagedView('form_view');
-    }
-  }, [inView, service]);
+  useEffect(() => observeLeadForm(formRef.current, () => {
+    if (trackLeadFormView(service)) trackEngagedView('form_view');
+  }, '-100px'), [service]);
 
   const trackFirstFormInteraction = useCallback((fieldName: string) => {
     if (formStartTrackedRef.current) return;
@@ -382,21 +377,24 @@ function LandingForm({
         }
         // 200 без подтверждения записи (HTML, `success: false`) — не успех:
         // данные остаются в форме и уходят в очередь досылки (DA-40).
-        if (!(await isLeadSaveConfirmed(res))) {
+        const confirmation = await readLeadConfirmation(res);
+        if (!confirmation.confirmed) {
           throw Object.assign(new Error('lead_not_confirmed'), { retryable: true, status: res.status });
         }
 
         setIsSubmitted(true);
         // A confirmed server submission stays successful even if an optional
         // browser analytics API fails afterwards.
-        await rememberMetaLeadIdentifiers({ email, phone, name: formData.name })
-          .catch(() => console.warn('[Lead] Could not remember browser match keys'));
+        if (!confirmation.ignored && metaBrowserContext.marketing_consent) {
+          await rememberMetaLeadIdentifiers({ email, phone, name: formData.name })
+            .catch(() => console.warn('[Lead] Could not remember browser match keys'));
+        }
         setFormData({ name: '', email: '', phone: '', contact: '', website: '', budget: '', experience: '', problem: '', message: '' });
         setContactMethod('telegram');
         setHpTrap('');
         setAgreed(false);
         try {
-          trackLead(eventId, {
+          if (!confirmation.ignored) trackLead(eventId, {
             ...metaBrowserContext,
             contact_method: contactPayload.contactMethod,
             phone_collected: Boolean(phone),
@@ -413,7 +411,7 @@ function LandingForm({
         // Страница благодарности одна на весь сайт — без этого слепка она не
         // знает ни имени, ни услуги, ни канала связи. В заявку и в трекинг
         // эти данные уже ушли отдельно, здесь они только для текста страницы.
-        saveLeadContext({
+        if (!confirmation.ignored) saveLeadContext({
           name: formData.name,
           serviceSlug: service,
           serviceLabel: serviceLabels[service],
@@ -427,7 +425,7 @@ function LandingForm({
         }, 5000);
         redirectTimerRef.current = window.setTimeout(() => {
           redirectTimerRef.current = undefined;
-          navigate('/thank-you/');
+          navigate('/thank-you/', confirmation.ignored ? { state: { ignoredLead: true } } : undefined);
         }, 800);
       } catch (error) {
         console.error(error);

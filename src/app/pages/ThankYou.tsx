@@ -108,18 +108,19 @@ const socialLinks = [
 export default function ThankYou() {
   // Контекст читается один раз при монтировании: он уже лежит в хранилище к
   // моменту перехода, а перечитывать его на каждый рендер незачем.
-  const [context] = useState(() => readLeadContext());
+  const location = useLocation();
+  const ignored = location.state?.ignoredLead === true;
+  const [context] = useState(() => ignored ? null : readLeadContext());
   const heroCardRef = useRef<HTMLDivElement>(null);
   const stepsPanelRef = useRef<HTMLDivElement>(null);
   useAmbientVisibility(heroCardRef, { rootMargin: '120px 0px' });
   useAmbientVisibility(stepsPanelRef, { rootMargin: '120px 0px' });
   const { scrollTo } = useScrollTo();
-  const location = useLocation();
   const linkState = withReturnTo(location);
 
   useEffect(() => {
-    trackThankYouConversion();
-  }, []);
+    if (!ignored) trackThankYouConversion();
+  }, [ignored]);
 
   const channelLabel = context?.channel ? CHANNEL_LABEL[context.channel] : null;
   const waitingCards = WAITING_CARDS[context?.serviceSlug ?? 'home'];

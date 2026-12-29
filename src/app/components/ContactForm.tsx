@@ -21,6 +21,7 @@ import {
   createEventId,
   getAnalyticsClientIds,
   getMetaBrowserContext,
+  observeLeadForm,
   refreshLeadConsentContext,
   rememberMetaLeadIdentifiers,
   trackEngagedView,
@@ -41,7 +42,7 @@ import {
   getCountryPhoneName,
   getCountryPhoneOption,
 } from '../utils/phoneCountry';
-import { isLeadSaveConfirmed, isRetryableLeadStatus, queueLeadForRetry, readLeadRetryAfter, scheduleLeadRetry } from '../utils/leadRetryQueue';
+import { readLeadConfirmation, isRetryableLeadStatus, queueLeadForRetry, readLeadRetryAfter, scheduleLeadRetry } from '../utils/leadRetryQueue';
 import { fetchGeoPayload } from '../utils/geoLookup';
 import { getLeadEntryPath, saveLeadContext } from '../utils/leadContext';
 import { useAmbientVisibility } from './hooks/useAmbientVisibility';
@@ -168,21 +169,15 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
     window.clearTimeout(resetTimerRef.current);
     window.clearTimeout(redirectTimerRef.current);
   }, []);
-  const formViewTrackedRef = useRef(false);
   /** Человек выбрал страну сам — геолокация больше не вмешивается. */
   const phoneCountryTouchedRef = useRef(false);
 
   const navigate = useNavigate();
   const sectionRef = useRef<HTMLElement>(null);
-  // Просмотр формы отмечается один раз при первом появлении секции, а фоновые
-  // пятна ставит на паузу CSS по атрибуту. Прежний useInView возвращал значение
-  // в React и перерисовывал всю форму на каждом пересечении границы экрана.
-  const trackFormView = useCallback(() => {
-    if (formViewTrackedRef.current) return;
-    formViewTrackedRef.current = trackLeadFormView('home');
-    if (formViewTrackedRef.current) trackEngagedView('form_view');
-  }, []);
-  useAmbientVisibility(sectionRef, { onFirstVisible: trackFormView });
+  useAmbientVisibility(sectionRef);
+  useEffect(() => observeLeadForm(sectionRef.current, () => {
+    if (trackLeadFormView('home')) trackEngagedView('form_view');
+  }, '0px 0px -10% 0px'), []);
   const isTouch = useTouchDevice();
   const benefitIcons = [CheckCircle2, TrendingUp, Zap] as const;
   const benefits = content.benefits.map((item, index) => ({
@@ -361,22 +356,25 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
         }
         // 200 без подтверждения записи (HTML, `success: false`) — не успех:
         // данные остаются в форме и уходят в очередь досылки (DA-40).
-        if (!(await isLeadSaveConfirmed(res))) {
+        const confirmation = await readLeadConfirmation(res);
+        if (!confirmation.confirmed) {
           throw Object.assign(new Error('lead_not_confirmed'), { retryable: true, status: res.status });
         }
 
         setIsSubmitted(true);
         // The server already accepted the lead. A browser analytics failure
         // must not turn it into a failed submission or another queued lead.
-        await rememberMetaLeadIdentifiers({ email: formData.email, phone: fullPhone, name: formData.name })
-          .catch(() => console.warn('[Lead] Could not remember browser match keys'));
+        if (!confirmation.ignored && metaBrowserContext.marketing_consent) {
+          await rememberMetaLeadIdentifiers({ email: formData.email, phone: fullPhone, name: formData.name })
+            .catch(() => console.warn('[Lead] Could not remember browser match keys'));
+        }
         setFormData({ name: '', email: '', phone: '', budget: '', message: '' });
         setTelegramUsername('');
         setHpTrap('');
         setContactMethod('telegram');
         setAgreed(false);
         try {
-          trackLead(eventId, {
+          if (!confirmation.ignored) trackLead(eventId, {
             ...metaBrowserContext,
             contact_method: contactMethod,
             service: 'WhaleWzrd main landing',
@@ -390,7 +388,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
 
         // Слепок для страницы благодарности: она одна на весь сайт и без него
         // не знает ни имени, ни канала связи. См. utils/leadContext.
-        saveLeadContext({
+        if (!confirmation.ignored) saveLeadContext({
           name: formData.name,
           serviceSlug: 'home',
           serviceLabel: 'Заявка с главной',
@@ -404,7 +402,7 @@ function ContactForm({ content: contentProp = defaultContactContent, contentKey 
         }, 5000);
         redirectTimerRef.current = window.setTimeout(() => {
           redirectTimerRef.current = undefined;
-          navigate('/thank-you/');
+          navigate('/thank-you/', confirmation.ignored ? { state: { ignoredLead: true } } : undefined);
         }, 800);
       } catch (error) {
         console.error(error);

@@ -38,7 +38,7 @@ export default function BookReviews() {
             if (Math.abs(dx) > Math.max(42, Math.abs(t.clientY - from.y) * 1.35)) change(dx < 0 ? 1 : -1);
           }}>
           {quotes.map((quote, i) =>
-            <figure key={i} aria-hidden={i !== current}>
+            <figure key={i} data-sheet={i % 5 + 1} aria-hidden={i !== current}>
               <blockquote>«{quote.text}»</blockquote>
               <figcaption>{quote.name} · {[quote.company, quote.position].filter(Boolean).join(', ')}</figcaption>
             </figure>)}
