@@ -17443,6 +17443,7 @@ body[data-admin-theme] .planner-weekpick {
   }
 
   .admin-root .admin-crm-mobile-actions {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
