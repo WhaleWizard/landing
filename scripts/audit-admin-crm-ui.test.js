@@ -31,6 +31,8 @@ process.on('exit', () => { try { rmSync(TMP_DIR, { recursive: true, force: true 
 // смотрит на `window` в момент импорта.
 const dom = new JSDOM('<!doctype html><html lang="ru"><body></body></html>', { url: 'https://www.whalewzrd.com/admin', pretendToBeVisual: true });
 const { window } = dom;
+// Radix отправляет события диалога в document. Конструктор из Node несовместим с jsdom.
+globalThis.CustomEvent = window.CustomEvent;
 // Все конструкторы DOM (HTMLElement, DocumentFragment, Range…) и окно целиком:
 // Radix и React смотрят на них по глобальному имени.
 for (const key of Object.getOwnPropertyNames(window)) {
@@ -210,6 +212,34 @@ test('чек-лист открывается при повреждённых о�
   } finally {
     localStorage.removeItem(checkedKey);
     localStorage.removeItem(customKey);
+  }
+});
+
+test('пункт чек-листа сохраняет видимые категорию и приоритет, включая повторное открытие', async () => {
+  const key = 'ww_launchpad_custom';
+  const view = await mount(launchpad.AdminLaunchpad, {});
+  try {
+    for (const title of ['Первый пункт', 'Другой приоритет', 'Без изменений']) {
+      await click(buttonByText(view.container, 'Добавить пункт'));
+      const category = document.getElementById('admin-launchpad-item-category');
+      const priority = document.getElementById('admin-launchpad-item-priority');
+      if (title === 'Другой приоритет') {
+        await act(async () => {
+          category.value = 'campaign';
+          category.dispatchEvent(new window.Event('change', { bubbles: true }));
+          priority.value = 'recommended';
+          priority.dispatchEvent(new window.Event('change', { bubbles: true }));
+        });
+      }
+      const visible = [category.value, priority.value];
+      await type(document.getElementById('admin-launchpad-item-title'), title);
+      await click(buttonByText(document, 'Сохранить пункт'));
+      const item = JSON.parse(localStorage.getItem(key)).meta_leads.find(row => row.title === title);
+      assert.deepEqual([item.category, item.priority], visible);
+    }
+  } finally {
+    await view.unmount();
+    localStorage.removeItem(key);
   }
 });
 

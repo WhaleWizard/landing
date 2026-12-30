@@ -935,6 +935,7 @@ export default function AdminLaunchpad() {
                     id="admin-launchpad-item-category"
                     name="launchpadItemCategory"
                     className="admin-input"
+                    value={newItemCat}
                     onChange={(e) => setNewItemCat(e.target.value as LaunchpadCategory)}
                   >
                     <option value="tracking">Трекинг и аналитика</option>
@@ -951,6 +952,7 @@ export default function AdminLaunchpad() {
                     id="admin-launchpad-item-priority"
                     name="launchpadItemPriority"
                     className="admin-input"
+                    value={newItemPri}
                     onChange={(e) => setNewItemPri(e.target.value as LaunchpadPriority)}
                   >
                     <option value="critical">Критично (Блокиратор) 🛑</option>
