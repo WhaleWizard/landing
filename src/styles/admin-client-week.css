@@ -206,9 +206,8 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
-.admin-root .cw-detail .cw-meta { -webkit-line-clamp: 2; }
 .admin-root .cw-item[data-lane=due] strong { font-size: clamp(14px, 1.07cqw, 18px); line-height: 1.25; }
 .admin-root :is(.cw-meta,.cw-time,.cw-late) {
   color: var(--adm-text-tertiary);
@@ -292,7 +291,13 @@
 .admin-root .cw-editor form { gap: 15px; }
 .admin-root .cw-editor .planner-mode button { flex: 1; }
 .admin-root .cw-editor :is(textarea,input) { width: 100%; min-width: 0; }
-.admin-root .cw-editor textarea.admin-input { min-height: 68px; padding: 10px 12px; resize: vertical; }
+.admin-root .cw-editor textarea.admin-input {
+  min-height: 68px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.admin-root .cw-editor textarea.cw-title-input { min-height: var(--adm-control-height); }
 .admin-root .cw-date-fields { display: flex; gap: 14px; }
 .admin-root .cw-date-fields label { flex: 1; }
 .admin-root .cw-help { font-size: 13px; color: var(--adm-text-tertiary); }

@@ -6,6 +6,7 @@ import type { ClientWeekEvent } from './clientWeekModel';
 import { AdminButton, AdminSelect } from './AdminUI';
 import { useWorkspaceGuard } from './workspace/useWorkspaceGuard';
 import { formatDayShort, toIsoDate } from './plannerModel';
+import { useAutosizeTextarea } from '../hooks/useAutosizeTextarea';
 
 export type EditorStart = {
   kind: 'task' | 'call';
@@ -45,6 +46,8 @@ export default function ClientWeekEditor({ initial, data, busy, onSave, onClose,
   const [workId, setWorkId] = useState(event?.workId ?? null);
   const [title, setTitle] = useState(event?.title ?? '');
   const [note, setNote] = useState(event?.task?.note ?? '');
+  const titleRef = useAutosizeTextarea(title, 1);
+  const noteRef = useAutosizeTextarea(note, 2);
   const [day, setDay] = useState(initial.day);
   const [time, setTime] = useState(event?.time ?? '');
   const [error, setError] = useState('');
@@ -132,9 +135,15 @@ export default function ClientWeekEditor({ initial, data, busy, onSave, onClose,
             disabled={!!event || saving} onValueChange={v => { setWorkId(v === 'none' ? null : Number(v)); setDirty(true); }}
             options={[{ value: 'none', label: 'Без проекта' }, ...works.map(w => ({ value: String(w.id), label: w.title }))]} />}
           <label>{call ? 'Тема созвона' : 'Что сделать'}
-            <input className="admin-input" required maxLength={crm ? 240 : 200} value={title} disabled={saving}
+            <textarea ref={titleRef} rows={1} className="admin-input cw-title-input" required
+              maxLength={crm ? 240 : 200} value={title} disabled={saving}
               placeholder={call ? 'Например, обсудить запуск' : 'Например, согласовать объявления'}
-              onChange={e => setTitle(e.target.value)} />
+              onChange={e => setTitle(e.target.value.replace(/[\r\n]+/g, ' '))}
+              onKeyDown={e => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }} />
           </label>
           <div className="cw-date-fields">
             <label>{call ? 'Дата' : 'Срок'}
@@ -148,7 +157,7 @@ export default function ClientWeekEditor({ initial, data, busy, onSave, onClose,
           </div>
           {crm && <span className="cw-help">{['Время на этом компьютере', clientTime(day, time, client?.timezone_offset)].filter(Boolean).join(' · ')}</span>}
           {!crm && <label>Подробности
-            <textarea rows={2} maxLength={2000} className="admin-input" value={note} disabled={saving} onChange={e => setNote(e.target.value)} />
+            <textarea ref={noteRef} rows={2} maxLength={2000} className="admin-input" value={note} disabled={saving} onChange={e => setNote(e.target.value)} />
           </label>}
           {event?.invoice && <span className="cw-help">Меняется только напоминание. Срок оплаты останется в счёте.</span>}
           {error && <span role="alert" className="cw-error">{error}</span>}
