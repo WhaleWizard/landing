@@ -61,4 +61,9 @@ export const MIGRATION_BY_TABLE: Readonly<Record<string, string>> = {
   tracking_signature_daily: '0018_tracking_request_nonces.sql',
   visitor_hashes_daily: '0008_leads_and_page_stats.sql',
   web_vitals_daily: '0027_web_vitals.sql',
+  ww_ad_days: '0055_workflow.sql',
+  ww_contract_changes: '0057_contract_changes.sql',
+  ww_experiments: '0055_workflow.sql',
+  ww_placements: '0055_workflow.sql',
+  ww_receipt_links: '0056_receipt_links.sql',
 };

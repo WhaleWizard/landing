@@ -72,6 +72,7 @@ const AdminMigrations = lazy(() => import('../components/admin/AdminMigrations')
 const AdminToday = lazy(() => import('../components/admin/AdminToday'));
 const AdminMetaCenter = lazy(() => import('../components/admin/AdminMetaCenter'));
 const AdminAttribution = lazy(() => import('../components/admin/AdminAttribution'));
+const RulePreview = lazy(() => import('../components/admin/RulePreview'));
 const AdminGoals = lazy(() => import('../components/admin/AdminGoals'));
 const AdminReport = lazy(() => import('../components/admin/AdminReport'));
 const ContentPerformance = lazy(() => import('../components/admin/ContentPerformance'));
@@ -978,7 +979,9 @@ function AdminSidebarCollapseButton() {
  * Палитра живёт внутри провайдера темы — только отсюда виден переключатель,
  * поэтому команду «сменить тему» дописываем здесь, а не в теле Admin.
  */
-function AdminCommandHost({ open, onOpenChange, groups }: {
+function AdminCommandHost({ open, onOpenChange, groups, password, onNavigate }: {
+  password: string;
+  onNavigate: (target:WorkspaceTarget)=>void;
   open: boolean;
   onOpenChange: (value: boolean) => void;
   groups: AdminCommandGroup[];
@@ -1016,7 +1019,7 @@ function AdminCommandHost({ open, onOpenChange, groups }: {
       },
     ],
   }));
-  return <AdminCommandPalette open={open} onOpenChange={onOpenChange} groups={withTheme} />;
+  return <AdminCommandPalette open={open} onOpenChange={onOpenChange} groups={withTheme} password={password} onNavigate={onNavigate} />;
 }
 
 // Синонимы для поиска: «лиды» должны находить «Заявки», «pagespeed» — «Скорость».
@@ -2698,7 +2701,7 @@ export default function Admin() {
   return (
     <AdminThemeProvider writing={adminView === 'articles' && isEditingArticleOpen}>
       <SEO title="Admin" description="Admin panel" url="/admin" noIndex />
-      <AdminCommandHost open={paletteOpen} onOpenChange={setPaletteOpen} groups={commandGroups} />
+      <AdminCommandHost open={paletteOpen} onOpenChange={setPaletteOpen} groups={commandGroups} password={password} onNavigate={navigateWorkspace} />
       <AdminShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <AdminSessionDialog
         open={sessionExpired}
@@ -2930,9 +2933,10 @@ export default function Admin() {
                   onNavigate={(destination) => { void navigateToAdminSection(destination as AdminNavKey); }}
                 />
               )}
+              {adminView === 'alerts' && <RulePreview password={password} onNavigate={navigateWorkspace} />}
               {adminView === 'goals' && <AdminGoals password={password} />}
               {adminView === 'report' && <AdminReport password={password} />}
-              {adminView === 'attribution' && <AdminAttribution password={password} onNavigate={navigateWorkspace} />}
+              {adminView === 'attribution' && <AdminAttribution password={password} onNavigate={navigateWorkspace} creative={workspaceTarget?.creative} />}
               {adminView === 'seo' && <AdminSearchConsole password={password} onOpenIndexing={() => { void navigateToAdminSection('indexing'); }} />}
               {adminView === 'indexing' && <AdminIndexing password={password} />}
               {adminView === 'meta' && <AdminMetaCenter password={password} />}
@@ -2950,7 +2954,8 @@ export default function Admin() {
                 />
               )}
               {adminView === 'finance' && <AdminFinance password={password} target={workspaceTarget} onNavigate={navigateWorkspace} onRegisterLeaveGuard={registerLeaveGuard} />}
-              {adminView === 'media' && <AdminMedia password={password} articles={articles} target={workspaceTarget} />}
+              {adminView === 'media' && <AdminMedia password={password} articles={articles} target={workspaceTarget}
+                onCreative={({url,name})=>navigateWorkspace({section:'attribution',creative:{url,name},returnTo:{section:'media'}})} />}
               {adminView === 'access' && <AdminPageLocks password={password} />}
               {adminView === 'events' && <AdminDataLayer />}
               {adminView === 'migrations' && <AdminMigrations password={password} />}

@@ -10,6 +10,7 @@ import { json } from '../../_lib/http';
 import { getLeadsColumns, hasLeadSoftDelete } from '../../_lib/leads';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import type { Env } from '../../_lib/types';
+import type { ResponseGroup, StalledLead } from '../../../shared/attribution-insights';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
 /** Сделка без движения дольше этого срока считается «подвисшей». */
@@ -68,7 +69,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const hasFirstResponse = columns.has('first_response_at');
     const hasPipelineChangedAt = columns.has('pipeline_changed_at');
 
-    const [stageRows, health, tasks, cycle, revenueRows, lossRows, sourceRows, responseRow, qualityRows] = await Promise.all([
+    const staleFilter = `pipeline_stage IN ${OPEN_STAGES} AND datetime(pipeline_changed_at) < datetime('now', '-${STALE_DAYS} day')`;
+    const [stageRows, health, tasks, cycle, revenueRows, lossRows, sourceRows, responseRow, qualityRows, stalled, speed] = await Promise.all([
       // `priced` — сделки с заполненной суммой в валюте отчёта: только по ним
       // честно считаются «Средний чек», «Выиграно» и «В работе». Сделка без
       // суммы — это «сумма неизвестна», а не ноль.
@@ -92,7 +94,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           SUM(CASE WHEN next_action_at IS NOT NULL AND date(next_action_at, ?) = date('now', ?) AND pipeline_stage IN ${OPEN_STAGES} THEN 1 ELSE 0 END) AS today,
           SUM(CASE WHEN next_action_at IS NULL AND pipeline_stage IN ${OPEN_STAGES} THEN 1 ELSE 0 END) AS without_next_action,
           ${hasPipelineChangedAt
-            ? `SUM(CASE WHEN pipeline_stage IN ${OPEN_STAGES} AND pipeline_changed_at IS NOT NULL AND datetime(pipeline_changed_at) < datetime('now', '-${STALE_DAYS} day') THEN 1 ELSE 0 END)`
+            ? `SUM(CASE WHEN ${staleFilter} THEN 1 ELSE 0 END)`
             : 'NULL'} AS stale,
           SUM(CASE WHEN pipeline_stage IN ${OPEN_STAGES} THEN 1 ELSE 0 END) AS open_deals
         FROM leads WHERE ${activeCond}
@@ -161,7 +163,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
               AVG((julianday(first_response_at) - julianday(created_at)) * 24 * 60) AS avg_minutes,
               COUNT(*) AS answered
             FROM leads
-            WHERE ${activeCond} AND first_response_at IS NOT NULL
+            WHERE ${activeCond} AND datetime(first_response_at) BETWEEN datetime(created_at) AND datetime('now')
           `).first<{ avg_minutes: number | null; answered: number }>()
         : Promise.resolve(null),
 
@@ -174,6 +176,33 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
             FROM leads WHERE ${activeCond}
           `).first<{ target: number; nontarget: number; unrated: number }>()
         : Promise.resolve(null),
+
+      hasPipelineChangedAt && columns.has('name')
+        ? db.prepare(`
+            SELECT id,name,pipeline_stage AS stage,
+              CAST(julianday('now') - julianday(pipeline_changed_at) AS INTEGER) AS days,
+              date(next_action_at, ?) AS next,
+              CASE WHEN datetime(next_action_at) < datetime('now') THEN 1 ELSE 0 END AS overdue
+            FROM leads WHERE ${activeCond} AND ${staleFilter}
+            ORDER BY overdue DESC, next IS NULL DESC, datetime(pipeline_changed_at), id LIMIT 8
+          `).bind(localTimeModifier).all<StalledLead>()
+        : null,
+
+      // first_response_at is a CRM stage transition, not verified message delivery.
+      // Use a single intake cohort; open deals never enter the success denominator.
+      hasFirstResponse
+        ? db.prepare(`
+            WITH cohort AS (
+              SELECT pipeline_stage, CASE WHEN datetime(first_response_at) BETWEEN datetime(created_at) AND datetime('now')
+                THEN strftime('%s',first_response_at) - strftime('%s',created_at) END AS elapsed
+              FROM leads WHERE ${activeCond} AND pipeline_stage != 'archived'
+                AND date(created_at, ?) BETWEEN date('now', ?, '-90 days') AND date('now', ?, '-1 day')
+            )
+            SELECT CASE WHEN elapsed IS NULL THEN -1 WHEN elapsed <= 900 THEN 0 WHEN elapsed <= 3600 THEN 1 ELSE 2 END AS bucket,
+              count(*) AS total, sum(pipeline_stage = 'won') AS won, sum(pipeline_stage IN ('won','lost')) AS closed
+            FROM cohort GROUP BY bucket ORDER BY bucket
+          `).bind(localTimeModifier,localTimeModifier,localTimeModifier).all<ResponseGroup>()
+        : null,
     ]);
 
     const stageMap = new Map((stageRows.results || []).map((row) => [String(row.pipeline_stage), row]));
@@ -228,6 +257,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     return json({
       success: true,
       checkedAt: new Date().toISOString(),
+      stalled: stalled?.results ?? null,
+      speed: speed?.results ?? null,
       currency,
       otherCurrencies: others,
       stages,
@@ -302,8 +333,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
           ? `Цикл сделки — среднее число дней от заявки до закрытия среди выигранных (${number(cycle?.deals)} шт.).`
           : 'Цикл сделки не считается: в схеме нет даты закрытия.',
         hasFirstResponse
-          ? 'Время первого ответа фиксируется один раз — при первом касании; повторные касания его не улучшают.'
-          : 'Время первого ответа не считается: нужна миграция 0025.',
+          ? 'Первая отметка в CRM фиксируется при переходе к контакту, обсуждению или предложению. Время отправки сообщения неизвестно.'
+          : 'Для расчёта времени до первой отметки нужна миграция 0025.',
         ...(others.length ? [`Также встречаются валюты: ${others.join(', ')}.`] : []),
       ],
     }, { headers: noStore });

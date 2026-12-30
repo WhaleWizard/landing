@@ -1,5 +1,7 @@
 import { KIND_LABEL, type InvoiceKind } from './invoiceDisplay';
 import { joinAmounts } from './AttributionCharts';
+import { FinanceInsights, TimeInsights } from './FinanceInsights';
+import type { FinanceClient, FinanceWork } from './financeInsightsModel';
 import { WorkspacePayments } from './workspace/WorkspacePayments';
 import { useWorkspaceGuard, useWorkspaceNavigation } from './workspace/useWorkspaceGuard';
 import { invoiceIsOverdue, invoiceReceipts, invoiceReceived, invoiceOutstanding, type WorkPayment, type WorkspaceTarget } from '../../../../shared/admin-workspace';
@@ -76,16 +78,6 @@ interface OneOffSale {
   paid: boolean;
   note: string;
 }
-
-interface FinanceClient {
-  id: number;
-  name: string;
-  status: string;
-  retainer_amount: number;
-  retainer_currency: string;
-  billing_day: number | null;
-}
-type FinanceWork = {id:number;client_id:number;title:string;status:string;billing:string;amount:number;currency:string};
 
 interface Settings {
   tax_rate: number;
@@ -536,34 +528,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       .sort((a, b) => b.primaryTotal - a.primaryTotal || a.name.localeCompare(b.name, 'ru'));
   }, [clientName, historyFrom, invoices, settings.main_currency, today]);
 
-  const hoursByClient = useMemo(() => {
-    const month = monthOf(today);
-    const map = new Map<number | null, number>();
-    timeEntries.forEach((entry) => {
-      if (monthOf(entry.day) !== month) return;
-      map.set(entry.client_id, (map.get(entry.client_id) || 0) + entry.hours);
-    });
-    return [...map.entries()].flatMap(([id, hours]) => {
-      const client = clients.find((item) => item.id === id);
-      const clientMonthlyWork = work.filter((w) => w.client_id === id && w.billing === 'monthly');
-      const amounts = new Map<string,number>();
-      if (clientMonthlyWork.length) clientMonthlyWork.filter((w) => w.status === 'active').forEach((w) => addMoney(amounts, w.currency, w.amount));
-      else if (client) addMoney(amounts, client.retainer_currency, client.retainer_amount);
-      if (!amounts.size) amounts.set('', 0);
-      return [...amounts].map(([currency,retainer])=>{
-      const rate = retainer > 0 && hours > 0 ? retainer / hours : null;
-      return {
-        id,
-        key: `${id}:${currency}`,
-        name: clientName(id),
-        hours,
-        retainer,
-        currency,
-        rate,
-        low: currency === settings.main_currency && rate !== null && settings.target_hourly_rate > 0 && rate < settings.target_hourly_rate,
-      };});
-    }).sort((a, b) => b.hours - a.hours);
-  }, [clientName, clients, work, settings.main_currency, settings.target_hourly_rate, timeEntries, today]);
+  const insightData = { today, historyFrom, clients, work, invoices };
 
   const clientOptions = useMemo(() => (
     [{ value: '0', label: 'Без клиента' }, ...clients.map((client) => ({ value: String(client.id), label: client.name }))]
@@ -928,6 +893,13 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
       {tab === 'totals' && (
         <>
           <CashFlowChart months={byMonth} primary={settings.main_currency} />
+          <FinanceInsights password={password} data={insightData} openBill={bill => {
+            if (connectedWorkspace) openPayments(bill.id);
+            else beforeNavigate(() => {
+              setTab('invoices');
+              setInvoiceDraft(invoices.find(item => item.id === bill.id) || null);
+            });
+          }} />
           <section className="admin-panel adm-card">
             <header className="adm-card__head">
               <h3 className="admin-card-title"><Wallet aria-hidden="true" /> Настройки расчёта</h3>
@@ -937,7 +909,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
               <label className="admin-field"><span className="admin-label">Ставка налога, %</span>
                 <AdminDecimalInput className="admin-input" value={settings.tax_rate} onValueChange={(rate) => editRate('tax_rate', rate ?? 0)} />
               </label>
-              <label className="admin-field"><span className="admin-label">Целевая ставка в час, $</span>
+              <label className="admin-field"><span className="admin-label">Целевая ставка в час, {settings.main_currency}</span>
                 <AdminDecimalInput className="admin-input" value={settings.target_hourly_rate} onValueChange={(rate) => editRate('target_hourly_rate', rate ?? 0)} />
               </label>
             </div>
@@ -1067,8 +1039,8 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
           <section className="admin-panel adm-card">
             <header className="adm-card__head adm-card__head--row">
               <div>
-                <h3 className="admin-card-title"><Clock3 aria-hidden="true" /> Часы по клиентам</h3>
-                <p className="admin-hint">Ставка в час — единственный способ увидеть, кто платит мало за много вашего времени.</p>
+                <h3 className="admin-card-title"><Clock3 aria-hidden="true" /> Часы по клиентам и проектам</h3>
+                <p className="admin-hint">Ставка за час считается по счетам за период и фактическим часам. До выставления счёта за текущий месяц берётся ставка договора.</p>
               </div>
               <button type="button" className="admin-button admin-button--primary admin-button--compact" onClick={() => setTimeDraft({
                 id: 0, client_id: clients[0]?.id || null, day: today, hours: 1, note: '',
@@ -1103,27 +1075,8 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
               </div>
             )}
 
-            {hoursByClient.length === 0 ? (
-              <AdminBlank inline title="За этот месяц часов не записано" text="Запишите хотя бы приблизительно — даже грубая оценка показывает перекос между клиентами." />
-            ) : (
-              <div className="adm-table-scroll" role="region" aria-label="Ставка в час по клиентам" tabIndex={0}>
-                <table className="adm-data-table">
-                  <thead><tr><th>Клиент</th><th className="is-numeric">Часов за месяц</th><th className="is-numeric">Чек</th><th className="is-numeric">Ставка в час</th></tr></thead>
-                  <tbody>
-                    {hoursByClient.map((row) => (
-                      <tr key={row.key}>
-                        <td>{row.name}</td>
-                        <td className="is-numeric">{row.hours.toLocaleString('ru-RU')}</td>
-                        <td className="is-numeric">{row.retainer > 0 ? formatOne(row.retainer, row.currency) : '—'}</td>
-                        <td className={`is-numeric ${row.low ? 'is-bad' : row.rate !== null ? 'is-good' : ''}`}>
-                          {row.rate !== null ? formatOne(row.rate, row.currency) : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <TimeInsights data={insightData} entries={timeEntries} expenses={expenses}
+              target={settings.target_hourly_rate} currency={settings.main_currency} />
           </section>
 
           {timeEntries.length > 0 && (
@@ -1133,7 +1086,7 @@ export default function AdminFinance({ password, target, onNavigate, onRegisterL
                 {timeEntries.map((entry) => (
                   <li key={entry.id}>
                     <span className="finance__list-day">{entry.day}</span>
-                    <span className="finance__list-main">{clientName(entry.client_id)}{entry.note ? ` · ${entry.note}` : ''}</span>
+                    <span className="finance__list-main">{[clientName(entry.client_id), work.find(w => w.id === entry.work_id)?.title, entry.note].filter(Boolean).join(' · ')}</span>
                     <strong>{entry.hours.toLocaleString('ru-RU')} ч</strong>
                     <button type="button" className="admin-icon-button" aria-label="Удалить запись"
                       onClick={() => void (async () => {

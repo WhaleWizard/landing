@@ -174,7 +174,8 @@ async function readWorkspaceUsageRows(db: D1Database): Promise<UsageSource[]> {
     "SELECT 'Проект: ' || w.title, r.url FROM client_work_resources r JOIN client_work w ON w.id = r.work_id WHERE r.url != ''",
     "SELECT 'Отчёт проекта ' || w.title || ' за ' || m.month, m.report_url FROM client_work_months m JOIN client_work w ON w.id = m.work_id WHERE m.report_url != ''",
   ];
-  for (const parts of [[...clientParts, ...workParts], clientParts]) {
+  const creatives = "SELECT 'Креатив: ' || title || ' · ' || version AS title, asset_url AS url FROM ww_placements WHERE asset_url != ''";
+  for (const parts of [[...clientParts, ...workParts, creatives], [...clientParts, ...workParts], clientParts]) {
     try {
       const rows = await db.prepare(parts.join(' UNION ALL ')).all<{ title: string; url: string }>();
       return (rows.results || []).map((row) => ({ title: String(row.title), haystack: String(row.url || '') }));
@@ -299,7 +300,7 @@ async function refuseIfUsed(env: Env, request: Request, keys: string[], action: 
     code: 'MEDIA_IN_USE',
     usage,
     files: blocked,
-    error: `${blocked.length > 1 ? 'Файлы' : 'Файл'} ${names} использу${blocked.length > 1 ? 'ются' : 'ется'} в публикациях: ${titles}. `
+    error: `${blocked.length > 1 ? 'Файлы' : 'Файл'} ${names} использу${blocked.length > 1 ? 'ются' : 'ется'} · ${titles}. `
       + (action === 'delete' ? 'Ничего не удалено' : 'Ничего не перенесено')
       + ' — сначала замените картинку в самой публикации.',
   }, { status: 409, headers: noStore });

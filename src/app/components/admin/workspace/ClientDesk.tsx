@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import AdminOverlay from '../AdminOverlay';
 import {
   ArrowDownLeft, ArrowRight, Check, ChevronLeft, CircleUserRound,
-  Clock3, FileText, History, Layers, MessagesSquare, RefreshCw, Wallet, X,
+  FileText, History, Layers, MessagesSquare, RefreshCw, Wallet, X,
 } from 'lucide-react';
 import {
   invoiceOutstanding, invoiceReceived, invoiceReceipts, moneyGroups,
@@ -12,6 +12,7 @@ import { useDialogFocus, useDialogScrollLock } from '../../hooks/useDialogFocus'
 import { monthLabel } from '../caseFromClient';
 import { useWorkspace, type WorkspaceStore } from './useWorkspace';
 import QuickProject from './QuickProject';
+import { ClientContext } from './ClientContext';
 import { useWorkspaceGuard } from './useWorkspaceGuard';
 import { date, money } from './WorkspaceUI';
 import {
@@ -117,7 +118,6 @@ export function ClientDesk({store,clientId,workId,invoiceId,period,screen: initi
   const due = moneyGroups(pending.map(i=>({amount:invoiceOutstanding(i),currency:i.currency})));
   const got = moneyGroups(bills.filter(i=>i.status !== 'cancelled').flatMap(i=>invoiceReceipts(i)
     .filter(p=>p.day?.slice(0,7)===data?.today.slice(0,7)).map(p=>({currency:i.currency,amount:p.amount}))));
-  const nextTask = data?.tasks.find(t=>t.client_id===clientId && !t.done);
   const rows = (list: WorkInvoice[], choose: (id:number)=>void) => list.map(i=>
     <BillRow key={i.id} i={i} work={projects.find(w=>w.id===i.work_id)} open={()=>choose(i.id)}/>);
   return <AdminOverlay><div className="cd-shade" onClick={e=>{if(e.target===e.currentTarget)leave(close)}}>
@@ -139,6 +139,7 @@ export function ClientDesk({store,clientId,workId,invoiceId,period,screen: initi
           <button className="admin-button" type="button" onClick={()=>void store.load()}>Повторить</button></div>}
         {(!data || !client) && !store.error && <p role="status">{store.loading ? 'Загружаю данные…' : 'Карточка недоступна. Обновите список клиентов.'}</p>}
         {data && client && <>
+          {store.historyIncomplete && <p role="status" className="cd-notice">Загружена часть истории. Старые записи могут отсутствовать.</p>}
           {screen === 'overview' && <>
             <div className="cd-totals">
               <div><span>Получено · {monthLabel(data.today.slice(0,7))}</span>
@@ -147,10 +148,7 @@ export function ClientDesk({store,clientId,workId,invoiceId,period,screen: initi
                 {due.length ? due.map(v=><strong key={v.currency}>{money(v.amount,v.currency)}</strong>) : <strong>Нет долга</strong>}</div>
             </div>
             {pending.length>0 && <button type="button" className="admin-button admin-button--primary cd-wide" onClick={()=>pay(pending.some(i=>i.id===invoiceId)?invoiceId:undefined)}><ArrowDownLeft/>Принять оплату</button>}
-            {(client.next_touch_at || client.next_touch_text || nextTask) && <div className="cd-next">
-              <Clock3 aria-hidden/><div><small>Ближайшие действия</small>
-                {(client.next_touch_at || client.next_touch_text) && <p>{client.next_touch_text || 'Связаться'} · {date(client.next_touch_at)}</p>}
-                {nextTask && <p>{nextTask.title} · {date(nextTask.due_at)}</p>}</div></div>}
+            <ClientContext data={data} client={client} bills={bills} open={view}/>
             <h3>В работе <span>{active.length}</span></h3>
             {active.map(w=><div key={w.id} className="cd-row cd-project">
               <span><b>{w.title}</b><small>{money(w.amount,w.currency)} {w.billing==='monthly' ? 'в месяц' : 'разово'}</small></span>
@@ -214,11 +212,14 @@ function BillDetails({invoice:i,work,pay}:{invoice: WorkInvoice; work?:ClientWor
   return <>
     <h3>Счёт № {i.number || i.id}</h3>
     <p>{billTitle(i,work)}</p>
-    <div className="cd-summary">
-      <div><span>Стоимость</span><b>{money(i.amount,i.currency)}</b></div>
-      <div><span>Получено</span><b className="cd-ok">{money(paid,i.currency)}</b></div>
-      <div><span>{i.due_at ? 'К оплате до '+date(i.due_at) : 'К оплате'}</span>
-        <b>{i.status==='cancelled' ? 'Отменён' : i.status==='draft' ? 'Черновик' : i.status==='paid' ? 'Оплачен' : money(invoiceOutstanding(i),i.currency)}</b>
+    <div className="cd-summary pi-chain">
+      <div><span>Согласовано{work && <small>Текущая цена · {work.billing === 'monthly' ? 'в месяц' : 'разово'}</small>}</span>
+        <b>{work && work.status !== 'proposed' && work.status !== 'cancelled' && work.amount > 0 ? money(work.amount,work.currency) : '—'}</b></div>
+      <div><span>{i.status === 'draft' ? 'Черновик' : i.status === 'cancelled' ? 'Сумма отменённого счёта' : 'Выставлено'}
+        {i.issued_at && <small>{date(i.issued_at)}</small>}</span><b>{money(i.amount,i.currency)}</b></div>
+      <div><span>Получено<small>По этому счёту</small></span><b className="cd-ok">{money(paid,i.currency)}</b></div>
+      <div><span>Осталось{i.due_at && <small>До {date(i.due_at)}</small>}</span>
+        <b>{i.status==='cancelled' ? 'Отменён' : i.status==='draft' ? 'Черновик' : money(invoiceOutstanding(i),i.currency)}</b>
       </div>
       {i.amount>0 && <progress aria-label="Доля оплаты" value={paid} max={i.amount}/>}
     </div>

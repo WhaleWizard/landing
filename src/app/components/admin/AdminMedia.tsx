@@ -78,7 +78,7 @@ const COLLECTIONS: Array<{ value: Collection; label: string; hint: string }> = [
   { value: 'all', label: 'Все', hint: 'Все файлы выбранной папки' },
   { value: 'images', label: 'Изображения', hint: 'Только картинки' },
   { value: 'documents', label: 'Документы', hint: 'PDF, архивы и офисные файлы' },
-  { value: 'used', label: 'В публикациях', hint: 'Файлы, на которые ссылаются статьи и кейсы' },
+  { value: 'used', label: 'Используются', hint: 'В публикациях, на сайте, в CRM и креативах' },
   { value: 'unused', label: 'Без ссылок', hint: 'Файлы, которые не используются на сайте' },
 ];
 
@@ -105,7 +105,7 @@ function formatDate(iso: string): string {
   return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleDateString('ru-RU');
 }
 
-export default function AdminMedia({ password, articles, target }: { password: string; articles: Article[]; target?: import('../../../../shared/admin-workspace').WorkspaceTarget }) {
+export default function AdminMedia({ password, articles, target, onCreative }: { password: string; articles: Article[]; target?: import('../../../../shared/admin-workspace').WorkspaceTarget; onCreative?: (file:MediaFile)=>void }) {
   const [files, setFiles] = useState<MediaFile[]>([]);
   const [folderNames, setFolderNames] = useState<string[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -333,7 +333,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
     }
     const blocked = targets.filter((file) => (mediaUsage.get(file.key) || []).length > 0);
     if (blocked.length) {
-      setError(`Нельзя удалить файлы, которые используются в публикациях: ${blocked.slice(0, 3).map((file) => file.name).join(', ')}${blocked.length > 3 ? '…' : ''}`);
+      setError(`Сначала уберите ссылки на файлы. Сейчас используются ${blocked.slice(0, 3).map((file) => file.name).join(', ')}${blocked.length > 3 ? '…' : ''}`);
       return;
     }
     if (!targets.length) return;
@@ -359,7 +359,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
 
   const moveFile = async (file: MediaFile, folder: string) => {
     if ((mediaUsage.get(file.key) || []).length > 0) {
-      setError('Файл используется в публикациях: перенос изменит ссылку и картинка там сломается.');
+      setError('Файл используется. При переносе ссылка на него перестанет работать.');
       return false;
     }
     if (!(await post({ action: 'move', key: file.key, folder }))) return false;
@@ -382,7 +382,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
     let pending = targets.filter((file) => file.folder !== folder && !mediaUsage.get(file.key)?.length).map((file) => file.key);
     for (const file of targets) if (file.folder === folder) unresolved.delete(file.key);
     let detail = targets.some((file) => file.folder !== folder && mediaUsage.get(file.key)?.length)
-      ? 'Некоторые файлы используются в публикациях.' : '';
+      ? 'Некоторые файлы ещё используются.' : '';
     try {
       while (pending.length) {
         const { response, payload } = await sendMediaAction(password, { action: 'move', keys: pending, folder });
@@ -888,9 +888,9 @@ export default function AdminMedia({ password, articles, target }: { password: s
                       </AdminMeta>
                       {references.length > 0 ? (
                         <div className="media-card__used" title={references.join(', ')}>
-                          Используется: {references.length} {references.length === 1 ? 'публикация' : 'публикации'}
+                          Связей · {references.length}
                         </div>
-                      ) : <div className="media-card__free">Не используется в публикациях</div>}
+                      ) : <div className="media-card__free">Связей не найдено</div>}
                       <div className="media-card__actions">
                         {isImage && (
                           <button
@@ -919,7 +919,7 @@ export default function AdminMedia({ password, articles, target }: { password: s
                           onClick={() => void deleteFiles([file])}
                           disabled={references.length > 0 || loading || busy}
                           className="admin-button admin-button--danger w-10 p-0 disabled:cursor-not-allowed disabled:opacity-35"
-                          title={references.length > 0 ? 'Сначала уберите файл из публикаций' : 'Удалить файл'}
+                          title={references.length > 0 ? 'Сначала уберите ссылки на файл' : 'Удалить файл'}
                           aria-label={`Удалить ${file.name}`}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -996,6 +996,10 @@ export default function AdminMedia({ password, articles, target }: { password: s
             <div className="media-lightbox__foot">
               <AdminMeta>{formatSize(preview.size)} · {formatDate(preview.uploaded)}{preview.folder ? ` · папка «${preview.folder}»` : ''}</AdminMeta>
               <div className="media-lightbox__actions">
+                {onCreative && /^(image|video)\//.test(preview.contentType) && (
+                  <button className="admin-button" type="button" disabled={busy || altSaving || altDraft.trim() !== (preview.alt || '')}
+                    onClick={()=>onCreative(preview)}>Создать размещение</button>
+                )}
                 <AdminSelect
                   ariaLabel="Перенести файл в папку"
                   value={preview.folder || '__none__'}

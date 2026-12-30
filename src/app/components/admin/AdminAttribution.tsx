@@ -1,4 +1,6 @@
 import { defuseFormula } from '../../utils/adminCsv';
+import type { PlacementStat, ReceiptBreakdown } from '../../../../shared/attribution-insights';
+import RevenueSources from './RevenueSources';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, BarChart3, Coins, Download, Eye, Info, Link2, RefreshCw,
@@ -8,6 +10,8 @@ import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
 import AdminAdSpend from './AdminAdSpend';
 import AdminCampaignStats from './AdminCampaignStats';
 import AdminUtmBuilder from './AdminUtmBuilder';
+import { ChangeLog, CreativePanel } from './AdminWorkflow';
+import { useWorkspaceNavigation } from './workspace/useWorkspaceGuard';
 import { AdminBlank, AdminSectionSkeleton } from './AdminFeedback';
 import {
   ConversionCascade,
@@ -64,6 +68,8 @@ interface PeriodTotals {
 }
 
 interface AttributionResponse {
+  placements?: PlacementStat[] | null;
+  receipts?: ReceiptBreakdown | null;
   success: boolean;
   error?: string;
   code?: string;
@@ -180,13 +186,20 @@ function toCsv(dimension: DimensionResult, rows: DimensionRow[], currency: strin
   return [header, ...body].join('\n');
 }
 
-type AttributionSubTab = 'funnel' | 'campaigns' | 'utm_builder';
+type AttributionSubTab = 'funnel' | 'campaigns' | 'utm_builder' | 'placements' | 'experiments';
 
-export default function AdminAttribution({ password, onNavigate }: {
+export default function AdminAttribution({ password, onNavigate, creative }: {
+  creative?: WorkspaceTarget['creative'];
   password: string;
   onNavigate?: (target: WorkspaceTarget) => void;
 }) {
-  const [subTab, setSubTab] = useState<AttributionSubTab>('funnel');
+  const [subTab, changeTab] = useState<AttributionSubTab>(creative ? 'placements' : 'funnel');
+  const [seed, setSeed] = useState(creative);
+  const [reloadId, setReloadId] = useState(0);
+  const leave = useWorkspaceNavigation();
+  const setSubTab = (next:AttributionSubTab) => {
+    if (next!==subTab) leave(()=>{setSeed(undefined); changeTab(next);});
+  };
   const [days, setDays] = useState(30);
   const [data, setData] = useState<AttributionResponse | null>(null);
   const [selected, setSelected] = useState<DimensionKey>('page');
@@ -319,11 +332,15 @@ export default function AdminAttribution({ password, onNavigate }: {
 
           <h2 className="admin-title">
             {subTab === 'campaigns' ? <><Target aria-hidden="true" /> UTM-кампании</> :
+             subTab === 'placements' ? <><Target aria-hidden="true" /> Креативы и размещения</> :
+             subTab === 'experiments' ? <><TrendingUp aria-hidden="true" /> Журнал изменений</> :
              subTab === 'utm_builder' ? <><Link2 aria-hidden="true" /> Генератор UTM</> :
              <><BarChart3 aria-hidden="true" /> Воронка и атрибуция</>}
           </h2>
           <p className="admin-subtitle">
-            {subTab === 'campaigns'
+            {subTab === 'placements' ? 'Версия креатива, метки и показатели по дням. Расходы здесь не меняют финансы.' :
+             subTab === 'experiments' ? 'Заявки за семь полных дней до и после изменения. Сам день изменения исключён.' :
+             subTab === 'campaigns'
               ? 'Сравнивайте расходы, заявки и\u00a0выигранные сделки по\u00a0кампаниям.'
               : subTab === 'utm_builder'
               ? 'Выберите рекламную систему и посадочную страницу, затем скопируйте ссылку.'
@@ -331,7 +348,7 @@ export default function AdminAttribution({ password, onNavigate }: {
           </p>
           {data?.checkedAt && subTab === 'funnel' && <p className="admin-meta">Обновлено: {formatDate(data.checkedAt)}</p>}
         </div>
-        {subTab === 'funnel' && (
+        {(subTab === 'funnel' || subTab === 'placements') && (
           <div className="adm-attribution__controls">
           <div className="flex items-center gap-1.5 mr-1" role="group" aria-label="Быстрый выбор периода">
             {[7, 14, 30, 90].map((d) => (
@@ -341,13 +358,13 @@ export default function AdminAttribution({ password, onNavigate }: {
                 aria-label={`За ${d} дней`}
                 className={`admin-crm-chip ${days === d ? 'is-active is-primary' : ''}`}
                 aria-pressed={days === d}
-                onClick={() => selectDays(d)}
+                onClick={() => leave(()=>selectDays(d))}
               >
                 {d} дн.
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => void load()} disabled={loading} className="admin-button">
+          <button type="button" onClick={() => leave(()=>{setSeed(undefined); setReloadId(n=>n+1); void load();})} disabled={loading} className="admin-button">
             <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
             {loading ? 'Считаю…' : 'Обновить'}
           </button>
@@ -396,7 +413,15 @@ export default function AdminAttribution({ password, onNavigate }: {
           <Link2 className="w-3.5 h-3.5 inline-block mr-1.5" aria-hidden="true" />
           Генератор UTM
         </button>
+        {(['placements','experiments'] as const).map(key=>
+          <button type="button" key={key} role="tab" aria-selected={subTab===key}
+            tabIndex={subTab===key?0:-1} className={`admin-crm-chip ${subTab===key?'is-active is-primary':''}`}
+            onClick={()=>setSubTab(key)}>{key==='placements'?'Креативы':'Изменения'}</button>)}
       </div>
+      {subTab==='placements' && <CreativePanel key={days+'-'+reloadId} password={password} days={days} seed={seed}
+        onSaved={()=>{setSeed(undefined);refreshAfterSpend();}}
+        stats={loading || error || data?.days!==days ? null : data?.placements} />}
+      {subTab==='experiments' && <ChangeLog password={password}/>}
 
       {subTab === 'campaigns' && <AdminCampaignStats password={password} />}
 
@@ -521,6 +546,9 @@ export default function AdminAttribution({ password, onNavigate }: {
               <p>Проверьте блок «Рекламные расходы» ниже.</p>
             </div>
           )}
+
+          <RevenueSources key={data.days} report={data.receipts} password={password} onNavigate={onNavigate}
+            disabled={loading || Boolean(error) || data.days !== days} onRefresh={refreshAfterSpend} />
 
           <section className="admin-panel adm-card orbit-trend">
               <header className="adm-card__head">

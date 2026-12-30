@@ -1,0 +1,68 @@
+/* Контекст клиента и расчёты из действующих данных проекта. */
+.admin-root .pi-details {
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid var(--adm-border-subtle);
+  background: var(--adm-surface-subtle);
+  color: var(--adm-text-primary);
+  font-size: 14px;
+}
+.admin-root .pi-details summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.admin-root .pi-details summary::-webkit-details-marker { display: none; }
+.admin-root .pi-details summary > span { color: var(--adm-text-secondary); font-size: 13px; font-weight: 500; }
+.admin-root .pi-details summary:hover { color: var(--adm-primary-strong); }
+.admin-root .pi-details summary .lucide-chevron-down { margin-inline-start: auto; }
+.admin-root .pi-details[open] > summary .lucide-chevron-down { transform: rotate(180deg); }
+.admin-root .pi-details > div { display: grid; gap: 14px; padding: 14px; border-top: 1px solid var(--adm-border-subtle); }
+.admin-root :is(.pi-details,.pi-bar) svg { width: 16px; height: 16px; flex: none; color: var(--adm-primary); }
+.admin-root .cd-desk .cd-summary.pi-chain small { font-size: 13px; margin: 2px 0 0; color: var(--adm-text-secondary); }
+.admin-root .cd-summary.pi-chain b { text-align: right; }
+.admin-root .pi-next b { color: var(--adm-danger); }
+.admin-root .pi-next p { overflow-wrap: anywhere; }
+.admin-root .pi-previous .cd-row { padding-block: 0; border-bottom: 0; }
+.admin-root .pi-previous .cd-row > span { flex: 1; }
+.admin-root .pi-previous .cd-row > svg { flex: none; }
+.admin-root .pi-filter {
+  display: flex; align-items: start; gap: 12px; flex-wrap: wrap; padding-top: 14px; margin-top: 14px;
+  border-top: 1px solid var(--adm-border-subtle);
+}
+.admin-root .pi-filter .admin-button { min-height: 38px; }
+.admin-root .pi-filter .pi-campaign { flex: 1 1 320px; }
+.admin-root .pi-campaign > summary { padding-block: 8px; }
+.admin-root .pi-await { display: grid; gap: 4px; padding-top: 8px; font-size: 13px; color: var(--adm-text-secondary); }
+.admin-root .pi-await > span { overflow-wrap: anywhere; white-space: normal; }
+.admin-root .pi-await > span:first-child { color: var(--adm-primary-strong); }
+.admin-root .pi-bar { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; }
+.admin-root .pi-bar > *, .admin-root .pi-details > div > * { min-width: 0; overflow-wrap: anywhere; }
+.admin-root .pi-bar :is(.ws-text-button,.admin-meta) { display: inline-flex; align-items: center; gap: 7px; overflow-wrap: anywhere; }
+.admin-root .pi-bar .admin-select-trigger { width: auto; max-width: 100%; min-width: min(180px,100%); }
+.admin-root .pi-group { display: grid; gap: 14px; min-width: 0; }
+.admin-root .pi-figures {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,156px),1fr));
+  border: 1px solid var(--adm-border-subtle); border-radius: 12px; background: var(--adm-surface-subtle);
+  column-gap: 14px; row-gap: 10px; padding: 14px 16px; margin: 0;
+}
+.admin-root .pi-figures dt { color: var(--adm-text-secondary); font-size: 13px; }
+.admin-root .pi-figures dd { margin: 4px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.admin-root .pi-geo-row { display: grid; align-items: end; grid-template-columns: minmax(140px,2fr) repeat(4,minmax(92px,1fr)) 40px; gap: 12px; }
+.admin-root .pi-geo-row .admin-input { min-width: 0; font-variant-numeric: tabular-nums; }
+.admin-root .pi-geo-row .admin-field { gap: 6px; }
+.admin-root .pi-geo-row .admin-button { min-width: 0; padding-inline: 6px; min-height: 40px; }
+.admin-root .pi-geo .pi-bar { justify-content: space-between; }
+.admin-root .pi-geo [role=alert] { color: var(--adm-danger); }
+.admin-root .pi-packages .admin-button { white-space: normal; text-align: left; }
+.admin-root .pi-packages .admin-hint { margin: 0; }
+@media(max-width: 990px) {
+  .admin-root .pi-geo-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .admin-root .pi-geo-row .admin-field:first-child { grid-column: 1/-1; }
+  .admin-root .pi-geo-row + .pi-geo-row { padding-top: 14px; border-top: 1px solid var(--adm-border-subtle); }
+}

@@ -213,6 +213,145 @@ function insertLead(sqlite, fields = {}) {
   return Number(info.lastInsertRowid);
 }
 
+test('insights · поступления подтверждаются по одной оплате, без дублей и смешения валют', async (t) => {
+  t.after(installMemoryCache());
+  const sqlite = freshDatabase();
+  t.after(() => sqlite.close());
+  const funnel = await harness('functions/api/admin/attribution.ts',{sqlite});
+  const links = await harness('functions/api/admin/receipt-source.ts',{sqlite});
+  const placement = randomUUID();
+  sqlite.prepare(`INSERT INTO ww_placements (id,scope,title,version,source,medium,campaign,content)
+    VALUES (?,'own','Ролик','1','Meta','cpc','Launch','Video')`).run(placement);
+  const tags = {utm_source:'Meta',utm_medium:'cpc',utm_campaign:'Launch',utm_content:'Video',
+    marketing_consent:1,quality:'target',created_at:sqlDateTime(daysAgo(2))};
+  const lead = insertLead(sqlite,tags);
+  insertLead(sqlite,{...tags,utm_content:'video'});
+  insertLead(sqlite,{...tags,submissions_count:2});
+  insertLead(sqlite,{...tags,utm_campaign:'{{campaign.name}}'});
+  insertLead(sqlite,{...tags,marketing_consent:0});
+  insertLead(sqlite,{...tags,deleted_at:sqlDateTime(daysAgo(1))});
+  const client = sqlite.prepare("INSERT INTO clients (name,lead_id) VALUES ('Локальный тест',?)").run(lead).lastInsertRowid;
+  const bill = sqlite.prepare("INSERT INTO invoices (client_id,number,amount,currency,status) VALUES (?,?,1000,?,'issued')");
+  const invoice = bill.run(client,'A-1','USD').lastInsertRowid;
+  const other = bill.run(null,'B-1','EUR').lastInsertRowid;
+  const receive = sqlite.prepare('INSERT INTO invoice_payments(invoice_id,amount_cents,paid_on,request_key) VALUES(?,?,?,?)');
+  const day = sqlDate(daysAgo(1));
+  receive.run(invoice,10000,day,randomUUID());
+  receive.run(invoice,7000,day,randomUUID());
+  receive.run(invoice,2000,sqlDate(daysAgo(4)),randomUUID()); // раньше заявки
+  receive.run(invoice,1500,null,randomUUID());
+  receive.run(invoice,5000,sqlDate(daysAgo(45)),randomUUID());
+  receive.run(other,9300,day,randomUUID());
+  const snapshot = () => sqlite.prepare('SELECT * FROM invoice_payments ORDER BY id').all();
+  const ledger = snapshot();
+  const read = async () => {
+    const {status,payload} = await funnel.get({days:7});
+    assert.equal(status,200,payload.error);
+    assert.ok(payload.receipts?.ready);
+    return payload;
+  };
+  const initial = await read();
+  assert.equal(initial.placements.length,1, 'без чужих и не зарегистрированных меток');
+  const stat = (report) => report.placements.find(row => row.content === 'Video');
+  assert.deepEqual(stat(initial),{source:'Meta',medium:'cpc',campaign:'Launch',content:'Video',leads:1,qualified:1,receipts:null});
+  assert.equal(initial.receipts.undated,1);
+  assert.deepEqual(initial.receipts.totals,[{currency:'EUR',cents:9300,matched:0},{currency:'USD',cents:19000,matched:0}]);
+  assert.equal(initial.receipts.candidates.length,2);
+  const candidate = initial.receipts.candidates.find(c => c.cents === 10000);
+  assert.ok(candidate);
+  const link = {...candidate,action:'link'};
+  assert.equal((await links.post({...link,cents:9900})).status,409);
+  assert.equal((await links.post({...link,revision:-1})).status,400);
+  assert.equal((await links.post(link)).status,200);
+  assert.equal((await links.post(link)).status,409);
+  const matched = await read();
+  assert.deepEqual(matched.receipts.sources,[{source:'Meta',currency:'USD',cents:10000}]);
+  assert.deepEqual(stat(matched).receipts,[{currency:'USD',cents:10000}]);
+  assert.equal(matched.receipts.totals[1].matched,10000);
+  const undo = {...matched.receipts.candidates.find(c => c.confirmed),action:'unlink'};
+  assert.equal((await links.post(undo)).status,200);
+  assert.equal((await links.post(link)).status,409);
+  assert.deepEqual((await read()).receipts.sources,[]);
+  const latest = {...(await read()).receipts.candidates.find(c => c.cents === 10000),action:'link'};
+  assert.equal((await links.post(latest)).status,200);
+  assert.deepEqual(snapshot(),ledger);
+  sqlite.prepare('UPDATE leads SET marketing_consent=0 WHERE id=?').run(lead);
+  assert.deepEqual((await read()).receipts.sources,[]);
+  sqlite.prepare('UPDATE leads SET marketing_consent=1,utm_medium=? WHERE id=?').run('CPC',lead);
+  assert.deepEqual((await read()).receipts.candidates,[]);
+  sqlite.prepare('UPDATE leads SET utm_medium=? WHERE id=?').run('cpc',lead);
+  sqlite.prepare('UPDATE ww_placements SET archived=1 WHERE id=?').run(placement);
+  assert.deepEqual((await read()).receipts.sources,[]);
+  sqlite.prepare('UPDATE ww_placements SET archived=0 WHERE id=?').run(placement);
+  sqlite.prepare("UPDATE invoice_payments SET voided_at=datetime('now') WHERE id=?").run(candidate.paymentId);
+  const afterVoid = await read();
+  assert.equal(afterVoid.receipts.totals[1].cents,9000);
+  assert.deepEqual(afterVoid.receipts.sources,[]);
+  sqlite.exec('DROP TABLE ww_receipt_links');
+  const beforeMigration = (await funnel.get({days:7})).payload;
+  assert.equal(beforeMigration.receipts.ready,false);
+  assert.equal(beforeMigration.receipts.totals[1].cents,9000);
+  assert.equal((await links.post(link)).status,503);
+  sqlite.exec('DROP TABLE ww_ad_days; DROP TABLE ww_placements; DROP TABLE ww_experiments;');
+  const legacy = await funnel.get({days:7});
+  assert.equal(legacy.status,200);
+  assert.equal(legacy.payload.placements,null);
+  assert.equal(legacy.payload.receipts.ready,false);
+  assert.equal(legacy.payload.receipts.totals[1].cents,9000);
+  for (const name of ['content-stats','crm-analytics']) {
+    const api = await harness('functions/api/admin/' + name + '.ts',{sqlite});
+    assert.equal((await api.get()).status,200);
+  }
+});
+
+test('insights · остановившиеся сделки и длительность обработки учитывают дату этапа и закрытие', async (t) => {
+  t.after(installMemoryCache());
+  const crm = await harness('functions/api/admin/crm-analytics.ts');
+  const {sqlite} = crm;
+  t.after(() => sqlite.close());
+  const start = daysAgo(20);
+  const record = (stage,seconds,extra = {}) => insertLead(sqlite,{
+    pipeline_stage:stage,created_at:sqlDateTime(start),pipeline_changed_at:sqlDateTime(start),
+    first_response_at:seconds == null ? null : sqlDateTime(new Date(start.getTime() + seconds * 1000)),...extra,
+  });
+  const late = record('proposal',900,{next_action_at:sqlDateTime(daysAgo(1))});
+  record('won',900);
+  record('lost',901);
+  record('won',3600);
+  record('lost',3601);
+  record('won',-30);
+  record('archived',10);
+  record('proposal',3601,{deleted_at:sqlDateTime(daysAgo(3))});
+  record('new',null,{pipeline_changed_at:sqlDateTime(daysAgo(2))});
+  const {status,payload} = await crm.get();
+  assert.equal(status,200,payload.error);
+  assert.equal(payload.health.stale,1);
+  assert.equal(payload.stalled[0].id,late);
+  assert.equal(payload.stalled[0].overdue,1);
+  assert.deepEqual(payload.speed,[
+    {bucket:-1,total:2,closed:1,won:1},
+    {bucket:0,total:2,closed:1,won:1},
+    {bucket:1,total:2,closed:2,won:1},
+    {bucket:2,total:1,closed:1,won:0},
+  ]);
+});
+
+test('insights · органический вход и отправка на статье считаются раздельно', async (t) => {
+  t.after(installMemoryCache());
+  const api = await harness('functions/api/admin/content-stats.ts');
+  const {sqlite} = api;
+  t.after(() => sqlite.close());
+  const entry = {google_organic_landing_path:'/blog/video',marketing_consent:1};
+  ['/', '/blog/another', '/cases/video/', ''].forEach(page_path => insertLead(sqlite,{...entry,page_path}));
+  insertLead(sqlite,{...entry,marketing_consent:0,page_path:'/blog/video'});
+  insertLead(sqlite,{...entry,deleted_at:sqlDateTime(new Date()),page_path:'/blog/video'});
+  insertLead(sqlite,{...entry,created_at:sqlDateTime(daysAgo(100)),page_path:'/blog/video'});
+  const {status,payload} = await api.get({days:7});
+  assert.equal(status,200,payload.error);
+  assert.deepEqual(payload.entries,[{slug:'video',total:4,here:1,elsewhere:2,unknown:1}]);
+  assert.equal(payload.pages.find(page => page.slug === 'video').leads,2);
+});
+
 test('массовый этап сохраняет ревизии, CRM-метки и аудит, повтор не создаёт новые записи', async (t) => {
   t.after(installMemoryCache());
   const sqlite = freshDatabase();

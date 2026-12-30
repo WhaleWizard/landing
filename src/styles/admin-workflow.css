@@ -1,0 +1,80 @@
+/* Shared rhythm for the records under Attribution and the rules preview. */
+.admin-root :is(.wf-flow,.wf-panel) {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.admin-root .wf-panel {
+  padding: clamp(16px,1.3vw,24px);
+  color: var(--adm-text-primary);
+}
+.admin-root .wf-panel h3 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.admin-root .wf-panel p { white-space: pre-line; line-height: 1.5; }
+.admin-root .wf-panel :is(.admin-meta,h3) + * { margin-top: 6px; }
+.admin-root :is(.wf-header,.wf-row) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+.admin-root .wf-header { justify-content:space-between; gap:16px; }
+.admin-root .wf-header > div:first-child { flex:1 1 280px; min-width:0; }
+.admin-root .wf-row > .admin-input { flex:1 1 230px; max-width:100%; min-width:0; }
+.admin-root .wf-row > select { width:auto; }
+.admin-root .wf-fields {
+  display:grid;
+  align-items:center;
+  gap:16px 20px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  min-width:0;
+  border:0;
+  padding:0;
+}
+.admin-root .wf-fields label {
+  display:grid;
+  gap:7px;
+  font-size:14px;
+  font-weight:550;
+  min-width:0;
+  color:var(--adm-text-secondary);
+}
+.admin-root .wf-fields .admin-input { min-width:0; width:100%; font-weight:400; }
+.admin-root .wf-wide { grid-column:1/-1; }
+.admin-root .wf-metrics {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));
+  gap:16px;
+  padding:16px 0;
+  border-block:1px solid var(--adm-border-subtle);
+}
+.admin-root .wf-metrics span { color:var(--adm-text-secondary); font-size:13px; }
+.admin-root .wf-metrics strong { display:block; font-size:18px; font-variant-numeric:tabular-nums; margin-top:5px; }
+.admin-root .wf-error { color:var(--adm-danger); }
+.admin-root .wf-events { max-height:380px; overflow:auto; }
+.admin-root .wf-events button {
+  display:grid;
+  align-items:center;
+  width:100%;
+  text-align:left;
+  grid-template-columns:100px minmax(90px,1fr) minmax(140px,3fr) 22px;
+  gap:12px;
+  padding:13px 8px;
+  border-top:1px solid var(--adm-border-subtle);
+  font-size:14px;
+}
+.admin-root .wf-events button:hover { background:var(--adm-surface-subtle); }
+.admin-root .wf-events time { color:var(--adm-text-secondary); }
+@media(max-width:720px) {
+  .admin-root .wf-fields { grid-template-columns:minmax(0,1fr); }
+  .admin-root .wf-events button { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
+}

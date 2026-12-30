@@ -160,7 +160,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     let clients: unknown[] = [];
     try {
       const rows = await db.prepare(
-        `SELECT id, name, status, retainer_amount, retainer_currency, billing_day
+        `SELECT id, name, status, started_at, retainer_amount, retainer_currency, billing_day${connectedWorkspace ? ', relationship_type' : ''}
          FROM clients ORDER BY name COLLATE NOCASE`,
       ).all();
       clients = rows.results || [];
@@ -174,7 +174,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       invoices,
       connectedWorkspace,
       historyFrom: since,
-      work: connectedWorkspace ? (await db.prepare('SELECT id,client_id,title,status,billing,amount,currency FROM client_work ORDER BY title').all()).results || [] : [],
+      work: connectedWorkspace ? (await db.prepare('SELECT id,client_id,title,status,billing,amount,currency,billing_day FROM client_work ORDER BY title').all()).results || [] : [],
       expenses: expenses.results || [],
       timeEntries: times.results || [],
       clients,

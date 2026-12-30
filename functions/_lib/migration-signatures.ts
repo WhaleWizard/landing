@@ -454,4 +454,25 @@ export const MIGRATION_SIGNATURES: readonly MigrationSignature[] = [
     indexes: [],
     triggers: ['payment_void_sync', 'invoice_amount_sync'],
   },
+  {
+    file: '0055_workflow.sql',
+    tables: ['ww_placements', 'ww_ad_days', 'ww_experiments'],
+    columns: {},
+    indexes: ['ww_placements_project', 'ww_experiments_day'],
+    triggers: [],
+  },
+  {
+    file: '0056_receipt_links.sql',
+    tables: ['ww_receipt_links'],
+    columns: {},
+    indexes: ['idx_ww_receipt_lead', 'idx_ww_receipt_placement'],
+    triggers: [],
+  },
+  {
+    file: '0057_contract_changes.sql',
+    tables: ['ww_contract_changes'],
+    columns: {},
+    indexes: ['idx_ww_contract_client', 'idx_ww_contract_work'],
+    triggers: ['ww_project_terms', 'ww_client_terms'],
+  },
 ];

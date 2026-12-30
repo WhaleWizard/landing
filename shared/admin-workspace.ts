@@ -146,7 +146,8 @@ export interface WorkspaceData {
   };
 }
 export type WorkspaceTarget = {
-  section: "projects" | "clients" | "finance" | "planner" | "leads" | "media";
+  section: "projects" | "clients" | "finance" | "planner" | "leads" | "media" | "attribution";
+  creative?: {url:string; name:string};
   clientId?: number;
   workId?: number;
   invoiceId?: number;

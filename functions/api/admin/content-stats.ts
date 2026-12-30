@@ -5,6 +5,7 @@ import { getLeadsColumns, hasLeadSoftDelete } from '../../_lib/leads';
 import { localTodayIsoFromOffset, sqliteLocalModifier, timezoneOffsetFromRequest } from '../../_lib/local-day';
 import { enforceRateLimit } from '../../_lib/rate-limit';
 import type { Env } from '../../_lib/types';
+import type { ArticleEntry } from '../../../shared/attribution-insights';
 
 const noStore = { 'Cache-Control': CACHE_CONTROL.noStore };
 
@@ -33,12 +34,8 @@ function publicationSlug(path: string): string | undefined {
   return /^\/(?:blog|cases)\/([^/]+)\/?$/.exec(path.split(/[?#]/, 1)[0])?.[1];
 }
 
-/**
- * Сколько трафика и заявок принесла каждая публикация. Данные для этого уже
- * есть — у заявки хранится страница входа, а у страницы дневные просмотры,
- * но нигде не сводились вместе. Без этой связки нельзя сказать, какой
- * материал окупается, а какой просто занимает место.
- */
+/** page_path is the submission page. Only the stored Google organic signal
+ * establishes a landing page. A lead can appear in both views. */
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const rateLimited = await enforceRateLimit(request, 'admin');
   if (rateLimited) return rateLimited;
@@ -94,6 +91,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
     let leadsAvailable = false;
     let consentAvailable = false;
+    let entries: ArticleEntry[] | null = null;
     if (hasLeads) {
       const columns = await getLeadsColumns(db);
       leadsAvailable = columns.has('page_path') && columns.has('created_at');
@@ -104,6 +102,27 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         const localWindow = `date(${timeColumn}, ?) BETWEEN date(?, ?) AND ?`;
         const utcWindow = `date(${timeColumn}) BETWEEN date(?, ?) AND ?`;
         const localParams = [localModifier, localToday, modifier, localToday];
+        if (consentAvailable && columns.has('google_organic_landing_path')) {
+          const paths = await db.prepare(`
+            SELECT google_organic_landing_path AS landing, page_path AS destination, count(*) AS leads
+            FROM leads WHERE ${activeCond} AND ${localWindow} AND marketing_consent = 1
+              AND (google_organic_landing_path LIKE '/blog/%' OR google_organic_landing_path LIKE '/cases/%')
+            GROUP BY google_organic_landing_path, page_path
+          `).bind(...localParams).all<{landing: string; destination: string | null; leads: number}>();
+          const bySlug = new Map<string, ArticleEntry>();
+          for (const row of paths.results ?? []) {
+            const slug = publicationSlug(row.landing);
+            if (!slug) continue;
+            const entry = bySlug.get(slug) ?? {slug,total:0,here:0,elsewhere:0,unknown:0};
+            entry.total += row.leads;
+            const path = row.destination || '';
+            if (!/^\/(?!\/)/.test(path)) entry.unknown += row.leads;
+            else if (publicationSlug(path) === slug) entry.here += row.leads;
+            else entry.elsewhere += row.leads;
+            bySlug.set(slug,entry);
+          }
+          entries = paths.results ? [...bySlug.values()].sort((a,b) => b.total - a.total || a.slug.localeCompare(b.slug)) : null;
+        }
         const utcParams = [utcToday, modifier, utcToday];
         const eligible = consentAvailable ? `marketing_consent = 1 AND ${utcWindow}` : '';
         const rows = await db.prepare(`
@@ -141,6 +160,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       success: true,
       days,
       pages,
+      entries,
       coverage: { pageStats: hasPageStats, leads: leadsAvailable, consent: consentAvailable },
       notes: [
         'Все заявки считаются по местным датам. Конверсия сравнивает просмотры и заявки с согласием на маркетинговые cookie за одинаковые дни UTC.',

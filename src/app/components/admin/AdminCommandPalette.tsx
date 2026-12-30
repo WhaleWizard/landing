@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
-import { Search, X } from 'lucide-react';
+import { Briefcase, FileText, Search, UserRound, X } from 'lucide-react';
+import type { DirectoryEntry } from '../../../../shared/admin-workflow';
+import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
 
 /**
  * Командная палитра админки: одно окно вместо блужданий по сайдбару.
@@ -37,12 +39,14 @@ export interface AdminCommandGroup {
 }
 
 interface AdminCommandPaletteProps {
+  password?: string;
+  onNavigate?: (target: WorkspaceTarget) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groups: AdminCommandGroup[];
 }
 
-export default function AdminCommandPalette({ open, onOpenChange, groups }: AdminCommandPaletteProps) {
+export default function AdminCommandPalette({ open, onOpenChange, groups, password, onNavigate }: AdminCommandPaletteProps) {
   const [search, setSearch] = useState('');
   // Куда вернуть фокус после закрытия. Radix отдаёт его элементу-триггеру, а
   // здесь триггера нет: палитру открывают кнопкой из шапки и с Ctrl+K из
@@ -75,7 +79,45 @@ export default function AdminCommandPalette({ open, onOpenChange, groups }: Admi
   }, [open]);
 
   const hasQuery = search.trim() !== '';
-  const visibleGroups = groups
+  const [entries,setEntries] = useState<DirectoryEntry[]>([]);
+  const [directoryStatus,setDirectoryStatus] = useState('');
+  useEffect(() => {
+    setEntries([]);
+    setDirectoryStatus('');
+    if (!open || !hasQuery || !onNavigate || password === undefined) return;
+    const controller = new AbortController();
+    setDirectoryStatus('Ищу в CRM…');
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/admin/workflow?view=directory', {
+          headers: {'X-Admin-Password': password}, cache:'no-store', signal:controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok || !Array.isArray(result.entries)) throw new Error();
+        if (!controller.signal.aborted) { setEntries(result.entries); setDirectoryStatus(''); }
+      } catch {
+        if (!controller.signal.aborted) setDirectoryStatus('Поиск в CRM временно недоступен.');
+      }
+    },150);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  },[hasQuery,open,password,onNavigate]);
+  const terms = search.trim().toLocaleLowerCase('ru').split(/\s+/);
+  const directory: AdminCommandGroup = {heading:'Клиенты, проекты и счета',items:[]};
+  if (hasQuery && onNavigate) {
+    for (const entry of entries) {
+      const {kind,id,name,detail,client_id} = entry;
+      const hint = kind==='invoice' ? 'Счёт' : kind==='client' ? 'Клиент' : 'Проект';
+      const label = [name || '№'+id, detail!==name && detail].filter(Boolean).join(' · ');
+      const searchText = [label,hint,'№'+id,kind==='invoice'?'счет':''].join(' ').trim();
+      if (!terms.every(word=>searchText.toLocaleLowerCase('ru').includes(word))) continue;
+      const target: WorkspaceTarget = kind==='invoice' ? {section:'finance',invoiceId:id,clientId:client_id ?? undefined}
+        : kind==='client' ? {section:'clients',clientId:id} : {section:'projects',workId:id};
+      directory.items.push({ id:kind+id, label, hint: hint+' №'+id, searchText, run:()=>onNavigate(target),
+        icon:kind==='invoice'?<FileText/>:kind==='client'?<UserRound/>:<Briefcase/> });
+      if (directory.items.length>=12) break;
+    }
+  }
+  const visibleGroups = [...groups,directory]
     .map((group) => (
       !hasQuery && group.emptyQueryLimit ? { ...group, items: group.items.slice(0, group.emptyQueryLimit) } : group
     ))
@@ -109,13 +151,13 @@ export default function AdminCommandPalette({ open, onOpenChange, groups }: Admi
               <Command.Input
                 value={search}
                 onValueChange={setSearch}
-                placeholder="Куда перейти или что сделать?"
+                placeholder="Раздел, клиент, проект или номер счёта"
               />
               <Dialog.Close asChild><button type="button" className="admin-cmdk-close" aria-label="Закрыть поиск"><X aria-hidden="true" /></button></Dialog.Close>
             </div>
             <Command.List className="admin-cmdk__list">
               <Command.Empty className="admin-cmdk__empty">
-                Ничего не нашлось. Попробуйте другое слово — например «заявки» или «скорость».
+                {directoryStatus || 'Ничего не нашлось. Уточните название или номер.'}
               </Command.Empty>
               {visibleGroups.map((group) => (
                 <Command.Group key={group.heading} heading={group.heading} className="admin-cmdk__group">

@@ -1,4 +1,6 @@
 import type { WorkspaceTarget } from '../../../../shared/admin-workspace';
+import type { ResponseGroup, StalledLead } from '../../../../shared/attribution-insights';
+import '../../../styles/admin-attribution-insights.css';
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, ArrowRight, Wallet, CalendarClock, CircleDollarSign, Clock3, Gauge,
@@ -16,6 +18,8 @@ interface StageRow {
 }
 
 interface AnalyticsResponse {
+  stalled?: StalledLead[] | null;
+  speed?: ResponseGroup[] | null;
   success?: boolean;
   error?: string;
   migration?: string;
@@ -338,15 +342,15 @@ export default function CrmAnalytics({ password, refreshToken, onNavigate }: {
         />
         <StatTile
           icon={<Timer aria-hidden="true" />}
-          title="Первый ответ"
+          title="Первое действие в CRM"
           value={data.firstResponse?.averageMinutes === null || data.firstResponse?.averageMinutes === undefined
             ? '—'
             : data.firstResponse.averageMinutes < 60
               ? `${formatNumber(Math.round(data.firstResponse.averageMinutes))} мин`
               : `${formatNumber(Math.round(data.firstResponse.averageMinutes / 6) / 10)} ч`}
           detail={data.firstResponse?.available
-            ? `По заявкам с ответом · ${formatNumber(data.firstResponse.answered)}.`
-            : 'Нужна миграция 0025 — до неё время первого ответа не фиксируется.'}
+            ? `По смене этапа за всё время · ${formatNumber(data.firstResponse.answered)}.`
+            : 'Для расчёта нужна миграция 0025.'}
           tone={data.firstResponse?.available ? 'default' : 'muted'}
         />
         <StatTile
@@ -384,6 +388,57 @@ export default function CrmAnalytics({ password, refreshToken, onNavigate }: {
           </div>
         </div>
       </section>
+
+      {(data.stalled !== undefined || data.speed !== undefined) && (
+        <div className="attr-insights__pair">
+          <section className="admin-panel adm-card attr-insights">
+            <header className="adm-card__head">
+              <h3 className="admin-card-title"><Clock3 aria-hidden="true" /> Сделки без движения</h3>
+              <p className="admin-hint">Открыты на одном этапе больше {health?.staleDays ?? 14} дней. Сначала просроченные шаги.</p>
+            </header>
+            {!data.stalled ? <p className="admin-hint">Нет данных о смене этапов.</p> : data.stalled.length === 0
+              ? <p className="admin-hint">Таких сделок сейчас нет.</p>
+              : <div>
+                {data.stalled.map(row => (
+                  <button key={row.id} type="button" className="attr-insights__deal" disabled={!onNavigate}
+                    onClick={() => onNavigate?.({section:'leads',leadId:row.id})}>
+                    <span><strong>{row.name || 'Заявка №' + row.id}</strong>
+                      <small>{STAGE_LABELS[row.stage] || row.stage} · {row.days} дн.</small></span>
+                    <span className={row.overdue ? 'attr-insights__late' : ''}>
+                      {row.next ? (row.overdue ? 'Просрочено · ' : 'Шаг · ') + row.next.split('-').reverse().join('.') : 'Нет даты шага'}
+                    </span>
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                ))}
+                {Number(health?.stale) > data.stalled.length && <p className="admin-hint">Показано {data.stalled.length} из {health?.stale}.</p>}
+              </div>}
+          </section>
+          <section className="admin-panel adm-card attr-insights">
+            <header className="adm-card__head">
+              <h3 className="admin-card-title"><Timer aria-hidden="true" /> Первое действие в CRM и сделки</h3>
+              <p className="admin-hint">За 90 полных дней без архива. Считаем время до отметки контакта, обсуждения или предложения. Фактическое время сообщения клиенту неизвестно.</p>
+            </header>
+            {!data.speed ? <p className="admin-hint">Для расчёта нужна миграция 0025.</p> : data.speed.length === 0
+              ? <p className="admin-hint">За этот период заявок нет.</p>
+              : <>
+                <div className="attr-insights__speed">
+                  <div><span>До отметки</span><span>Заявки</span><span>Выиграно из закрытых</span></div>
+                  {([0,1,2,-1]).map(bucket => {
+                    const group = data.speed?.find(item => item.bucket === bucket);
+                    if (!group) return null;
+                    const rate = group.closed ? 100 * group.won / group.closed : null;
+                    return <div key={bucket}>
+                      <strong>{['До 15 мин','Свыше 15 мин до 1 ч','Больше 1 ч'][bucket] ?? 'Нет отметки'}</strong>
+                      <span>{formatNumber(group.total)}</span>
+                      <span>{group.won} из {group.closed} · <b>{formatPercent(rate)}</b></span>
+                    </div>;
+                  })}
+                </div>
+                <p className="admin-hint">Доля побед считается только по закрытым сделкам. На малых выборках сравнение ненадёжно.</p>
+              </>}
+          </section>
+        </div>
+      )}
 
       <div className="crm-analytics__grid">
         <section className="admin-panel adm-card">

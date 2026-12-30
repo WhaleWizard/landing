@@ -1495,6 +1495,23 @@ test('F-009: медиатека считает использование по �
   assert.ok(!bucket.objects.has(free));
 });
 
+test('CMS Media: оригинал креатива защищён от удаления и переноса вместе с копиями', async (t) => {
+  t.after(installMemoryCache());
+  const sqlite = freshDatabase();
+  const bucket = new FakeBucket();
+  const key = 'uploads/2026-09-23/ad.webp';
+  await bucket.put(key,new Uint8Array(3),{httpMetadata:{contentType:'image/webp'}});
+  sqlite.prepare("INSERT INTO ww_placements(id,scope,asset_url,title,version,source,medium,campaign,content) VALUES('qa','own',?,'Тест','v1','meta','paid','a','v1')").run(R2_HOST+'/'+key);
+  const env = { ADMIN_PASSWORD, BUCKET: bucket, R2_PUBLIC_HOST: R2_HOST, DB: new D1Database(sqlite), USE_D1_ARTICLES: 'true' };
+  const list = await mediaCall(env, {method:'GET'});
+  assert.deepEqual(list.payload.files.find(f=>f.key===key).usage,['Креатив: Тест · v1']);
+  for (const action of ['delete','move']) {
+    const result = await mediaCall(env,{body:{action,keys:[key],key,folder:'archive'}});
+    assert.equal(result.payload.code,'MEDIA_IN_USE');
+    assert.ok(bucket.objects.has(key));
+  }
+});
+
 test('CMS Media: медиатека находит ссылки в разделах сайта (site_sections) и блокирует их удаление', async (t) => {
   t.after(installMemoryCache());
   const sqlite = freshDatabase();

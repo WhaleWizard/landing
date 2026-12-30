@@ -3,6 +3,8 @@ import { Eye, Inbox, Info, Pencil, RefreshCw, TrendingUp } from 'lucide-react';
 import { AdminBlank, AdminSectionSkeleton } from './AdminFeedback';
 import { formatNumber, formatPercent } from './AttributionCharts';
 import type { Article } from '../hooks/useArticlesApi';
+import type { ArticleEntry } from '../../../../shared/attribution-insights';
+import '../../../styles/admin-attribution-insights.css';
 
 interface PageRow {
   slug: string;
@@ -16,6 +18,7 @@ interface StatsResponse {
   error?: string;
   days?: number;
   pages?: PageRow[];
+  entries?: ArticleEntry[] | null;
   coverage?: { pageStats: boolean; leads: boolean; consent: boolean };
   notes?: string[];
 }
@@ -112,6 +115,13 @@ export default function ContentPerformance({
   ), [rows]);
 
   const shown = expanded ? rows : rows.slice(0, 5);
+  const entries = useMemo(() => {
+    const bySlug = new Map(articles.map(article => [article.slug,article]));
+    return data?.entries?.flatMap(entry => {
+      const article = bySlug.get(entry.slug);
+      return article ? [{article,...entry}] : [];
+    });
+  }, [articles,data]);
   const coverage = data?.coverage;
   const missing = [
     coverage && !coverage.pageStats && 'просмотры',
@@ -124,7 +134,7 @@ export default function ContentPerformance({
       <header className="adm-card__head adm-card__head--row">
         <div>
           <h3 className="admin-card-title"><TrendingUp aria-hidden="true" /> Статистика публикаций</h3>
-          <p className="admin-hint">Просмотры, заявки и конверсия за последние {data?.days ?? 90} дней.</p>
+          <p className="admin-hint">Просмотры и отправки форм на страницах публикаций за последние {data?.days ?? 90} дней.</p>
         </div>
         <button type="button" className="admin-button admin-button--quiet admin-button--compact" aria-label="Обновить статистику публикаций" title="Обновить статистику публикаций" onClick={() => void load(true)} disabled={loading}>
           <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
@@ -142,13 +152,33 @@ export default function ContentPerformance({
         </div>
       )}
       {loading && !data && <AdminSectionSkeleton tiles={0} rows={2} />}
+      {data && <details className="attr-insights__review">
+        <summary>Заявки после входа на статью из Google{entries ? ' · ' + formatNumber(entries.reduce((sum,row) => sum + row.total,0)) : ''}</summary>
+        <p className="admin-hint">Только органический поиск с сохранённой страницей входа и согласием на маркетинг. Ниже заявки считаются по странице отправки. Одна заявка может попасть в оба списка.</p>
+        {!entries ? <p className="admin-hint">Путь недоступен. Проверьте миграцию 0045.</p>
+          : entries.length === 0 ? <p className="admin-hint">Подтверждённых входов с заявкой за период нет.</p>
+          : <div className="attr-insights__articles">
+            {entries.map(row => (
+              <button key={row.slug} className="attr-insights__deal" type="button" onClick={() => onOpen(row.article)}>
+                <span><strong>{row.article.title || row.slug}</strong>
+                  <span className="attr-insights__line">
+                    <small>Форма на статье · {row.here}</small>
+                    <small>На другой странице · {row.elsewhere}</small>
+                    {row.unknown > 0 && <small>Страница неизвестна · {row.unknown}</small>}
+                  </span></span>
+                <b>{formatNumber(row.total)}</b>
+                <Pencil aria-hidden="true" />
+              </button>
+            ))}
+          </div>}
+      </details>}
       {data && (rows.length === 0 ? (
-        <AdminBlank inline title="Данных по публикациям пока нет" text="Здесь появятся просмотры и заявки со страниц текущих публикаций." />
+        <AdminBlank inline title="Нет просмотров или форм на самих публикациях" text="Здесь появятся просмотры и заявки со страниц текущих публикаций." />
       ) : (
         <>
           <div className="content-perf__totals">
             <span><Eye aria-hidden="true" /> Просмотры {formatNumber(totals.views)}</span>
-            <span><Inbox aria-hidden="true" /> Заявки {formatNumber(totals.leads)}</span>
+            <span><Inbox aria-hidden="true" /> Заявки со страниц {formatNumber(totals.leads)}</span>
           </div>
           <ul className="content-perf__list">
             {shown.map((row) => (

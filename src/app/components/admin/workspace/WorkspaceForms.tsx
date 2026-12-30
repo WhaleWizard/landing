@@ -1,5 +1,8 @@
 import { MonthlyResultsFields } from "../MonthlyResultsFields";
 import { useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, Layers } from "lucide-react";
+import { confirmAsk } from "../AdminFeedback";
+import { RegionDraft } from "./RegionDraft";
 import type {
   ClientWork,
   WorkClient,
@@ -12,6 +15,13 @@ import { AdminButton, AdminDecimalInput, AdminSelect } from "../AdminUI";
 import type { WorkspaceStore } from "./useWorkspace";
 import { SERVICES, WORK_STATUS, WorkspacePanel } from "./WorkspaceUI";
 import { useWorkspaceGuard } from './useWorkspaceGuard';
+
+const packages = [
+  { title: "Ведение Google Ads", service: "google", billing: "monthly", scope: "Подбор запросов, проверка конверсий, оптимизация кампаний и отчёт за месяц." },
+  { title: "Ведение Meta Ads", service: "meta", billing: "monthly", scope: "Подбор аудиторий, тестирование объявлений, оптимизация кампаний и отчёт за месяц." },
+  { title: "Продвижение приложения", service: "meta-apps", billing: "monthly", scope: "Проверка событий приложения, запуск и оптимизация рекламы в Meta, отчёт за месяц." },
+  { title: "Аудит рекламы", service: "audit", billing: "one_off", scope: "Проверка кампаний, конверсий и расходов. Рекомендации по приоритету." },
+] as const;
 
 type FormKind = "work" | "task" | "profile" | "resource" | "month" | "client";
 export interface WorkspaceFormState {
@@ -97,8 +107,18 @@ export default function WorkspaceForms({
                 },
   );
   const initialJson = useRef(JSON.stringify(v));
-  const dirty = JSON.stringify(v) !== initialJson.current;
+  const [geoDirty, setGeoDirty] = useState(false);
+  const dirty = geoDirty || JSON.stringify(v) !== initialJson.current;
   useWorkspaceGuard(dirty);
+  const applyPackage = async (draft: typeof packages[number]) => {
+    if ((v.title || v.scope || v.service !== "google" || v.billing !== "monthly") &&
+      !await confirmAsk({
+        title: "Заменить условия проекта?",
+        description: "Обновятся название, услуга, периодичность оплаты и состав работ. Цена и сроки останутся прежними.",
+        confirmLabel: "Применить пакет",
+      })) return;
+    if (active.current) setV(previous => ({ ...previous, ...draft }));
+  };
   const set = (k: string, val: unknown) =>
     setV((p) => ({
       ...p,
@@ -185,6 +205,7 @@ export default function WorkspaceForms({
         className="ws-form"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (geoDirty || store.busy) return;
           const action = {
             work: "save_work",
             task: "save_task",
@@ -216,6 +237,19 @@ export default function WorkspaceForms({
                 { value: "project", label: "Проект" },
                 { value: "service", label: "Разовая услуга" },
               ])}
+            {!work && v.kind === "project" && (
+              <details className="pi-details pi-packages ws-span">
+                <summary><Layers aria-hidden/>Начать с пакета услуг<ChevronDown aria-hidden/></summary>
+                <div>
+                  <div className="pi-bar">
+                    {packages.map(draft =>
+                      <AdminButton key={draft.service} type="button" compact disabled={store.busy}
+                        onClick={() => void applyPackage(draft)}>{draft.title}</AdminButton>)}
+                  </div>
+                  <p className="admin-hint">Проверьте состав работ и периодичность оплаты. Цену и сроки укажите сами. Правки останутся в этом проекте.</p>
+                </div>
+              </details>
+            )}
             {input("title", "Название", "text", true, true)}
             {select("service", "Услуга", SERVICES)}
             {select(
@@ -298,6 +332,10 @@ export default function WorkspaceForms({
           </>
         )}
         {kind === "month" && (
+          <RegionDraft currency={String(v.currency)} values={v} busy={store.busy} dirty={geoDirty}
+            onDirty={setGeoDirty} onApply={totals => setV(previous => ({ ...previous, ...totals }))}/>
+        )}
+        {kind === "month" && (
           <MonthlyResultsFields
             metrics={<>
               {input("month", "Месяц", "month", false, true)}
@@ -311,8 +349,9 @@ export default function WorkspaceForms({
             note={area("note", "Комментарий к результатам", "Например, с 15-го числа увеличили бюджет и получили больше заявок")}
           />
         )}
+        {geoDirty && <p className="ws-span admin-hint">Для сохранения перенесите итог по странам в форму или очистите расчёт.</p>}
         <div className="ws-form-actions">
-          <AdminButton type="submit" tone="primary" disabled={store.busy}>
+          <AdminButton type="submit" tone="primary" disabled={store.busy || geoDirty}>
             {store.busy ? "Сохраняю…" : "Сохранить"}
           </AdminButton>
           <AdminButton onClick={onClose} disabled={store.busy}>

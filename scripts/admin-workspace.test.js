@@ -76,7 +76,8 @@ function create(before = false) {
   for (const file of readdirSync("migrations")
     .filter((f) => f.endsWith(".sql"))
     .sort()) {
-    if (before && (file.startsWith("0044") || file.startsWith("0054"))) continue;
+    // The legacy fixture omits the workspace and all dependent migrations.
+    if (before && /^(0044|0054|0055|0056|0057)_/.test(file)) continue;
     sqlite.exec(readFileSync("migrations/" + file, "utf8"));
   }
   return { sqlite, db: new Database(sqlite) };

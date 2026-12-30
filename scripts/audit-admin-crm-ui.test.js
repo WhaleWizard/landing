@@ -105,6 +105,8 @@ const quickModule = await bundle(`
 
 const analyticsModule = await bundle(`
   export { default as CrmAnalytics } from './src/app/components/admin/CrmAnalytics';
+  export { default as RevenueSources } from './src/app/components/admin/RevenueSources';
+  export { default as ContentPerformance } from './src/app/components/admin/ContentPerformance';
 `);
 
 const caseModule = await bundle(`
@@ -685,6 +687,60 @@ const analyticsPayload = () => ({
     { source: 'telegram', deals: 1, value: null, priced: 0, otherCurrencyDeals: 1 },
   ],
   notes: [],
+});
+
+test('insights · переход к заявке и счёту ничего не записывает, сверка и отмена подтверждаются отдельно', async (t) => {
+  const calls = mockFetch([['/api/admin/receipt-source',{success:true}]]);
+  const row = { paymentId:7,invoiceId:22,invoice:'',paidOn:'2026-11-23',currency:'USD',cents:10001,leadId:4,
+    placementId:'abc',placementRevision:1,revision:0,confirmed:false,source:'vk',medium:'cpc',title:'Видео',campaign:'promo',content:'a'};
+  const report = {ready:true,undated:0,totals:[{currency:'USD',cents:10001,matched:0}],sources:[],candidates:[row]};
+  const links = [];
+  let refreshed = 0;
+  const props = {report,password:'x',onRefresh:() => {refreshed++;},onNavigate:target=>links.push(target)};
+  const view = await mount(analyticsModule.RevenueSources,props);
+  t.after(view.unmount);
+  const press = (text) => click(buttonByText(view.container,text));
+  await click(view.container.querySelector('summary'));
+  await press('Счёт №22');
+  await press('Заявка №4');
+  assert.deepEqual(links,[{section:'finance',invoiceId:22},{section:'leads',leadId:4}]);
+  await press('Связать с рекламой');
+  await press('Отмена');
+  assert.equal(calls.length,0);
+  await press('Связать с рекламой');
+  await press('Да, связать');
+  assert.equal(refreshed,1);
+  assert.equal(calls[0].body.action,'link');
+  assert.equal(calls[0].body.cents,10001);
+  assert.equal(calls[0].body.title,undefined);
+  await view.rerender({...props,report:{...report,candidates:[{...row,confirmed:true,revision:1}]}});
+  await press('Снять связь');
+  assert.equal(calls.length,1);
+  await press('Да, снять связь');
+  assert.equal(calls[1].body.action,'unlink');
+  assert.equal(calls[1].body.revision,1);
+  assert.equal(refreshed,2);
+});
+
+test('insights · этап и статья открываются прямо из разбивки, нулевая выборка не даёт 0%', async (t) => {
+  const article = {slug:'first',title:'Первая публикация'};
+  const visits = [];
+  mockFetch([
+    ['/api/admin/crm-analytics',{...analyticsPayload(),
+      speed:[{bucket:1,total:2,won:0,closed:0}],
+      stalled:[{id:5,name:'Тест',days:15,next:null,overdue:0,stage:'new'}]}],
+    ['/api/admin/content-stats',{success:true,pages:[],entries:[{slug:'first',total:2,here:0,elsewhere:2,unknown:0}]}],
+  ]);
+  const crm = await mount(analyticsModule.CrmAnalytics,{password:'x',refreshToken:0,onNavigate:target=>visits.push(target)});
+  t.after(crm.unmount);
+  const content = await mount(analyticsModule.ContentPerformance,{password:'x',articles:[article],onOpen:item=>visits.push(item)});
+  t.after(content.unmount);
+  await settle();
+  assert.equal(crm.container.querySelector('.attr-insights__speed b').textContent,'—');
+  await click(crm.container.querySelector('.attr-insights__deal'));
+  assert.match(content.container.querySelector('.attr-insights__review').textContent,/На другой странице · 2/);
+  await click(content.container.querySelector('.attr-insights__deal'));
+  assert.deepEqual(visits,[{section:'leads',leadId:5},article]);
 });
 
 test('F-030: источник без суммы подписан словами, а число сделок не выдаётся за деньги', async () => {

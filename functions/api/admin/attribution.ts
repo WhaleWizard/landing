@@ -1,4 +1,5 @@
 import { verifyAdminPassword } from '../../_lib/auth';
+import { attributionInsights } from '../../_lib/attribution-receipts';
 import { CACHE_CONTROL } from '../../_lib/cache';
 import { json } from '../../_lib/http';
 import { enforceRateLimit } from '../../_lib/rate-limit';
@@ -703,9 +704,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       : { currency: null, otherCurrencies: [], spendCurrency: false };
     const context: LeadQueryContext = { ...baseContext, currency };
 
-    const [summary, previous] = await Promise.all([
+    const [summary, previous, insights] = await Promise.all([
       readTotals(db, windows.current, context, availability),
       readTotals(db, windows.previous, context, availability),
+      attributionInsights(db, windows.current, localModifier, columns)
+        .catch(() => ({ placements: null, receipts: null })),
     ]);
 
     if (spendTableExists && currency) {
@@ -920,6 +923,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       days,
       period: windows.current,
       previousPeriod: windows.previous,
+      ...insights,
       currency,
       summary,
       previous,

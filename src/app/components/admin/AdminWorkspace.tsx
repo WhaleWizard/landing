@@ -1,5 +1,8 @@
 import QuickProject from './workspace/QuickProject';
 import { DeskActions } from './workspace/ClientDesk';
+import { Awaiting, CampaignSummary, ProjectReport, WaitingButton } from './workspace/ProjectResults';
+import { pendingAccess, usableLink } from './workspace/projectInsights';
+import { ProjectCampaigns } from './workspace/ProjectCampaigns';
 import RemoveCrmRecord from './workspace/RemoveCrmRecord';
 import { typographText } from "../../utils/typography";
 import {
@@ -117,6 +120,8 @@ export default function AdminWorkspace({
   onRegisterLeaveGuard,
 }: Props) {
   const [paymentDirty, setPaymentDirty] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [reportMonth, setReportMonth] = useState<string>();
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const beforeNavigate=useWorkspaceNavigation(onRegisterLeaveGuard);
   const openForm=(next:WorkspaceFormState)=>beforeNavigate(()=>{setPaymentDirty(false);setForm(next);});
@@ -149,13 +154,14 @@ export default function AdminWorkspace({
   }, [prefs]);
   useEffect(() => {
     setForm(null);
+    setReportMonth(undefined);
     setSelected(target?.workId || null);
     setInvoiceId(target?.invoiceId || null);
     setTab(projectTab(target?.tab));
   }, [target?.nonce, target?.workId, target?.invoiceId, target?.tab]);
   useWorkspaceGuard(Boolean(form) || invoiceDirty || paymentDirty, onRegisterLeaveGuard);
 
-  const visible = useMemo(() => {
+  const matches = useMemo(() => {
     if (!data) return [];
     const query = prefs.query.toLocaleLowerCase("ru");
     const list = data.work.filter(
@@ -190,12 +196,15 @@ export default function AdminWorkspace({
               (a.due_at || "9999").localeCompare(b.due_at || "9999"),
     );
   }, [data, prefs, target?.clientId]);
-  if (!data)
+  const access = useMemo(() => data && pendingAccess(data), [data]);
+  if (!data || !access)
     return store.loading ? (
       <AdminSectionSkeleton tiles={3} rows={5} />
     ) : (
       <EmptyState store={store} />
     );
+  const awaiting = matches.filter(w=>access.projects.has(w.id) || access.clients.has(w.client_id));
+  const visible = waiting ? awaiting : matches;
   const scopedClient = data.clients.find((c) => c.id === target?.clientId);
   const work = data.work.find((w) => w.id === selected),
     client = data.clients.find((c) => c.id === work?.client_id),
@@ -207,6 +216,7 @@ export default function AdminWorkspace({
   const onNavigate=(t:WorkspaceTarget)=>navigateExternal?.({...t,returnTo:{section:'projects',workId:work?.id,clientId:target?.clientId,tab,invoiceId:invoiceId||undefined}});
   const open = (id: number) => {
     setForm(null);
+    setReportMonth(undefined);
     setPaymentDirty(false);
     setSelected(id);
     setTab("overview");
@@ -410,6 +420,12 @@ export default function AdminWorkspace({
                 </AdminButton>
               </div>
             </div>
+            <div className="pi-filter">
+              <WaitingButton pressed={waiting} toggle={()=>setWaiting(v=>!v)} count={awaiting.length}/>
+              {visible.length > 0 && <CampaignSummary work={visible} months={data.months} open={(id,month)=>beforeNavigate(()=>{
+                open(id); setReportMonth(month); setTab("results");
+              })}/>}
+            </div>
             {settings && (
               <div className="ws-display-options">
                 <label>
@@ -450,8 +466,8 @@ export default function AdminWorkspace({
           </div>
           {!visible.length ? (
             <AdminBlank
-              title="Проектов по этим условиям нет"
-              text="Создайте проект или&nbsp;измените фильтр. Разовые консультации находятся в&nbsp;карточках&nbsp;клиентов."
+              title={waiting ? "Нет ожидаемых доступов" : "Проектов по этим условиям нет"}
+              text={waiting ? "Снимите фильтр «Ждём доступы», чтобы увидеть остальные проекты." : "Создайте проект или&nbsp;измените фильтр. Разовые консультации находятся в&nbsp;карточках&nbsp;клиентов."}
             />
           ) : prefs.view === "cards" ? (
             <div className="ws-project-grid">
@@ -476,6 +492,7 @@ export default function AdminWorkspace({
                       {data.clients.find((c) => c.id === w.client_id)?.name}
                     </span>
                     <span className="ws-project-card__title">{w.title}</span>
+                    {waiting && <Awaiting work={w} client={data.clients.find(c=>c.id===w.client_id)} access={access}/>}
                     <span className="ws-project-card__stats">
                       <span className="block">
                         <span className="admin-meta">К оплате</span>
@@ -541,6 +558,7 @@ export default function AdminWorkspace({
                         <span className="admin-meta ws-cell-note">
                           {data.clients.find((c) => c.id === w.client_id)?.name}
                         </span>
+                        {waiting && <Awaiting work={w} client={data.clients.find(c=>c.id===w.client_id)} access={access}/>}
                       </td>
                       {prefs.columns.includes("service") && (
                         <td>{SERVICES.find(s=>s.value===w.service)?.label || w.service}</td>
@@ -875,6 +893,7 @@ export default function AdminWorkspace({
               </WorkspacePanel>
             </>
           )}
+          {tab === "results" && !form && <ProjectCampaigns key={work.id} workId={work.id} password={password}/>}
           {tab === "results" && (form?.kind !== "month" || resultMonths.length > 0) && (
             <WorkspacePanel
               title="Результаты по месяцам"
@@ -886,6 +905,7 @@ export default function AdminWorkspace({
                 </AdminButton>
               }
             >
+              {resultMonths.length > 0 && <ProjectReport key={work.id} months={resultMonths} initial={reportMonth}/>}
               {resultMonths.length === 0 ? (
                 <div className="ws-results__empty">
                   <CalendarDays aria-hidden="true" />
@@ -939,7 +959,7 @@ export default function AdminWorkspace({
                             {m.report_sent_at
                               ? date(m.report_sent_at)
                               : "Не отправлен"}
-                            {m.report_url && <a className="ws-cell-note ws-text-button" href={m.report_url} target="_blank" rel="noopener noreferrer">Открыть отчёт</a>}
+                            {usableLink(m.report_url) && <a className="ws-cell-note ws-text-button" href={m.report_url} target="_blank" rel="noopener noreferrer">Открыть отчёт</a>}
                           </td>
                           <td>
                             <AdminButton
