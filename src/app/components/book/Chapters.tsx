@@ -1,3 +1,4 @@
+import { ArrowUpRight } from 'lucide-react';
 import { bookImage } from './bookImage';
 import { BookAnchor } from './BookAnchor';
 import { useRef, useState, type ReactNode } from 'react';
@@ -8,6 +9,8 @@ import { useMagnifier } from './useMagnifier';
 import { offerCalculatorBrief } from '../../calculator/contactBrief';
 import { useSiteSection } from '../../hooks/useServiceContent';
 import { defaultCTA } from './editionCopy';
+import { useMobileBook } from './useMobileBook';
+import MobileApps, { appSteps } from './MobileApps';
 import './chapters.css';
 
 
@@ -194,9 +197,10 @@ export function CombinedChapter({ contact }: { contact: boolean }) {
 
 export function Chapters({ contact }: { contact: boolean }) {
   const hidden = useIsPathHiddenInNav();
+  const mobile = useMobileBook();
   return (
     <>
-      {!hidden('/meta-apps/') && (
+      {!hidden('/meta-apps/') && (mobile ? <MobileApps /> : (
         <section id="apps" className="section light md-apps" aria-labelledby="md-app-title">
           <div className="wrap">
             <p className="eyebrow">Meta Apps</p>
@@ -208,25 +212,19 @@ export function Chapters({ contact }: { contact: boolean }) {
               <div className="md-steps">
                 <p className="md-lede">Кто вернулся после установки и&nbsp;кто оформил подписку?</p>
                 <div className="md-disclosure">
-                  <details {...{ name: 'md-app' }} open>
-                    <summary>Настройка измерений</summary>
-                    <p>Проверяю, что приложение передаёт в&nbsp;аналитику каждую регистрацию и&nbsp;оплату один раз.</p>
-                  </details>
-                  <details {...{ name: 'md-app' }}>
-                    <summary>Путь пользователя</summary>
-                    <p>Сравниваю, сколько людей дошли до&nbsp;пробного периода, сколько оплатили и&nbsp;сколько продлили подписку.</p>
-                  </details>
-                  <details {...{ name: 'md-app' }}>
-                    <summary>Оптимизация рекламы</summary>
-                    <p>Сопоставляю расходы на&nbsp;каждое объявление с&nbsp;выручкой от тех, кто по нему пришёл.</p>
-                  </details>
+                  {appSteps.map(({ title, text }, i) => (
+                    <details key={title} {...{ name: 'md-app' }} open={i === 0}>
+                      <summary>{title}</summary>
+                      <p>{text}</p>
+                    </details>
+                  ))}
                 </div>
                 <Link className="button" to="/meta-apps/">Подробнее о Meta Apps <Arrow /></Link>
               </div>
             </div>
           </div>
         </section>
-      )}
+      ))}
       {!hidden('/meta-ads/') && (
         <section id="meta" className="section night md-meta" aria-labelledby="md-meta-title">
           <div className="wrap">
@@ -243,12 +241,14 @@ export function Chapters({ contact }: { contact: boolean }) {
               <Link to="/meta-ads/">
                 <img src="/images/ww-book-1/art/ecommerce-photo-800.webp" alt="" loading="lazy" />
                 <span>Интернет-магазины</span>
+                <ArrowUpRight className="md-sector-arrow" aria-hidden="true" strokeWidth={1.55} />
                 <small>От просмотра товара до&nbsp;покупки</small>
               </Link>
               {!hidden(conciergePath) && (
                 <Link to={conciergePath}>
                   <img src="/images/ww-book-1/art/concierge-photo-800.webp" alt="" loading="lazy" />
                   <span>Услуги</span>
+                  <ArrowUpRight className="md-sector-arrow" aria-hidden="true" strokeWidth={1.55} />
                   <small>Кейс консьерж-сервиса</small>
                 </Link>
               )}
@@ -256,6 +256,7 @@ export function Chapters({ contact }: { contact: boolean }) {
                 <Link to="/online-schools/">
                   <img src="/images/ww-book-1/art/infoproduct-photo-800.webp" alt="" loading="lazy" />
                   <span>Онлайн-школы</span>
+                  <ArrowUpRight className="md-sector-arrow" aria-hidden="true" strokeWidth={1.55} />
                   <small>От регистрации до&nbsp;оплаты курса</small>
                 </Link>
               )}

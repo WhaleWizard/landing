@@ -12,6 +12,7 @@ export function useMagnifier(ref: RefObject<HTMLElement>) {
     const board = root.querySelector<HTMLElement>('.md-query')!;
     const glass = root.querySelector<HTMLElement>('.md-glass')!;
     const print = root.querySelector<HTMLElement>('.md-print')!;
+    const phone = window.matchMedia('(max-width: 740px)');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const controller = new window.AbortController();
     const { signal } = controller;
@@ -75,6 +76,22 @@ export function useMagnifier(ref: RefObject<HTMLElement>) {
         dy = y - offset >= margin && rect.top + y - offset >= margin ? -offset : offset;
         dy = clamp(dy, margin - y, rect.height - margin - y);
       }
+      // At the edges the rim must stay on the page, but the text under
+      // the finger can be closer to the edge than the radius of the lens.
+      if (phone.matches && point) {
+        const dx = clamp(point.x - rect.left, 0, rect.width) - x;
+        const deltaY = clamp(point.y - rect.top, 0, rect.height) - y;
+        glass.style.setProperty('--sample-x', current.x + dx + 'px');
+        glass.style.setProperty('--sample-y', current.y + deltaY + 'px');
+        if (point.touch) {
+          const min = Math.max(margin, margin - rect.top);
+          const max = Math.min(rect.height - margin, window.innerHeight - rect.top - margin);
+          if (max >= min) dy = clamp(current.y + dy, min, max) - current.y;
+        }
+      } else {
+        glass.style.removeProperty('--sample-x');
+        glass.style.removeProperty('--sample-y');
+      }
       glass.style.setProperty('--gx', current.x + 'px');
       glass.style.setProperty('--gy', current.y + 'px');
       glass.style.setProperty('--offset-y', dy + 'px');
@@ -113,17 +130,16 @@ export function useMagnifier(ref: RefObject<HTMLElement>) {
     }, passive);
     root.addEventListener('touchmove', event => {
       if (!gesture) return;
-      if (event.touches.length !== 1 || !event.cancelable) return rest();
+      if (event.touches.length !== 1 || (!phone.matches && !event.cancelable)) return rest();
       const { clientX: x, clientY: y } = event.touches[0];
       if (!gesture.dragging) {
         const dx = Math.abs(x - gesture.x), dy = Math.abs(y - gesture.y);
         if (Math.max(dx, dy) < 5) return;
-        // A vertical swipe scrolls immediately. Start horizontally or hold
-        // before moving to explore the whole block in either direction.
-        if (dy >= dx && event.timeStamp - gesture.started < 220) return rest();
+        // On phones a vertical gesture scrolls even after a long press.
+        if (dy >= dx && (phone.matches || event.timeStamp - gesture.started < 220)) return rest();
         gesture.dragging = true;
       }
-      event.preventDefault();
+      if (event.cancelable) event.preventDefault();
       point = { x, y, touch: true };
       schedule();
     }, { passive: false, signal });
